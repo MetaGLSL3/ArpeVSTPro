@@ -27,6 +27,27 @@ ctest --preset release
 
 The VST3 plug-in and the standalone application are written to `build/release/ArpeVSTPro_artefacts/Release`.
 
+## Standalone application
+
+The standalone application plays through the internal clock with the preview synth on. Click **Options** to choose
+the audio device, the MIDI inputs and the MIDI output. Audio runs through Windows Audio (WASAPI) or DirectSound; ASIO
+is not included. The audio and MIDI settings and the last plug-in state are saved on quit and restored on the next
+launch. Every sounding note is released when the audio or MIDI device changes and when the application quits.
+
+### Sending the standalone MIDI into a DAW
+
+Windows has no built-in virtual MIDI cable. To record or play the standalone MIDI output in a DAW, install a virtual
+MIDI port such as loopMIDI, create a port, select it as the MIDI output in **Options**, then enable the same port as a
+MIDI input in the DAW.
+
+### MIDI channels
+
+| MIDI Routing | Voices | Arpeggio | Improvisation |
+|--------------|--------|----------|---------------|
+| By Part | 3 | 1 | 2 |
+| By Voice | voice N on channel N | 9 | 10 |
+| Single Channel | 1 | 1 | 1 |
+
 ## License
 
 ArpeVST Pro is distributed under the ArpeVST Pro Free Source-Available License. You may use it free of charge,

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -65,6 +66,9 @@ public:
     void loadPresetAsync();
     void requestPanic() noexcept { releaseRequested.store(true); }
 
+    using ReleaseSink = std::function<void(const juce::MidiBuffer&)>;
+    void setReleaseSink(ReleaseSink sink) { releaseSink = std::move(sink); }
+
     const PerformanceEngine& performanceEngine() const noexcept { return engine; }
     SnapshotPublisher& snapshots() noexcept { return publisher; }
 
@@ -82,6 +86,7 @@ private:
     void appendMessages(const MidiNoteMessages& notes, int position) noexcept;
     HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;
     void publishSnapshots(double blockPpq) noexcept;
+    void releaseThroughSink();
 
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
@@ -107,6 +112,7 @@ private:
     float scale = 1.0f;
     std::unique_ptr<juce::FileChooser> presetChooser;
     std::atomic<bool> releaseRequested{false};
+    ReleaseSink releaseSink;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

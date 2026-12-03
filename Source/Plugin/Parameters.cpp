@@ -151,12 +151,13 @@ juce::String ParameterIds::voiceStyle(int voiceIndex)
     return "voice" + juce::String(voiceIndex + 1) + "Style";
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault)
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault,
+                                                                          bool hostSyncByDefault)
 {
     namespace Ids = ParameterIds;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    layout.add(boolParameter(Ids::play, "Play", false), boolParameter(Ids::hostSync, "Host Sync", true),
+    layout.add(boolParameter(Ids::play, "Play", false), boolParameter(Ids::hostSync, "Host Sync", hostSyncByDefault),
                floatParameter(Ids::bpm, "Tempo", {kMinimumBpm, kMaximumBpm, kBpmStep}, kDefaultBpm, kTenthDecimals,
                               kBpmLabel),
                choiceParameter(Ids::chordSource, "Chord Source", {"Progression", "Live MIDI"}, kProgressionSource),

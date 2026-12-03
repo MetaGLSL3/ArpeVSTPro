@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include <juce_audio_devices/juce_audio_devices.h>
+
 #include "Core/Random.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/Parameters.h"
@@ -448,6 +450,129 @@ TEST_CASE("each routing sends every part to its channels", "[processor]")
         INFO("routing " << routingCase.routing << " part " << routingCase.part);
         CHECK(rig.noteOnChannels() == routingCase.channels);
     }
+}
+
+namespace
+{
+class ScopedWrapperType
+{
+public:
+    explicit ScopedWrapperType(juce::AudioProcessor::WrapperType type)
+    {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(type);
+    }
+    ~ScopedWrapperType() { juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined); }
+
+    ScopedWrapperType(const ScopedWrapperType&) = delete;
+    ScopedWrapperType& operator=(const ScopedWrapperType&) = delete;
+};
+
+std::unique_ptr<PluginRig> rigOfType(juce::AudioProcessor::WrapperType type)
+{
+    const ScopedWrapperType scope{type};
+    return std::make_unique<PluginRig>();
+}
+}
+
+TEST_CASE("standalone defaults turn host sync off and the preview synth on", "[processor][standalone]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    struct Case
+    {
+        juce::AudioProcessor::WrapperType type;
+        bool hostSync;
+        bool synthOn;
+    };
+    const Case cases[] = {{juce::AudioProcessor::wrapperType_Standalone, false, true},
+                          {juce::AudioProcessor::wrapperType_VST3, true, false}};
+
+    for (const auto& wrapperCase : cases)
+    {
+        std::unique_ptr<arpe::PluginProcessor> processor;
+        {
+            const ScopedWrapperType scope{wrapperCase.type};
+            processor = std::make_unique<arpe::PluginProcessor>();
+        }
+        REQUIRE(processor->wrapperType == wrapperCase.type);
+        CHECK((processor->parameters().getRawParameterValue(Ids::hostSync)->load() >= 0.5f) == wrapperCase.hostSync);
+        CHECK((processor->parameters().getRawParameterValue(Ids::synthOn)->load() >= 0.5f) == wrapperCase.synthOn);
+    }
+}
+
+TEST_CASE("standalone emits the three parts on the documented channels for each routing", "[processor][standalone]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    struct Case
+    {
+        float routing;
+        std::set<int> channels;
+    };
+    const Case cases[] = {{0.0f, {1, 2, 3}}, {1.0f, {1, 2, 3, 4, 9, 10}}, {2.0f, {1}}};
+
+    for (const auto& routingCase : cases)
+    {
+        auto rig = rigOfType(juce::AudioProcessor::wrapperType_Standalone);
+        REQUIRE(rig->processor->wrapperType == juce::AudioProcessor::wrapperType_Standalone);
+        rig->set(Ids::routing, routingCase.routing);
+        rig->runSeconds(4.0);
+
+        INFO("routing " << routingCase.routing);
+        CHECK(rig->noteOnChannels() == routingCase.channels);
+    }
+}
+
+TEST_CASE("releasing resources sends note-offs for every sounding note at once", "[processor][standalone]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto rig = rigOfType(juce::AudioProcessor::wrapperType_Standalone);
+    std::set<NoteKey> released;
+    int noteOns = 0;
+    rig->processor->setReleaseSink([&](const juce::MidiBuffer& buffer) {
+        for (const auto metadata : buffer)
+        {
+            const auto message = metadata.getMessage();
+            if (message.isNoteOff())
+                released.insert({message.getChannel(), message.getNoteNumber()});
+            noteOns += message.isNoteOn() ? 1 : 0;
+        }
+    });
+
+    rig->runSeconds(2.0);
+    const auto sounding = rig->sounding(rig->position);
+    REQUIRE_FALSE(sounding.empty());
+
+    rig->processor->releaseResources();
+
+    CHECK(released == sounding);
+    CHECK(noteOns == 0);
+    CHECK(rig->processor->performanceEngine().heldVoiceCount() == 0);
+}
+
+TEST_CASE("standalone release without a running holder is harmless", "[processor][standalone]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto rig = rigOfType(juce::AudioProcessor::wrapperType_Standalone);
+    rig->runSeconds(2.0);
+    rig->processor->releaseResources();
+    rig->processor->prepareToPlay(rig->sampleRate, rig->blockSize);
+    rig->runSeconds(1.0);
+    CHECK(rig->noteOnCount() > 0);
+}
+
+TEST_CASE("audio backends are Windows Audio and DirectSound without ASIO", "[standalone]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    juce::AudioDeviceManager manager;
+    juce::OwnedArray<juce::AudioIODeviceType> types;
+    manager.createAudioDeviceTypes(types);
+
+    std::set<juce::String> names;
+    for (const auto* type : types)
+        names.insert(type->getTypeName());
+
+    CHECK(names.count("Windows Audio") == 1);
+    CHECK(names.count("DirectSound") == 1);
+    CHECK(names.count("ASIO") == 0);
 }
 
 TEST_CASE("output parts filter MIDI and preview synth", "[processor]")

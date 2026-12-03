@@ -69,5 +69,6 @@ inline constexpr const char* volume = "volume";
 juce::String voiceStyle(int voiceIndex);
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault);
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault,
+                                                                          bool hostSyncByDefault);
 }

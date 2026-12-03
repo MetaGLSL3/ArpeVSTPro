@@ -7,6 +7,7 @@
 #include "Core/Theory/ChordParser.h"
 #include "Core/Theory/Note.h"
 #include "Plugin/Parameters.h"
+#include "Plugin/StandaloneMidiOutput.h"
 #include "Ui/PluginEditor.h"
 
 namespace arpe
@@ -41,10 +42,13 @@ PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
 
 PluginProcessor::PluginProcessor()
     : juce::AudioProcessor(makeBusesProperties()),
-      state(*this, nullptr, kParameterStateType, createParameterLayout(wrapperType != wrapperType_VST3)),
+      state(*this, nullptr, kParameterStateType, createParameterLayout(wrapperType != wrapperType_VST3,
+                                                                          wrapperType != wrapperType_Standalone)),
       cache(state)
 {
     setProgressionText(kFactoryProgressions[0]);
+    if (wrapperType == wrapperType_Standalone)
+        releaseSink = sendToStandaloneMidiOutput;
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock)
@@ -61,7 +65,23 @@ void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSample
 void PluginProcessor::releaseResources()
 {
     releaseRequested.store(true);
+    releaseThroughSink();
     synth.reset();
+}
+
+void PluginProcessor::releaseThroughSink()
+{
+    if (!releaseSink)
+        return;
+
+    messages.clear();
+    engine.releaseAll(0, messages);
+    outputMidi.clear();
+    outputEventCount = 0;
+    appendMessages(messages, 0);
+    if (!outputMidi.isEmpty())
+        releaseSink(outputMidi);
+    outputMidi.clear();
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const

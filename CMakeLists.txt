@@ -47,6 +47,9 @@ target_sources(ArpeVSTPro PRIVATE ${APP_SOURCES})
 
 target_compile_definitions(ArpeVSTPro PUBLIC
     JUCE_WEB_BROWSER=0
+    JUCE_WASAPI=1
+    JUCE_DIRECTSOUND=1
+    JUCE_ASIO=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
