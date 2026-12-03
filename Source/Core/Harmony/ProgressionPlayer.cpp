@@ -59,6 +59,7 @@ void ProgressionPlayer::setChordSource(ChordSource newSource) noexcept
 
     source = newSource;
     active = false;
+    hasPreviousPaths = false;
     liveChordActive = false;
     pendingWaiting = false;
     plannedIndex = -1;
@@ -179,6 +180,17 @@ void ProgressionPlayer::planProgressionChord() noexcept
     const auto& currentSlot = progression.slots[static_cast<std::size_t>(index)];
     const auto& nextSlot = progression.slots[static_cast<std::size_t>(nextIndex)];
 
+    const bool entered = index != plannedIndex || currentPosition.cycle != plannedCycle;
+    if (entered)
+    {
+        const bool sameCycleSuccessor = index == plannedIndex + 1 && currentPosition.cycle == plannedCycle;
+        const bool wrappedSuccessor =
+            index == 0 && plannedIndex == chordCount - 1 && currentPosition.cycle == plannedCycle + 1;
+        hasPreviousPaths = active && (sameCycleSuccessor || wrappedSuccessor);
+        previousPaths = voicePaths;
+        previousChordLength = currentChordLength;
+    }
+
     current = currentSlot.chord;
     next = nextSlot.chord;
     currentChordLength = currentSlot.lengthInBeats;
@@ -253,6 +265,9 @@ void ProgressionPlayer::receiveLiveChord(const Chord& chord, double ppq) noexcep
 void ProgressionPlayer::takePendingChord(double start) noexcept
 {
     const bool hadChord = liveChordActive;
+    hasPreviousPaths = hadChord;
+    previousPaths = voicePaths;
+    previousChordLength = currentChordLength;
     current = pending;
     next = pending;
     heldVoicing = hadChord ? upcomingVoicing
@@ -296,6 +311,33 @@ void ProgressionPlayer::updateLive(double ppq) noexcept
     }
 
     currentPosition.beatInChord = ppq - currentPosition.chordStart;
+}
+
+int ProgressionPlayer::soundingNote(int voice, double beatInChord) const noexcept
+{
+    const auto index = static_cast<std::size_t>(voice);
+
+    if (hasPreviousPaths)
+    {
+        const VoicePath& previous = previousPaths[index];
+        const double beatInPrevious = static_cast<double>(previousChordLength) + beatInChord;
+        const auto pointCount = previous.points.size();
+        const bool carriesOver =
+            pointCount > 0 && static_cast<double>(previous.points[pointCount - 1].beat) > beatInPrevious;
+        if (carriesOver)
+            return PathPlanner::noteAt(previous, beatInPrevious);
+    }
+
+    return PathPlanner::noteAt(voicePaths[index], beatInChord);
+}
+
+Voicing ProgressionPlayer::soundingNotes(double beatInChord) const noexcept
+{
+    Voicing notes;
+    const std::size_t voices = std::min(heldVoicing.size(), upcomingVoicing.size());
+    for (std::size_t voice = 0; voice < voices; ++voice)
+        notes.push_back(soundingNote(static_cast<int>(voice), beatInChord));
+    return notes;
 }
 
 void ProgressionPlayer::planPaths() noexcept

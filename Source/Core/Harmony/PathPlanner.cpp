@@ -119,6 +119,18 @@ PathStyle PathPlanner::resolveStyle(const PathRequest& request) noexcept
     return style;
 }
 
+int PathPlanner::noteAt(const VoicePath& path, double beat) noexcept
+{
+    int note = path.from;
+    for (const Waypoint& point : path.points)
+    {
+        if (static_cast<double>(point.beat) > beat)
+            break;
+        note = point.note;
+    }
+    return note;
+}
+
 VoicePath PathPlanner::plan(const PathRequest& request) noexcept
 {
     const PathStyle style = resolveStyle(request);

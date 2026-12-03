@@ -63,5 +63,6 @@ public:
     static VoicePath plan(const PathRequest& request) noexcept;
     static PathStyle resolveStyle(const PathRequest& request) noexcept;
     static int maximumPathNotes(const PathRequest& request) noexcept;
+    static int noteAt(const VoicePath& path, double beat) noexcept;
 };
 }

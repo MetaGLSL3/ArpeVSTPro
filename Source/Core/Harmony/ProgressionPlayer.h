@@ -79,6 +79,8 @@ public:
     const Voicing& nextVoicing() const noexcept { return upcomingVoicing; }
     const VoicePaths& paths() const noexcept { return voicePaths; }
     int chainLength() const noexcept { return builtChain; }
+    int soundingNote(int voice, double beatInChord) const noexcept;
+    Voicing soundingNotes(double beatInChord) const noexcept;
 
 private:
     void invalidateChain() noexcept;
@@ -118,6 +120,9 @@ private:
     Voicing heldVoicing;
     Voicing upcomingVoicing;
     VoicePaths voicePaths{};
+    VoicePaths previousPaths{};
+    float previousChordLength = 0.0f;
+    bool hasPreviousPaths = false;
 
     bool liveChordActive = false;
     bool liveVoicingDirty = false;
