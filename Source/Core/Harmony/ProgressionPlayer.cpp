@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 #include "Core/Random.h"
 
@@ -311,6 +312,20 @@ void ProgressionPlayer::updateLive(double ppq) noexcept
     }
 
     currentPosition.beatInChord = ppq - currentPosition.chordStart;
+}
+
+double ProgressionPlayer::cycleStart() const noexcept
+{
+    if (source == ChordSource::LiveMidi)
+        return 0.0;
+    return static_cast<double>(currentPosition.cycle) * loopLength;
+}
+
+double ProgressionPlayer::chordEnd() const noexcept
+{
+    if (source == ChordSource::Progression)
+        return currentPosition.chordStart + static_cast<double>(currentChordLength);
+    return pendingWaiting ? pendingBoundary : std::numeric_limits<double>::infinity();
 }
 
 int ProgressionPlayer::soundingNote(int voice, double beatInChord) const noexcept

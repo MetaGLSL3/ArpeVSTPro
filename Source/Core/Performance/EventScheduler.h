@@ -35,8 +35,13 @@ public:
     bool playNote(const NoteEvent& event, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void finishSegment(const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
+    bool holdNote(const NoteEvent& event, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
+    void releaseHeldNote(double ppq, int channel, int note, const BlockTiming& timing,
+                         MidiNoteMessages& output) noexcept;
+    void setMessageBudget(std::size_t budget) noexcept;
 
     std::size_t pendingCount() const noexcept { return heapSize; }
+    std::size_t heldCount() const noexcept { return heldNotes; }
     const NoteTracker& tracker() const noexcept { return notes; }
 
 private:
@@ -53,6 +58,7 @@ private:
 
     void flushDue(const BlockTiming& timing, double ppq, bool inclusive, MidiNoteMessages& output) noexcept;
     void releaseOldest(int sampleOffset, MidiNoteMessages& output) noexcept;
+    bool hasRoomForNote(const MidiNoteMessages& output) const noexcept;
     void push(const PendingOff& pending) noexcept;
     void removeAt(std::size_t index) noexcept;
     void siftUp(std::size_t index) noexcept;
@@ -61,6 +67,8 @@ private:
     std::array<PendingOff, kMaxPendingEvents> heap{};
     std::size_t heapSize = 0;
     std::uint64_t nextOrder = 0;
+    std::size_t heldNotes = 0;
+    std::size_t messageBudget = kMaxBlockMessages;
     NoteTracker notes;
 };
 }

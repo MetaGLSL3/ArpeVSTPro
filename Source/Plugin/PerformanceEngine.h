@@ -1,0 +1,92 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+#include "Core/Constants.h"
+#include "Core/FixedVector.h"
+#include "Core/Harmony/ProgressionPlayer.h"
+#include "Core/Performance/EventScheduler.h"
+#include "Core/Performance/Improviser.h"
+#include "Core/Performance/NoteTracker.h"
+#include "Plugin/ParameterCache.h"
+#include "Plugin/TransportClock.h"
+
+namespace arpe
+{
+class PerformanceEngine
+{
+public:
+    static constexpr std::uint8_t kVoiceVelocity = 90;
+    static constexpr int kMaxActions = 1024;
+
+    void prepare(double sampleRate) noexcept;
+    void setProgression(const Progression& progression) noexcept;
+    void setLiveChord(const Chord& chord) noexcept;
+    void requestRelease() noexcept;
+    void process(const EngineSettings& settings, const HostTransport& host, int numSamples, std::size_t messageBudget,
+                 MidiNoteMessages& output) noexcept;
+    void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
+
+    const ProgressionPlayer& player() const noexcept { return progressionPlayer; }
+    const ClockBlock& lastBlock() const noexcept { return clockBlock; }
+    std::size_t heldVoiceCount() const noexcept;
+
+    static int channelFor(MidiRouting routing, NoteSource source, int voice) noexcept;
+    static bool partPasses(OutputPart part, NoteSource source) noexcept;
+
+private:
+    enum class ActionKind : std::uint8_t
+    {
+        Release,
+        Hold,
+        Timed
+    };
+
+    struct Action
+    {
+        ActionKind kind;
+        NoteEvent event;
+    };
+
+    struct HeldVoice
+    {
+        bool active;
+        std::uint8_t channel;
+        std::uint8_t note;
+    };
+
+    using ChangeTimes = FixedVector<double, 2 * kMaxWaypoints + 1>;
+
+    void applySettings(const EngineSettings& settings) noexcept;
+    void processSegment(const EngineSettings& settings, const ClockSegment& segment, double samplesPerQuarter,
+                        MidiNoteMessages& output) noexcept;
+    void generateRange(const EngineSettings& settings, double start, double end, const BlockTiming& timing,
+                       MidiNoteMessages& output) noexcept;
+    void addVoiceActions(const EngineSettings& settings, double start, double end) noexcept;
+    ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
+    void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
+    void addImprovisationActions(const EngineSettings& settings, double start, double end) noexcept;
+    void sortActions() noexcept;
+    void performActions(const BlockTiming& timing, MidiNoteMessages& output) noexcept;
+    void releaseVoices(double ppq, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
+    void clearHeldVoices() noexcept;
+
+    TransportClock clock;
+    ProgressionPlayer progressionPlayer;
+    Improviser improviser;
+    EventScheduler scheduler;
+    ClockBlock clockBlock{};
+    FixedVector<Action, kMaxActions> actions;
+    std::array<HeldVoice, kMaxVoices> heldVoices{};
+
+    Chord liveChord{};
+    bool liveChordWaiting = false;
+    bool releaseRequested = false;
+    bool wasPlaying = false;
+    bool hasRouting = false;
+    MidiRouting routing = MidiRouting::ByPart;
+    OutputPart outputPart = OutputPart::All;
+};
+}

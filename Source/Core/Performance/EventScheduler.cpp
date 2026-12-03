@@ -32,8 +32,7 @@ bool EventScheduler::playNote(const NoteEvent& event, const BlockTiming& timing,
     if (heapSize == heap.size())
         releaseOldest(offset, output);
 
-    const std::size_t needed = output.size() + NoteTracker::kRetriggerMessages + heapSize + kNewNoteReservation;
-    if (needed > kMaxBlockMessages)
+    if (!hasRoomForNote(output))
         return false;
 
     if (!notes.noteOn(offset, event.channel, event.note, event.velocity, event.source, output))
@@ -44,6 +43,40 @@ bool EventScheduler::playNote(const NoteEvent& event, const BlockTiming& timing,
     return true;
 }
 
+bool EventScheduler::hasRoomForNote(const MidiNoteMessages& output) const noexcept
+{
+    const std::size_t needed =
+        output.size() + NoteTracker::kRetriggerMessages + heapSize + heldNotes + kNewNoteReservation;
+    return needed <= messageBudget;
+}
+
+bool EventScheduler::holdNote(const NoteEvent& event, const BlockTiming& timing, MidiNoteMessages& output) noexcept
+{
+    flushDue(timing, event.ppq, true, output);
+
+    if (!hasRoomForNote(output))
+        return false;
+
+    if (!notes.noteOn(offsetIn(timing, event.ppq), event.channel, event.note, event.velocity, event.source, output))
+        return false;
+
+    ++heldNotes;
+    return true;
+}
+
+void EventScheduler::releaseHeldNote(double ppq, int channel, int note, const BlockTiming& timing,
+                                     MidiNoteMessages& output) noexcept
+{
+    flushDue(timing, ppq, true, output);
+    notes.noteOff(offsetIn(timing, ppq), channel, note, output);
+    heldNotes = heldNotes > 0 ? heldNotes - 1 : 0;
+}
+
+void EventScheduler::setMessageBudget(std::size_t budget) noexcept
+{
+    messageBudget = std::min<std::size_t>(budget, kMaxBlockMessages);
+}
+
 void EventScheduler::finishSegment(const BlockTiming& timing, MidiNoteMessages& output) noexcept
 {
     flushDue(timing, timing.ppqEnd, false, output);
@@ -52,6 +85,7 @@ void EventScheduler::finishSegment(const BlockTiming& timing, MidiNoteMessages& 
 void EventScheduler::releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept
 {
     heapSize = 0;
+    heldNotes = 0;
     notes.releaseAll(sampleOffset, output);
 }
 

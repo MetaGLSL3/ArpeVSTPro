@@ -1,5 +1,12 @@
 #include "Plugin/PluginProcessor.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "Core/Theory/ChordDetector.h"
+#include "Core/Theory/ChordParser.h"
+#include "Core/Theory/Note.h"
+#include "Plugin/Parameters.h"
 #include "Ui/PluginEditor.h"
 
 namespace arpe
@@ -9,6 +16,22 @@ namespace
 constexpr int kSingleProgram = 1;
 constexpr int kOnlyProgramIndex = 0;
 constexpr double kNoTailSeconds = 0.0;
+constexpr double kSecondsPerMinute = 60.0;
+
+constexpr std::uint8_t kStatusMask = 0xF0;
+constexpr std::uint8_t kChannelMask = 0x0F;
+constexpr std::uint8_t kNoteOffStatus = 0x80;
+constexpr std::uint8_t kNoteOnStatus = 0x90;
+constexpr int kNoteMessageBytes = 3;
+constexpr int kStatusByte = 0;
+constexpr int kNoteByte = 1;
+constexpr int kVelocityByte = 2;
+constexpr int kFirstChannel = 1;
+constexpr std::uint8_t kMaximumHeldCount = 255;
+constexpr int kNoHeldNote = -1;
+
+const juce::Identifier kParameterStateType{"Parameters"};
+const juce::String kPresetChooserPattern{"*.arpepreset"};
 }
 
 PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
@@ -16,16 +39,29 @@ PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
     return BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-PluginProcessor::PluginProcessor() : juce::AudioProcessor(makeBusesProperties())
+PluginProcessor::PluginProcessor()
+    : juce::AudioProcessor(makeBusesProperties()),
+      state(*this, nullptr, kParameterStateType, createParameterLayout(wrapperType != wrapperType_VST3)),
+      cache(state)
 {
+    setProgressionText(kFactoryProgressions[0]);
 }
 
-void PluginProcessor::prepareToPlay(double, int)
+void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock)
 {
+    currentSampleRate = sampleRate > 0.0 ? sampleRate : currentSampleRate;
+    preparedBlockSize = std::max(1, maximumExpectedSamplesPerBlock);
+    engine.prepare(currentSampleRate);
+    synth.prepare(currentSampleRate);
+    outputMidi.ensureSize(kMidiReservationBytes);
+    heldInputNotes.fill(0);
+    lastDetectedMask = 0;
 }
 
 void PluginProcessor::releaseResources()
 {
+    engine.requestRelease();
+    synth.reset();
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -38,9 +74,245 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
-    juce::ScopedNoDenormals noDenormals;
+    const juce::ScopedNoDenormals noDenormals;
     buffer.clear();
-    midiMessages.clear();
+
+    pullProgression();
+
+    const EngineSettings settings = cache.build();
+    outputMidi.clear();
+    outputEventCount = 0;
+    readMidiInput(midiMessages, settings.chordSource);
+
+    const HostTransport host = TransportClock::readHost(getPlayHead());
+    synth.setEnabled(settings.synthOn);
+    synth.setTone(settings.synthTone);
+    synth.setOutputGain(settings.outputGain);
+
+    const int totalSamples = buffer.getNumSamples();
+    int position = 0;
+    do
+    {
+        const int chunk = std::min(preparedBlockSize, totalSamples - position);
+        renderChunk(buffer, settings, hostForChunk(host, position), position, chunk);
+        position += chunk;
+    } while (position < totalSamples);
+
+    midiMessages.swapWith(outputMidi);
+}
+
+void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    buffer.clear();
+    outputMidi.clear();
+    outputEventCount = 0;
+    messages.clear();
+    engine.releaseAll(0, messages);
+    appendMessages(messages, 0);
+    synth.reset();
+    midiMessages.swapWith(outputMidi);
+}
+
+void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings,
+                                  const HostTransport& host, int position, int numSamples) noexcept
+{
+    messages.clear();
+    const auto budget = static_cast<std::size_t>(std::max(0, kMaxOutputEvents - outputEventCount));
+    engine.process(settings, host, numSamples, budget, messages);
+    appendMessages(messages, position);
+
+    juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
+    synth.render(chunk, messages);
+}
+
+void PluginProcessor::appendMessages(const MidiNoteMessages& notes, int position) noexcept
+{
+    for (const auto& note : notes)
+    {
+        if (note.isNoteOn && outputEventCount >= kMaxOutputEvents)
+            continue;
+
+        const auto status = static_cast<std::uint8_t>((note.isNoteOn ? kNoteOnStatus : kNoteOffStatus) |
+                                                      ((note.channel - kFirstChannel) & kChannelMask));
+        const std::uint8_t bytes[kNoteMessageBytes]{status, note.note, note.velocity};
+        outputMidi.addEvent(bytes, kNoteMessageBytes, position + note.sampleOffset);
+        ++outputEventCount;
+    }
+}
+
+HostTransport PluginProcessor::hostForChunk(const HostTransport& host, int position) const noexcept
+{
+    if (position == 0 || !host.hasPosition || !host.playing || host.bpm <= 0.0)
+        return host;
+
+    HostTransport chunk = host;
+    chunk.ppq += static_cast<double>(position) * host.bpm / (kSecondsPerMinute * currentSampleRate);
+
+    const double loopLength = host.loopEnd - host.loopStart;
+    if (host.looping && loopLength > 0.0 && chunk.ppq >= host.loopEnd)
+        chunk.ppq = host.loopStart + std::fmod(chunk.ppq - host.loopStart, loopLength);
+    return chunk;
+}
+
+void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, ChordSource source) noexcept
+{
+    for (const auto metadata : input)
+    {
+        const bool isNote = metadata.numBytes >= kNoteMessageBytes &&
+                            ((metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus ||
+                             (metadata.data[kStatusByte] & kStatusMask) == kNoteOffStatus);
+        if (!isNote)
+        {
+            if (outputEventCount < kMaxOutputEvents)
+            {
+                outputMidi.addEvent(metadata.data, metadata.numBytes, metadata.samplePosition);
+                ++outputEventCount;
+            }
+            continue;
+        }
+
+        const auto note = static_cast<std::size_t>(metadata.data[kNoteByte] % NoteTracker::kNotes);
+        const bool isNoteOn = (metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus &&
+                              metadata.data[kVelocityByte] > 0;
+        auto& count = heldInputNotes[note];
+        if (isNoteOn)
+            count = count < kMaximumHeldCount ? static_cast<std::uint8_t>(count + 1) : count;
+        else if (count > 0)
+            count = static_cast<std::uint8_t>(count - 1);
+    }
+
+    if (source != lastChordSource)
+    {
+        lastChordSource = source;
+        lastDetectedMask = 0;
+    }
+
+    if (source == ChordSource::LiveMidi)
+        detectLiveChord();
+}
+
+void PluginProcessor::detectLiveChord() noexcept
+{
+    std::uint16_t mask = 0;
+    int lowest = kNoHeldNote;
+    for (int note = 0; note < NoteTracker::kNotes; ++note)
+    {
+        if (heldInputNotes[static_cast<std::size_t>(note)] == 0)
+            continue;
+        mask = static_cast<std::uint16_t>(mask | (1u << pitchClassOf(note)));
+        lowest = lowest == kNoHeldNote ? note : lowest;
+    }
+
+    if (mask == lastDetectedMask)
+        return;
+    lastDetectedMask = mask;
+
+    if (lowest == kNoHeldNote)
+        return;
+    if (const auto chord = ChordDetector::detect(mask, lowest))
+        engine.setLiveChord(*chord);
+}
+
+void PluginProcessor::pullProgression() noexcept
+{
+    if (progressionBuffer.pull())
+        engine.setProgression(progressionBuffer.readSlot());
+}
+
+void PluginProcessor::publishProgression()
+{
+    const auto parsed = ChordParser::parseProgression(progressionModelText.toStdString());
+    Progression& slot = progressionBuffer.writeSlot();
+    slot = parsed.progression;
+    slot.revision = ++progressionRevision;
+    progressionBuffer.publish();
+}
+
+bool PluginProcessor::setProgressionText(const juce::String& text)
+{
+    if (!StateSerializer::isValidProgression(text))
+        return false;
+
+    progressionModelText = StateSerializer::canonicalProgression(text);
+    publishProgression();
+    return true;
+}
+
+bool PluginProcessor::loadFactoryProgression(int index)
+{
+    if (index < 0 || index >= static_cast<int>(kFactoryProgressions.size()))
+        return false;
+    return setProgressionText(kFactoryProgressions[static_cast<std::size_t>(index)]);
+}
+
+void PluginProcessor::setUiScale(float newScale) noexcept
+{
+    scale = std::clamp(newScale, StateSerializer::kMinimumUiScale, StateSerializer::kMaximumUiScale);
+}
+
+PluginState PluginProcessor::currentState()
+{
+    return {state.copyState(), progressionModelText, scale};
+}
+
+void PluginProcessor::applyState(const PluginState& restored)
+{
+    state.replaceState(restored.parameters);
+    progressionModelText = restored.progressionText;
+    if (restored.uiScale.has_value())
+        scale = *restored.uiScale;
+    publishProgression();
+}
+
+void PluginProcessor::getStateInformation(juce::MemoryBlock& destination)
+{
+    StateSerializer::writeBinary(currentState(), destination);
+}
+
+void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    if (const auto restored = StateSerializer::readBinary(data, sizeInBytes, state.state.getType()))
+        applyState(*restored);
+}
+
+bool PluginProcessor::savePreset(const juce::File& file)
+{
+    return StateSerializer::writePreset(currentState(), file);
+}
+
+bool PluginProcessor::loadPreset(const juce::File& file)
+{
+    const auto restored = StateSerializer::readPreset(file, state.state.getType());
+    if (!restored.has_value())
+        return false;
+
+    applyState(*restored);
+    return true;
+}
+
+void PluginProcessor::savePresetAsync()
+{
+    presetChooser = std::make_unique<juce::FileChooser>(
+        "Save Preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), kPresetChooserPattern);
+    const int flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                      juce::FileBrowserComponent::warnAboutOverwriting;
+    presetChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file != juce::File())
+            savePreset(file.withFileExtension(StateSerializer::presetExtension));
+    });
+}
+
+void PluginProcessor::loadPresetAsync()
+{
+    presetChooser = std::make_unique<juce::FileChooser>(
+        "Load Preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), kPresetChooserPattern);
+    const int flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    presetChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file.existsAsFile())
+            loadPreset(file);
+    });
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
@@ -98,14 +370,6 @@ const juce::String PluginProcessor::getProgramName(int)
 }
 
 void PluginProcessor::changeProgramName(int, const juce::String&)
-{
-}
-
-void PluginProcessor::getStateInformation(juce::MemoryBlock&)
-{
-}
-
-void PluginProcessor::setStateInformation(const void*, int)
 {
 }
 }

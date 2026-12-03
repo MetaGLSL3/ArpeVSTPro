@@ -1,0 +1,44 @@
+#pragma once
+
+#include <array>
+#include <optional>
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+namespace arpe
+{
+inline constexpr std::array<const char*, 4> kFactoryProgressions{
+    "Dm7 G7 Cmaj7 A7b9",
+    "Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7alt Gm6:8",
+    "Am F C G",
+    "Fmaj7#11 Em7 Dm7 Cmaj7",
+};
+
+struct PluginState
+{
+    juce::ValueTree parameters;
+    juce::String progressionText;
+    std::optional<float> uiScale;
+};
+
+class StateSerializer
+{
+public:
+    static constexpr float kMinimumUiScale = 0.5f;
+    static constexpr float kMaximumUiScale = 3.0f;
+    static const juce::String presetExtension;
+
+    static juce::ValueTree toTree(const PluginState& state);
+    static std::optional<PluginState> fromXml(const juce::XmlElement& xml, const juce::Identifier& parameterType);
+
+    static void writeBinary(const PluginState& state, juce::MemoryBlock& destination);
+    static std::optional<PluginState> readBinary(const void* data, int sizeInBytes,
+                                                 const juce::Identifier& parameterType);
+
+    static bool writePreset(const PluginState& state, const juce::File& file);
+    static std::optional<PluginState> readPreset(const juce::File& file, const juce::Identifier& parameterType);
+
+    static bool isValidProgression(const juce::String& text);
+    static juce::String canonicalProgression(const juce::String& text);
+};
+}

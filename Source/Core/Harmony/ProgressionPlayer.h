@@ -78,6 +78,12 @@ public:
     const Voicing& currentVoicing() const noexcept { return heldVoicing; }
     const Voicing& nextVoicing() const noexcept { return upcomingVoicing; }
     const VoicePaths& paths() const noexcept { return voicePaths; }
+    bool carriesPreviousPaths() const noexcept { return hasPreviousPaths; }
+    const VoicePaths& carriedPaths() const noexcept { return previousPaths; }
+    float carriedLength() const noexcept { return previousChordLength; }
+    double pendingStart() const noexcept { return pendingBoundary; }
+    double cycleStart() const noexcept;
+    double chordEnd() const noexcept;
     int chainLength() const noexcept { return builtChain; }
     int soundingNote(int voice, double beatInChord) const noexcept;
     Voicing soundingNotes(double beatInChord) const noexcept;

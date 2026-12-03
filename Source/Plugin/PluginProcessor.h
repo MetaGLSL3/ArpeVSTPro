@@ -1,18 +1,36 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "Core/Performance/NoteTracker.h"
+#include "Core/Theory/Chord.h"
+#include "Core/TripleBuffer.h"
+#include "Plugin/ParameterCache.h"
+#include "Plugin/PerformanceEngine.h"
+#include "Plugin/PreviewSynth.h"
+#include "Plugin/StateSerializer.h"
 
 namespace arpe
 {
 class PluginProcessor final : public juce::AudioProcessor
 {
 public:
+    static constexpr int kMaxOutputEvents = 512;
+    static constexpr std::size_t kMidiReservationBytes = 32768;
+
     PluginProcessor();
 
     void prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
@@ -32,8 +50,54 @@ public:
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState& parameters() noexcept { return state; }
+    bool setProgressionText(const juce::String& text);
+    juce::String progressionText() const { return progressionModelText; }
+    bool loadFactoryProgression(int index);
+    float uiScale() const noexcept { return scale; }
+    void setUiScale(float newScale) noexcept;
+
+    bool savePreset(const juce::File& file);
+    bool loadPreset(const juce::File& file);
+    void savePresetAsync();
+    void loadPresetAsync();
+
+    const PerformanceEngine& performanceEngine() const noexcept { return engine; }
+
 private:
     static BusesProperties makeBusesProperties();
+
+    PluginState currentState();
+    void applyState(const PluginState& restored);
+    void publishProgression();
+    void pullProgression() noexcept;
+    void readMidiInput(const juce::MidiBuffer& input, ChordSource source) noexcept;
+    void detectLiveChord() noexcept;
+    void renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings, const HostTransport& host,
+                     int position, int numSamples) noexcept;
+    void appendMessages(const MidiNoteMessages& notes, int position) noexcept;
+    HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;
+
+    juce::AudioProcessorValueTreeState state;
+    ParameterCache cache;
+    PerformanceEngine engine;
+    PreviewSynth synth;
+    TripleBuffer<Progression> progressionBuffer;
+    juce::MidiBuffer outputMidi;
+    int outputEventCount = 0;
+    MidiNoteMessages messages;
+
+    std::array<std::uint8_t, NoteTracker::kNotes> heldInputNotes{};
+    std::uint16_t lastDetectedMask = 0;
+    ChordSource lastChordSource = ChordSource::Progression;
+
+    double currentSampleRate = 44100.0;
+    int preparedBlockSize = 512;
+
+    juce::String progressionModelText;
+    std::uint32_t progressionRevision = 0;
+    float scale = 1.0f;
+    std::unique_ptr<juce::FileChooser> presetChooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

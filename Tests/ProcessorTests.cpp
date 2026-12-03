@@ -3,9 +3,17 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <map>
 #include <memory>
+#include <set>
+#include <utility>
+#include <vector>
 
 #include "Core/Random.h"
+#include "Plugin/ParameterCache.h"
+#include "Plugin/Parameters.h"
+#include "Plugin/PluginProcessor.h"
 #include "Plugin/PreviewSynth.h"
 
 namespace
@@ -205,4 +213,535 @@ TEST_CASE("random playing never produces NaN or infinity", "[synth]")
     }
 
     CHECK(invalid == 0);
+}
+
+namespace
+{
+namespace Ids = arpe::ParameterIds;
+
+struct MidiEvent
+{
+    std::int64_t sample;
+    bool isNoteOn;
+    int channel;
+    int note;
+    int velocity;
+};
+
+using NoteKey = std::pair<int, int>;
+
+class FakePlayHead final : public juce::AudioPlayHead
+{
+public:
+    juce::Optional<PositionInfo> getPosition() const override { return position; }
+
+    juce::Optional<PositionInfo> position;
+};
+
+class PluginRig
+{
+public:
+    explicit PluginRig(int preparedBlockSize = 512, double rate = 48000.0)
+        : sampleRate(rate), blockSize(preparedBlockSize)
+    {
+        processor->prepareToPlay(sampleRate, blockSize);
+        midi.ensureSize(arpe::PluginProcessor::kMidiReservationBytes);
+        set(Ids::play, 1.0f);
+        set(Ids::synthOn, 1.0f);
+    }
+
+    void set(const juce::String& identifier, float value)
+    {
+        auto* parameter = processor->parameters().getParameter(identifier);
+        REQUIRE(parameter != nullptr);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
+
+    void onlyPart(const char* part)
+    {
+        set(Ids::voicesOn, part == Ids::voicesOn ? 1.0f : 0.0f);
+        set(Ids::arpOn, part == Ids::arpOn ? 1.0f : 0.0f);
+        set(Ids::improvOn, part == Ids::improvOn ? 1.0f : 0.0f);
+    }
+
+    void process(int numSamples, bool bypassed = false)
+    {
+        audio.setSize(2, numSamples, false, false, true);
+        midi.clear();
+        if (bypassed)
+            processor->processBlockBypassed(audio, midi);
+        else
+            processor->processBlock(audio, midi);
+
+        if (numSamples > 0)
+            peak = std::max(peak, audio.getMagnitude(0, numSamples));
+
+        lastBlockStart = position;
+        for (const auto metadata : midi)
+        {
+            const auto message = metadata.getMessage();
+            if (message.isNoteOnOrOff())
+                events.push_back({position + metadata.samplePosition, message.isNoteOn(), message.getChannel(),
+                                  message.getNoteNumber(), message.getVelocity()});
+        }
+        position += numSamples;
+    }
+
+    void runSeconds(double seconds, int size = 0)
+    {
+        const int step = size > 0 ? size : blockSize;
+        const auto total = static_cast<std::int64_t>(seconds * sampleRate);
+        for (std::int64_t done = 0; done < total; done += step)
+            process(static_cast<int>(std::min<std::int64_t>(step, total - done)));
+    }
+
+    std::set<NoteKey> sounding(std::int64_t beforeSample) const
+    {
+        std::map<NoteKey, int> counts;
+        for (const auto& event : events)
+        {
+            if (event.sample >= beforeSample)
+                break;
+            counts[{event.channel, event.note}] += event.isNoteOn ? 1 : -1;
+        }
+
+        std::set<NoteKey> notes;
+        for (const auto& [key, count] : counts)
+            if (count > 0)
+                notes.insert(key);
+        return notes;
+    }
+
+    std::set<NoteKey> releasedAt(std::int64_t sample) const
+    {
+        std::set<NoteKey> notes;
+        for (const auto& event : events)
+            if (event.sample == sample && !event.isNoteOn)
+                notes.insert({event.channel, event.note});
+        return notes;
+    }
+
+    std::set<int> noteOnChannels() const
+    {
+        std::set<int> channels;
+        for (const auto& event : events)
+            if (event.isNoteOn)
+                channels.insert(event.channel);
+        return channels;
+    }
+
+    int noteOnCount() const
+    {
+        return static_cast<int>(
+            std::count_if(events.begin(), events.end(), [](const MidiEvent& event) { return event.isNoteOn; }));
+    }
+
+    double sampleRate;
+    int blockSize;
+    std::unique_ptr<arpe::PluginProcessor> processor = std::make_unique<arpe::PluginProcessor>();
+    juce::AudioBuffer<float> audio;
+    juce::MidiBuffer midi;
+    std::vector<MidiEvent> events;
+    std::int64_t position = 0;
+    std::int64_t lastBlockStart = 0;
+    float peak = 0.0f;
+};
+
+bool streamsMatch(const std::vector<MidiEvent>& a, const std::vector<MidiEvent>& b)
+{
+    for (std::size_t index = 0; index < std::min(a.size(), b.size()); ++index)
+    {
+        const bool same = a[index].isNoteOn == b[index].isNoteOn && a[index].channel == b[index].channel &&
+                          a[index].note == b[index].note && a[index].velocity == b[index].velocity &&
+                          std::llabs(a[index].sample - b[index].sample) <= 1;
+        if (!same)
+        {
+            UNSCOPED_INFO("first difference at " << index << ": " << a[index].sample << " ch" << a[index].channel
+                                                 << (a[index].isNoteOn ? " on " : " off ") << a[index].note << " vs "
+                                                 << b[index].sample << " ch" << b[index].channel
+                                                 << (b[index].isNoteOn ? " on " : " off ") << b[index].note);
+            return false;
+        }
+    }
+
+    if (a.size() != b.size())
+    {
+        UNSCOPED_INFO("sizes " << a.size() << " vs " << b.size());
+        return false;
+    }
+    return true;
+}
+
+void checkReleasedAtBlockStart(const PluginRig& rig, const std::set<NoteKey>& before)
+{
+    REQUIRE_FALSE(before.empty());
+    const auto released = rig.releasedAt(rig.lastBlockStart);
+    for (const auto& note : before)
+        CHECK(released.count(note) == 1);
+}
+
+juce::MemoryBlock stateOf(arpe::PluginProcessor& processor)
+{
+    juce::MemoryBlock block;
+    processor.getStateInformation(block);
+    return block;
+}
+}
+
+TEST_CASE("default progression produces audio and MIDI note-ons", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    rig.runSeconds(2.0);
+
+    CHECK(rig.processor->progressionText() ==
+          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[0]));
+    CHECK(rig.noteOnCount() > 0);
+    CHECK(rig.peak > 0.01f);
+    CHECK(rig.peak <= 1.0f);
+}
+
+TEST_CASE("note ranges keep at least two octaves", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    const arpe::ParameterCache cache{rig.processor->parameters()};
+
+    CHECK(cache.build().voicing.low == 48);
+    CHECK(cache.build().voicing.high == 84);
+
+    rig.set(Ids::lowNote, 72.0f);
+    rig.set(Ids::highNote, 60.0f);
+    rig.set(Ids::improvLow, 84.0f);
+    rig.set(Ids::improvHigh, 60.0f);
+    const auto settings = cache.build();
+
+    CHECK(settings.voicing.high == 96);
+    CHECK(settings.improv.high == 108);
+}
+
+TEST_CASE("each routing sends every part to its channels", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    struct Case
+    {
+        float routing;
+        const char* part;
+        std::set<int> channels;
+    };
+    const Case cases[] = {
+        {0.0f, Ids::voicesOn, {3}},          {0.0f, Ids::arpOn, {1}},  {0.0f, Ids::improvOn, {2}},
+        {1.0f, Ids::voicesOn, {1, 2, 3, 4}}, {1.0f, Ids::arpOn, {9}},  {1.0f, Ids::improvOn, {10}},
+        {2.0f, Ids::voicesOn, {1}},          {2.0f, Ids::arpOn, {1}},  {2.0f, Ids::improvOn, {1}},
+    };
+
+    for (const auto& routingCase : cases)
+    {
+        PluginRig rig;
+        rig.set(Ids::routing, routingCase.routing);
+        rig.onlyPart(routingCase.part);
+        rig.runSeconds(4.0);
+
+        INFO("routing " << routingCase.routing << " part " << routingCase.part);
+        CHECK(rig.noteOnChannels() == routingCase.channels);
+    }
+}
+
+TEST_CASE("output parts filter MIDI and preview synth", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    PluginRig arpOnly;
+    arpOnly.set(Ids::outputPart, 2.0f);
+    arpOnly.runSeconds(4.0);
+    CHECK(arpOnly.noteOnChannels() == std::set<int>{1});
+
+    PluginRig voicesOnly;
+    voicesOnly.set(Ids::outputPart, 1.0f);
+    voicesOnly.runSeconds(4.0);
+    CHECK(voicesOnly.noteOnChannels() == std::set<int>{3});
+
+    PluginRig silent;
+    silent.set(Ids::outputPart, 2.0f);
+    silent.set(Ids::arpOn, 0.0f);
+    silent.runSeconds(4.0);
+    CHECK(silent.events.empty());
+    CHECK(silent.peak == 0.0f);
+}
+
+TEST_CASE("instances with identical settings play identical streams", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const auto configure = [](PluginRig& rig) {
+        rig.set(Ids::arpMode, 7.0f);
+        rig.set(Ids::arpVelocity, 5.0f);
+        rig.set(Ids::voiceCount, 6.0f);
+        rig.set(Ids::leadingMode, 2.0f);
+        rig.set(Ids::seed, 4242.0f);
+    };
+
+    PluginRig first(512);
+    PluginRig second(512);
+    PluginRig smallBlocks(64);
+    configure(first);
+    configure(second);
+    configure(smallBlocks);
+
+    first.runSeconds(30.0);
+    second.runSeconds(30.0);
+    smallBlocks.runSeconds(30.0);
+
+    REQUIRE(first.noteOnCount() > 100);
+    CHECK(streamsMatch(first.events, second.events));
+    CHECK(streamsMatch(first.events, smallBlocks.events));
+}
+
+TEST_CASE("improviser notes last the improv rate times the arp gate", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    rig.onlyPart(Ids::improvOn);
+    rig.set(Ids::improvRate, 5.0f);
+    rig.set(Ids::arpGate, 50.0f);
+    rig.runSeconds(30.0);
+
+    constexpr std::int64_t expectedSamples = 3000;
+    std::map<NoteKey, std::int64_t> started;
+    int measured = 0;
+    for (const auto& event : rig.events)
+    {
+        const NoteKey key{event.channel, event.note};
+        if (event.isNoteOn)
+        {
+            started[key] = event.sample;
+            continue;
+        }
+        CHECK(std::llabs(event.sample - started[key] - expectedSamples) <= 1);
+        ++measured;
+    }
+    CHECK(measured > 20);
+}
+
+TEST_CASE("blocks larger than announced are processed in chunks", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig chunked(64);
+    PluginRig whole(1000);
+    chunked.runSeconds(20.0, 1000);
+    whole.runSeconds(20.0, 1000);
+
+    REQUIRE(whole.noteOnCount() > 100);
+    CHECK(streamsMatch(whole.events, chunked.events));
+}
+
+TEST_CASE("MIDI output stays within 512 events per block", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig(8192);
+    rig.set(Ids::bpm, 240.0f);
+    rig.set(Ids::voiceCount, 8.0f);
+    rig.set(Ids::arpRate, 8.0f);
+    rig.set(Ids::arpRatchet, 4.0f);
+    rig.set(Ids::arpGate, 100.0f);
+    rig.set(Ids::arpOctaves, 4.0f);
+    rig.set(Ids::improvRate, 8.0f);
+    rig.set(Ids::density, 100.0f);
+    rig.set(Ids::rest, 0.0f);
+    rig.set(Ids::pathSpan, 1.0f);
+    rig.set(Ids::pathRate, 8.0f);
+
+    constexpr int kHostBlock = 96000;
+    int largest = 0;
+    for (int block = 0; block < 6; ++block)
+    {
+        rig.process(kHostBlock);
+        largest = std::max(largest, rig.midi.getNumEvents());
+    }
+
+    CHECK(largest > 400);
+    CHECK(largest <= arpe::PluginProcessor::kMaxOutputEvents);
+
+    rig.set(Ids::play, 0.0f);
+    rig.process(8192);
+    CHECK(rig.sounding(rig.position).empty());
+}
+
+TEST_CASE("all notes are released on stop, jump, bypass and setting changes", "[processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    SECTION("stop")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        rig.set(Ids::play, 0.0f);
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+        CHECK(rig.sounding(rig.position).empty());
+    }
+
+    SECTION("bypass")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        rig.process(512, true);
+        checkReleasedAtBlockStart(rig, before);
+        CHECK(rig.sounding(rig.position).empty());
+        CHECK(rig.audio.getMagnitude(0, 512) == 0.0f);
+    }
+
+    SECTION("progression change")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        REQUIRE(rig.processor->setProgressionText("Am F C G"));
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+    }
+
+    SECTION("routing change")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        rig.set(Ids::routing, 1.0f);
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+    }
+
+    SECTION("output part change")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        rig.set(Ids::outputPart, 1.0f);
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+    }
+
+    SECTION("release resources")
+    {
+        PluginRig rig;
+        rig.runSeconds(1.0);
+        const auto before = rig.sounding(rig.position);
+        rig.processor->releaseResources();
+        rig.processor->prepareToPlay(rig.sampleRate, rig.blockSize);
+        rig.processor->prepareToPlay(rig.sampleRate, rig.blockSize);
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+    }
+
+    SECTION("host jump")
+    {
+        PluginRig rig;
+        FakePlayHead playHead;
+        rig.processor->setPlayHead(&playHead);
+        juce::AudioPlayHead::PositionInfo info;
+        info.setBpm(120.0);
+        info.setIsPlaying(true);
+
+        double ppq = 0.0;
+        for (int block = 0; block < 100; ++block)
+        {
+            info.setPpqPosition(ppq);
+            playHead.position = info;
+            rig.process(512);
+            ppq += 512.0 / 24000.0;
+        }
+
+        const auto before = rig.sounding(rig.position);
+        info.setPpqPosition(ppq + 37.0);
+        playHead.position = info;
+        rig.process(512);
+        checkReleasedAtBlockStart(rig, before);
+    }
+}
+
+TEST_CASE("state save, load, save is byte identical", "[processor][state]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig source;
+    source.set(Ids::bpm, 97.3f);
+    source.set(Ids::temperature, 2.7f);
+    source.set(Ids::arpMode, 4.0f);
+    source.set(Ids::density, 63.0f);
+    source.set(Ids::volume, -7.5f);
+    REQUIRE(source.processor->setProgressionText("Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7alt Gm6:8"));
+    source.processor->setUiScale(1.25f);
+
+    const auto saved = stateOf(*source.processor);
+    PluginRig restored;
+    restored.processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto resaved = stateOf(*restored.processor);
+
+    CHECK(saved == resaved);
+    CHECK(restored.processor->progressionText() == source.processor->progressionText());
+    CHECK(restored.processor->uiScale() == 1.25f);
+}
+
+TEST_CASE("invalid state data leaves the current state untouched", "[processor][state]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    REQUIRE(rig.processor->setProgressionText("Am F C G"));
+    const auto original = stateOf(*rig.processor);
+
+    arpe::Random random{77};
+    std::vector<std::uint8_t> bytes;
+    for (int attempt = 0; attempt < 3000; ++attempt)
+    {
+        bytes.resize(static_cast<std::size_t>(random.nextInt(600)));
+        for (auto& byte : bytes)
+            byte = static_cast<std::uint8_t>(random.nextInt(256));
+        if (attempt % 3 == 0 && bytes.size() > 8)
+            std::copy_n(static_cast<const std::uint8_t*>(original.getData()), 8, bytes.begin());
+        rig.processor->setStateInformation(bytes.data(), static_cast<int>(bytes.size()));
+    }
+
+    const juce::String wrongSchema = "<ArpeVSTProState schema=\"2\"><Progression text=\"C\"/></ArpeVSTProState>";
+    juce::MemoryBlock wrong;
+    juce::AudioProcessor::copyXmlToBinary(*juce::parseXML(wrongSchema), wrong);
+    rig.processor->setStateInformation(wrong.getData(), static_cast<int>(wrong.getSize()));
+    rig.processor->setStateInformation(nullptr, 0);
+
+    CHECK(stateOf(*rig.processor) == original);
+}
+
+TEST_CASE("factory progressions parse and load", "[processor][state]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    for (int index = 0; index < static_cast<int>(arpe::kFactoryProgressions.size()); ++index)
+    {
+        CHECK(arpe::StateSerializer::isValidProgression(arpe::kFactoryProgressions[static_cast<std::size_t>(index)]));
+        CHECK(rig.processor->loadFactoryProgression(index));
+    }
+    CHECK_FALSE(rig.processor->loadFactoryProgression(4));
+    CHECK_FALSE(rig.processor->setProgressionText("Cmaj7 H7"));
+}
+
+TEST_CASE("user presets round trip through an arpepreset file", "[processor][state]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getNonexistentChildFile("ArpeTestPreset", arpe::StateSerializer::presetExtension);
+
+    PluginRig rig;
+    rig.set(Ids::swing, 33.0f);
+    REQUIRE(rig.processor->setProgressionText("Fmaj7#11 Em7 Dm7 Cmaj7"));
+    REQUIRE(rig.processor->savePreset(file));
+    const auto saved = stateOf(*rig.processor);
+
+    rig.set(Ids::swing, 0.0f);
+    REQUIRE(rig.processor->setProgressionText("Am F C G"));
+    rig.processor->setUiScale(2.0f);
+    REQUIRE(rig.processor->loadPreset(file));
+
+    CHECK(rig.processor->uiScale() == 2.0f);
+    rig.processor->setUiScale(1.0f);
+    CHECK(stateOf(*rig.processor) == saved);
+    CHECK(file.deleteFile());
 }
