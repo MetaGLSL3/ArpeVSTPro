@@ -60,7 +60,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSample
 
 void PluginProcessor::releaseResources()
 {
-    engine.requestRelease();
+    releaseRequested.store(true);
     synth.reset();
 }
 
@@ -78,6 +78,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     buffer.clear();
 
     pullProgression();
+    if (releaseRequested.exchange(false))
+        engine.requestRelease();
 
     const EngineSettings settings = cache.build();
     outputMidi.clear();
@@ -308,8 +310,9 @@ bool PluginProcessor::loadPreset(const juce::File& file)
 
 void PluginProcessor::savePresetAsync()
 {
-    presetChooser = std::make_unique<juce::FileChooser>(
-        "Save Preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), kPresetChooserPattern);
+    StateSerializer::presetFolder().createDirectory();
+    presetChooser = std::make_unique<juce::FileChooser>("Save Preset", StateSerializer::presetFolder(),
+                                                        kPresetChooserPattern);
     const int flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
                       juce::FileBrowserComponent::warnAboutOverwriting;
     presetChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
@@ -321,8 +324,8 @@ void PluginProcessor::savePresetAsync()
 
 void PluginProcessor::loadPresetAsync()
 {
-    presetChooser = std::make_unique<juce::FileChooser>(
-        "Load Preset", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), kPresetChooserPattern);
+    presetChooser = std::make_unique<juce::FileChooser>("Load Preset", StateSerializer::presetFolder(),
+                                                        kPresetChooserPattern);
     const int flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     presetChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
         const auto file = chooser.getResult();

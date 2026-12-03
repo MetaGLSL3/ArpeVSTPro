@@ -1,17 +1,25 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <thread>
 #include <type_traits>
+#include <vector>
 
 #include "Core/FixedVector.h"
 #include "Core/Random.h"
 #include "Core/Theory/Note.h"
 #include "Core/TripleBuffer.h"
 #include "Plugin/PluginProcessor.h"
+#include "Ui/AboutPanel.h"
 #include "Ui/MetalLookAndFeel.h"
+#include "Ui/PluginEditor.h"
+#include "Plugin/Parameters.h"
+#include "Plugin/StateSerializer.h"
+#include "Core/Theory/Chord.h"
 #include "Ui/PluginEditor.h"
 
 namespace
@@ -399,4 +407,383 @@ TEST_CASE("theme text contrast is at least 4.5 to 1", "[ui][theme]")
     CHECK(contrast(theme.findColour(juce::Slider::textBoxTextColourId),
                    theme.findColour(juce::Slider::textBoxBackgroundColourId)) >= 4.5f);
     CHECK(std::abs(contrast(juce::Colours::black, juce::Colours::white) - 21.0f) < 0.01f);
+}
+
+namespace
+{
+void collectComponents(juce::Component& root, std::vector<juce::Component*>& found)
+{
+    for (auto* child : root.getChildren())
+    {
+        found.push_back(child);
+        collectComponents(*child, found);
+    }
+}
+
+std::vector<juce::Component*> everyComponent(arpe::PluginEditor& editor)
+{
+    std::vector<juce::Component*> found;
+    collectComponents(editor, found);
+    auto& tabs = editor.controlPanel().tabbedComponent();
+    for (int index = 0; index < tabs.getNumTabs(); ++index)
+    {
+        auto* section = tabs.getTabContentComponent(index);
+        found.push_back(section);
+        collectComponents(*section, found);
+    }
+    std::sort(found.begin(), found.end());
+    found.erase(std::unique(found.begin(), found.end()), found.end());
+    return found;
+}
+
+juce::Component* findById(const std::vector<juce::Component*>& components, const juce::String& identifier)
+{
+    for (auto* component : components)
+        if (component->getComponentID() == identifier)
+            return component;
+    return nullptr;
+}
+
+bool isInteractive(juce::Component* component)
+{
+    return dynamic_cast<juce::Slider*>(component) != nullptr || dynamic_cast<juce::ComboBox*>(component) != nullptr ||
+           dynamic_cast<juce::Button*>(component) != nullptr || dynamic_cast<juce::TextEditor*>(component) != nullptr;
+}
+
+struct EditorRig
+{
+    EditorRig()
+    {
+        processor->prepareToPlay(48000.0, 512);
+        editor.reset(dynamic_cast<arpe::PluginEditor*>(processor->createEditorIfNeeded()));
+        REQUIRE(editor != nullptr);
+    }
+
+    ~EditorRig()
+    {
+        closeEditor();
+        processor.reset();
+    }
+
+    void closeEditor()
+    {
+        if (editor != nullptr)
+            processor->editorBeingDeleted(editor.get());
+        editor.reset();
+    }
+
+    juce::RangedAudioParameter& parameter(const juce::String& identifier)
+    {
+        auto* found = processor->parameters().getParameter(identifier);
+        REQUIRE(found != nullptr);
+        return *found;
+    }
+
+    void playSeconds(double seconds)
+    {
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        for (int block = 0; block < static_cast<int>(seconds * 48000.0 / 512.0); ++block)
+        {
+            midi.clear();
+            processor->processBlock(audio, midi);
+        }
+    }
+
+    std::unique_ptr<arpe::PluginProcessor> processor = std::make_unique<arpe::PluginProcessor>();
+    std::unique_ptr<arpe::PluginEditor> editor;
+};
+}
+
+TEST_CASE("every parameter round-trips between its control and the APVTS", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    const auto components = everyComponent(*rig.editor);
+    const auto& parameters = rig.processor->getParameters();
+    REQUIRE(parameters.size() == 46);
+
+    for (auto* base : parameters)
+    {
+        auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(base);
+        REQUIRE(parameter != nullptr);
+        const auto identifier = parameter->getParameterID();
+        auto* control = findById(components, identifier);
+        INFO("parameter " << identifier);
+        REQUIRE(control != nullptr);
+
+        if (auto* slider = dynamic_cast<juce::Slider*>(control))
+        {
+            const double target = parameter->convertFrom0to1(0.2f);
+            slider->setValue(target, juce::sendNotificationSync);
+            CHECK(std::abs(parameter->getValue() - parameter->convertTo0to1(static_cast<float>(slider->getValue()))) <
+                  0.002f);
+            CHECK(std::abs(slider->getValue() - target) <= slider->getInterval() + 1e-6);
+
+            parameter->setValueNotifyingHost(0.85f);
+            CHECK(std::abs(slider->getValue() - parameter->convertFrom0to1(parameter->getValue())) <
+                  slider->getInterval() + 1e-3);
+        }
+        else if (auto* combo = dynamic_cast<juce::ComboBox*>(control))
+        {
+            auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
+            REQUIRE(choice != nullptr);
+            const int count = choice->choices.size();
+            const int next = (choice->getIndex() + 1) % count;
+            combo->setSelectedItemIndex(next, juce::sendNotificationSync);
+            CHECK(choice->getIndex() == next);
+
+            const int other = (next + 1) % count;
+            choice->setValueNotifyingHost(choice->convertTo0to1(static_cast<float>(other)));
+            CHECK(combo->getSelectedItemIndex() == other);
+        }
+        else if (auto* button = dynamic_cast<juce::Button*>(control))
+        {
+            const bool before = parameter->getValue() >= 0.5f;
+            button->setToggleState(!before, juce::sendNotificationSync);
+            CHECK((parameter->getValue() >= 0.5f) == !before);
+
+            parameter->setValueNotifyingHost(before ? 1.0f : 0.0f);
+            CHECK(button->getToggleState() == before);
+        }
+        else
+        {
+            FAIL("unsupported control type");
+        }
+    }
+}
+
+TEST_CASE("editor layout matches the design grid and scales uniformly", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& editor = *rig.editor;
+
+    CHECK(arpe::PluginEditor::headerArea == juce::Rectangle<int>(0, 0, 1280, 72));
+    CHECK(arpe::PluginEditor::controlArea == juce::Rectangle<int>(0, 72, 300, 728));
+    CHECK(arpe::PluginEditor::chordStripArea == juce::Rectangle<int>(300, 72, 980, 48));
+    CHECK(arpe::PluginEditor::rulerArea == juce::Rectangle<int>(300, 120, 56, 480));
+    CHECK(arpe::PluginEditor::canvasArea == juce::Rectangle<int>(356, 120, 924, 480));
+    CHECK(arpe::PluginEditor::voicePathArea == juce::Rectangle<int>(300, 600, 980, 88));
+    CHECK(arpe::PluginEditor::progressionArea == juce::Rectangle<int>(300, 688, 980, 112));
+    CHECK(editor.headerBar().getBounds() == arpe::PluginEditor::headerArea);
+    CHECK(editor.controlPanel().getBounds() == arpe::PluginEditor::controlArea);
+    CHECK(editor.chordStrip().getBounds() == arpe::PluginEditor::chordStripArea);
+    CHECK(editor.keyboardRuler().getBounds() == arpe::PluginEditor::rulerArea);
+    CHECK(editor.voicePathPanel().getBounds() == arpe::PluginEditor::voicePathArea);
+    CHECK(editor.progressionEditor().getBounds() == arpe::PluginEditor::progressionArea);
+
+    auto* constrainer = editor.getConstrainer();
+    REQUIRE(constrainer != nullptr);
+    CHECK(editor.isResizable());
+    CHECK(constrainer->getFixedAspectRatio() == 1.6);
+    CHECK(constrainer->getMinimumWidth() == 960);
+    CHECK(constrainer->getMinimumHeight() == 600);
+    CHECK(constrainer->getMaximumWidth() == 2560);
+    CHECK(constrainer->getMaximumHeight() == 1600);
+
+    editor.setSize(1920, 1200);
+    CHECK(editor.scale() == 1.5f);
+    CHECK(editor.content().getTransform().mat00 == 1.5f);
+    CHECK(rig.processor->uiScale() == 1.5f);
+
+    rig.closeEditor();
+    rig.editor.reset(dynamic_cast<arpe::PluginEditor*>(rig.processor->createEditorIfNeeded()));
+    REQUIRE(rig.editor != nullptr);
+    CHECK(rig.editor->getWidth() == 1920);
+    CHECK(rig.editor->getHeight() == 1200);
+}
+
+TEST_CASE("every control has a title, a tooltip and keyboard focus", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    REQUIRE(rig.editor->progressionEditor().tileCount() == 4);
+    int controls = 0;
+
+    for (auto* component : everyComponent(*rig.editor))
+    {
+        if (!isInteractive(component))
+            continue;
+        if (component->getParentComponent() != nullptr &&
+            dynamic_cast<juce::Slider*>(component->getParentComponent()) != nullptr)
+            continue;
+
+        ++controls;
+        INFO("control " << component->getComponentID() << " " << component->getName());
+        CHECK(component->getTitle().isNotEmpty());
+        CHECK((component->getWantsKeyboardFocus() || !component->isEnabled()));
+        auto* tooltip = dynamic_cast<juce::TooltipClient*>(component);
+        REQUIRE(tooltip != nullptr);
+        CHECK(tooltip->getTooltip().isNotEmpty());
+    }
+
+    CHECK(controls > 60);
+    CHECK(rig.editor->isKeyboardFocusContainer());
+
+    rig.editor->progressionEditor().selectTile(0);
+    for (auto* component : everyComponent(*rig.editor))
+        if (isInteractive(component) && component->getParentComponent() == &rig.editor->progressionEditor())
+            CHECK(component->getWantsKeyboardFocus());
+}
+
+TEST_CASE("knobs reset on double-click, adjust finely and follow the wheel", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    const auto components = everyComponent(*rig.editor);
+
+    for (const char* identifier : {arpe::ParameterIds::temperature, arpe::ParameterIds::density,
+                                   arpe::ParameterIds::volume, arpe::ParameterIds::bpm})
+    {
+        auto* slider = dynamic_cast<juce::Slider*>(findById(components, identifier));
+        REQUIRE(slider != nullptr);
+        auto& parameter = rig.parameter(identifier);
+        CHECK(slider->isDoubleClickReturnEnabled());
+        CHECK(std::abs(slider->getDoubleClickReturnValue() -
+                       parameter.convertFrom0to1(parameter.getDefaultValue())) < 1e-4);
+        CHECK(slider->isScrollWheelEnabled());
+    }
+
+    auto* knob = dynamic_cast<juce::Slider*>(findById(components, arpe::ParameterIds::density));
+    CHECK(knob->getVelocityModeIsSwappable());
+    CHECK(knob->getVelocitySensitivity() < 1.0);
+    CHECK_FALSE(knob->getVelocityBasedMode());
+}
+
+TEST_CASE("space toggles play in the standalone app only", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    {
+        EditorRig plugin;
+        CHECK_FALSE(plugin.editor->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+        CHECK(plugin.parameter(arpe::ParameterIds::play).getValue() == 0.0f);
+    }
+
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
+    EditorRig standalone;
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+
+    CHECK(standalone.editor->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    CHECK(standalone.parameter(arpe::ParameterIds::play).getValue() == 1.0f);
+    CHECK(standalone.editor->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    CHECK(standalone.parameter(arpe::ParameterIds::play).getValue() == 0.0f);
+    CHECK(standalone.parameter(arpe::ParameterIds::synthOn).getValue() == 1.0f);
+}
+
+TEST_CASE("the refresh timer shows chords, lit keys and voice motion", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    rig.parameter(arpe::ParameterIds::play).setValueNotifyingHost(1.0f);
+    rig.playSeconds(2.2);
+    rig.editor->refresh();
+
+    CHECK(rig.editor->chordStrip().currentName() == "G7");
+    CHECK(rig.editor->chordStrip().previousName() == "-");
+    CHECK(rig.editor->chordStrip().nextName() == "Cmaj7");
+    CHECK(rig.editor->chordStrip().progress() < 0.5f);
+
+    rig.playSeconds(2.0);
+    rig.editor->refresh();
+    CHECK(rig.editor->chordStrip().previousName() == "G7");
+    CHECK(rig.editor->chordStrip().currentName() == "Cmaj7");
+
+    const auto& axis = rig.editor->keyboardRuler().axis();
+    CHECK(axis.low == 46);
+    CHECK(axis.high == 98);
+    CHECK(rig.editor->keyboardRuler().chordMask() == arpe::pitchClassMask({0, 0, arpe::ChordQuality::Major7}));
+
+    for (int voice = 0; voice < 8; ++voice)
+    {
+        INFO("voice " << voice);
+        CHECK(rig.editor->voicePathPanel().isVoiceEnabled(voice) == (voice < 4));
+        CHECK((rig.editor->voicePathPanel().motionText(voice) != "-") == (voice < 4));
+    }
+}
+
+TEST_CASE("progression editor applies, highlights errors and edits tiles", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& editor = rig.editor->progressionEditor();
+
+    editor.textField().setText("Cmaj7 H7 G7");
+    CHECK_FALSE(editor.apply());
+    CHECK(editor.errorText().contains("H7"));
+    CHECK(editor.textField().getHighlightedRegion() == juce::Range<int>(6, 8));
+    CHECK(rig.processor->progressionText() == "Dm7 G7 Cmaj7 A7b9");
+
+    editor.textField().setText("Am F C G");
+    CHECK(editor.apply());
+    CHECK(editor.errorText().isEmpty());
+    CHECK(rig.processor->progressionText() == "Am F C G");
+    REQUIRE(editor.tileCount() == 4);
+
+    editor.selectTile(1);
+    CHECK(editor.tile(1).getToggleState());
+    editor.changeSelectedLength(arpe::ProgressionEditor::kLengthStep);
+    CHECK(rig.processor->progressionText() == "Am F:5 C G");
+    editor.changeSelectedLength(-arpe::ProgressionEditor::kLengthStep);
+    editor.changeSelectedLength(-arpe::ProgressionEditor::kLengthStep);
+    CHECK(rig.processor->progressionText() == "Am F:3 C G");
+    editor.deleteSelected();
+    CHECK(rig.processor->progressionText() == "Am C G");
+    CHECK(editor.tileCount() == 3);
+
+    const auto components = everyComponent(*rig.editor);
+    juce::ComboBox* factory = nullptr;
+    for (auto* component : components)
+        if (component->getTitle() == "Factory progressions")
+            factory = dynamic_cast<juce::ComboBox*>(component);
+    REQUIRE(factory != nullptr);
+    factory->setSelectedId(2, juce::sendNotificationSync);
+    CHECK(rig.processor->progressionText() ==
+          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[1]));
+    CHECK(editor.textField().getText() == rig.processor->progressionText());
+}
+
+TEST_CASE("header panic releases notes and about shows the owner notice", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    rig.parameter(arpe::ParameterIds::play).setValueNotifyingHost(1.0f);
+    rig.playSeconds(1.0);
+
+    auto* panic = dynamic_cast<juce::Button*>(findById(everyComponent(*rig.editor), "panic"));
+    REQUIRE(panic != nullptr);
+    REQUIRE(panic->onClick != nullptr);
+    panic->onClick();
+
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    rig.processor->processBlock(audio, midi);
+    int releasesAtStart = 0;
+    for (const auto metadata : midi)
+        releasesAtStart += metadata.samplePosition == 0 && metadata.getMessage().isNoteOff() ? 1 : 0;
+    CHECK(releasesAtStart > 0);
+
+    CHECK(arpe::AboutPanel::copyrightLine == "Copyright (c) 2026 Patrick JAILLET - MetaGLSL");
+    CHECK(arpe::AboutPanel::versionText() == "Version 1.0.0");
+    CHECK(arpe::AboutPanel::licenseSummary().contains("Free Source-Available License"));
+    CHECK(arpe::AboutPanel::thirdPartyNotices().contains("JUCE"));
+    CHECK(arpe::AboutPanel::thirdPartyNotices().contains("VST3 SDK"));
+
+    rig.editor->showAbout();
+    rig.closeEditor();
+}
+
+TEST_CASE("editor snapshot renders the full layout", "[ui][editor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    rig.parameter(arpe::ParameterIds::play).setValueNotifyingHost(1.0f);
+    rig.playSeconds(3.0);
+    rig.editor->refresh();
+    REQUIRE(snapshotFolder().createDirectory());
+    saveSnapshot(*rig.editor, "editor");
+    arpe::AboutPanel about{dynamic_cast<arpe::MetalLookAndFeel&>(rig.editor->getLookAndFeel())};
+    about.setLookAndFeel(&rig.editor->getLookAndFeel());
+    saveSnapshot(about, "about");
+    about.setLookAndFeel(nullptr);
 }

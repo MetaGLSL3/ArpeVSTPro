@@ -1,0 +1,67 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "Ui/MetalLookAndFeel.h"
+#include "Ui/ParameterControl.h"
+
+namespace arpe
+{
+class PluginProcessor;
+
+class IconButton final : public juce::Button
+{
+public:
+    IconButton(const juce::String& name, MetalLookAndFeel& theme, Icon offIcon, Icon onIcon);
+
+    void paintButton(juce::Graphics& g, bool isHighlighted, bool isDown) override;
+
+private:
+    MetalLookAndFeel& lookAndFeel;
+    Icon iconWhenOff;
+    Icon iconWhenOn;
+};
+
+class PresetComboBox final : public juce::ComboBox
+{
+public:
+    std::function<void()> onPopup;
+
+    void showPopup() override;
+};
+
+class HeaderBar final : public juce::Component
+{
+public:
+    HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme);
+    ~HeaderBar() override;
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+
+    void refreshPresets();
+    std::function<void()> onAbout;
+
+private:
+    void loadSelectedPreset();
+
+    PluginProcessor& audioProcessor;
+    MetalLookAndFeel& lookAndFeel;
+    IconButton play;
+    ParameterControl hostSync;
+    juce::Label tempoLabel;
+    juce::Slider tempo;
+    PresetComboBox presets;
+    juce::TextButton save{"Save"};
+    juce::TextButton load{"Load"};
+    juce::TextButton panic{"Panic"};
+    IconButton about;
+    juce::Array<juce::File> presetFiles;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> tempoAttachment;
+};
+}

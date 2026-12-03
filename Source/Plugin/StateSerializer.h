@@ -38,6 +38,7 @@ public:
     static bool writePreset(const PluginState& state, const juce::File& file);
     static std::optional<PluginState> readPreset(const juce::File& file, const juce::Identifier& parameterType);
 
+    static juce::File presetFolder();
     static bool isValidProgression(const juce::String& text);
     static juce::String canonicalProgression(const juce::String& text);
 };

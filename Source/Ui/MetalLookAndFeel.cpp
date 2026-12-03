@@ -22,6 +22,7 @@ constexpr float kDiameterPerRadius = 2.0f;
 constexpr float kCornerRadius = 3.0f;
 constexpr float kPixel = 1.0f;
 constexpr float kPressOffset = 1.0f;
+constexpr float kLatchOutlineThickness = 2.0f;
 constexpr float kChevronInsetRatio = 0.34f;
 constexpr float kChevronThickness = 2.0f;
 
@@ -133,6 +134,20 @@ MetalLookAndFeel::MetalLookAndFeel()
     setColour(juce::Slider::textBoxTextColourId, Palette::steelLight);
     setColour(juce::Slider::textBoxBackgroundColourId, Palette::well);
     setColour(juce::Slider::textBoxOutlineColourId, Palette::ink);
+    setColour(juce::TextEditor::backgroundColourId, Palette::well);
+    setColour(juce::TextEditor::textColourId, Palette::steelLight);
+    setColour(juce::TextEditor::highlightColourId, Palette::accentAmber);
+    setColour(juce::TextEditor::highlightedTextColourId, Palette::ink);
+    setColour(juce::TextEditor::outlineColourId, Palette::ink);
+    setColour(juce::TextEditor::focusedOutlineColourId, Palette::accentAmber);
+    setColour(juce::CaretComponent::caretColourId, Palette::accentAmber);
+    setColour(juce::TabbedButtonBar::tabTextColourId, Palette::ink);
+    setColour(juce::TabbedButtonBar::frontTextColourId, Palette::ink);
+    setColour(juce::TabbedComponent::backgroundColourId, Palette::well);
+    setColour(juce::TooltipWindow::backgroundColourId, Palette::well);
+    setColour(juce::TooltipWindow::textColourId, Palette::steelLight);
+    setColour(juce::TooltipWindow::outlineColourId, Palette::accentAmber);
+    setColour(juce::ScrollBar::thumbColourId, Palette::steelMid);
 }
 
 void MetalLookAndFeel::configureRotary(juce::Slider& slider)
@@ -249,12 +264,20 @@ void MetalLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& but
                                             bool isHighlighted, bool isDown)
 {
     const auto bounds = button.getLocalBounds().toFloat().withTrimmedRight(kPressOffset).withTrimmedBottom(kPressOffset);
-    drawPlate(g, bounds, isHighlighted, isDown);
+    const bool latched = button.getClickingTogglesState() && button.getToggleState();
+    drawPlate(g, bounds, isHighlighted, isDown || latched);
+    if (latched)
+    {
+        g.setColour(Palette::accentAmber);
+        g.drawRoundedRectangle(bounds.translated(kPressOffset, kPressOffset).reduced(kPixel), kCornerRadius,
+                               kLatchOutlineThickness);
+    }
 }
 
 void MetalLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool isDown)
 {
-    const auto offset = isDown ? static_cast<int>(kPressOffset) : 0;
+    const bool latched = button.getClickingTogglesState() && button.getToggleState();
+    const auto offset = isDown || latched ? static_cast<int>(kPressOffset) : 0;
     const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId;
 
     g.setFont(getTextButtonFont(button, button.getHeight()));
@@ -296,7 +319,20 @@ void MetalLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b
     g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centredLeft, 1);
 }
 
-void MetalLookAndFeel::drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds, PanelTexture texture) const
+juce::Label* MetalLookAndFeel::createSliderTextBox(juce::Slider& slider)
+{
+    auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
+    if (slider.getSliderStyle() == juce::Slider::LinearBar)
+        return label;
+
+    label->setColour(juce::Label::backgroundColourId, slider.findColour(juce::Slider::textBoxBackgroundColourId));
+    label->setColour(juce::Label::textColourId, slider.findColour(juce::Slider::textBoxTextColourId));
+    label->setColour(juce::Label::outlineColourId, slider.findColour(juce::Slider::textBoxOutlineColourId));
+    return label;
+}
+
+void MetalLookAndFeel::drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds, PanelTexture texture,
+                                 bool withScrews) const
 {
     g.setTiledImageFill(assets().texture(texture), bounds.getX(), bounds.getY(), kFullOpacity);
     g.fillRect(bounds);
@@ -310,7 +346,7 @@ void MetalLookAndFeel::drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds,
     g.fillRect(area.withLeft(area.getRight() - kPixel));
 
     const int screwSpan = kScrewSize + 2 * kScrewInset;
-    if (bounds.getWidth() < 2 * screwSpan || bounds.getHeight() < 2 * screwSpan)
+    if (!withScrews || bounds.getWidth() < 2 * screwSpan || bounds.getHeight() < 2 * screwSpan)
         return;
 
     const auto inner = bounds.reduced(kScrewInset);

@@ -30,6 +30,13 @@ std::optional<float> readScale(const juce::ValueTree& ui)
 
 const juce::String StateSerializer::presetExtension{".arpepreset"};
 
+juce::File StateSerializer::presetFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+        .getChildFile(JucePlugin_Name)
+        .getChildFile("Presets");
+}
+
 bool StateSerializer::isValidProgression(const juce::String& text)
 {
     return !ChordParser::parseProgression(text.toStdString()).error.has_value();

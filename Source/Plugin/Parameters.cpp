@@ -77,6 +77,11 @@ constexpr int kAccent4Pattern = 1;
 constexpr int kByPartRouting = 0;
 constexpr int kAllParts = 0;
 
+constexpr int kWholeDecimals = 0;
+constexpr int kTenthDecimals = 1;
+constexpr int kHundredthDecimals = 2;
+constexpr int kThousandthDecimals = 3;
+
 const juce::String kPercentLabel = "%";
 const juce::String kDecibelLabel = "dB";
 const juce::String kBpmLabel = "BPM";
@@ -126,16 +131,18 @@ std::unique_ptr<juce::AudioParameterChoice> choiceParameter(const juce::String& 
 
 std::unique_ptr<juce::AudioParameterFloat> floatParameter(const juce::String& identifier, const juce::String& name,
                                                            juce::NormalisableRange<float> range, float defaultValue,
-                                                           const juce::String& label = {})
+                                                           int decimals, const juce::String& label = {})
 {
-    return std::make_unique<juce::AudioParameterFloat>(idOf(identifier), name, range, defaultValue,
-                                                       juce::AudioParameterFloatAttributes().withLabel(label));
+    const auto format = [decimals](float value, int) { return juce::String(value, decimals); };
+    return std::make_unique<juce::AudioParameterFloat>(
+        idOf(identifier), name, range, defaultValue,
+        juce::AudioParameterFloatAttributes().withLabel(label).withStringFromValueFunction(format));
 }
 
 std::unique_ptr<juce::AudioParameterFloat> percentParameter(const juce::String& identifier, const juce::String& name,
                                                              float minimum, float maximum, float defaultValue)
 {
-    return floatParameter(identifier, name, {minimum, maximum}, defaultValue, kPercentLabel);
+    return floatParameter(identifier, name, {minimum, maximum}, defaultValue, kWholeDecimals, kPercentLabel);
 }
 }
 
@@ -150,7 +157,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool s
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
     layout.add(boolParameter(Ids::play, "Play", false), boolParameter(Ids::hostSync, "Host Sync", true),
-               floatParameter(Ids::bpm, "Tempo", {kMinimumBpm, kMaximumBpm, kBpmStep}, kDefaultBpm, kBpmLabel),
+               floatParameter(Ids::bpm, "Tempo", {kMinimumBpm, kMaximumBpm, kBpmStep}, kDefaultBpm, kTenthDecimals,
+                              kBpmLabel),
                choiceParameter(Ids::chordSource, "Chord Source", {"Progression", "Live MIDI"}, kProgressionSource),
                choiceParameter(Ids::liveQuantize, "Live Quantize", {"Off", "1/4", "1/2", "1 Bar"}, kQuarterQuantize));
 
@@ -161,8 +169,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool s
                                kResolutionRulesMode),
                floatParameter(Ids::temperature, "Temperature",
                               {kMinimumTemperature, kMaximumTemperature, kContinuous, kTemperatureSkew},
-                              kDefaultTemperature),
-               floatParameter(Ids::pathSpan, "Path Span", {kMinimumPathSpan, kMaximumPathSpan}, kDefaultPathSpan),
+                              kDefaultTemperature, kHundredthDecimals),
+               floatParameter(Ids::pathSpan, "Path Span", {kMinimumPathSpan, kMaximumPathSpan}, kDefaultPathSpan,
+                              kThousandthDecimals),
                choiceParameter(Ids::pathRate, "Path Rate", gridRateNames(), kSixteenthRate));
 
     for (int voice = 0; voice < kMaxVoices; ++voice)
@@ -199,7 +208,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool s
                boolParameter(Ids::synthOn, "Preview Synth", synthOnByDefault),
                percentParameter(Ids::synthTone, "Tone", kNoPercent, kFullPercent, kDefaultTonePercent),
                floatParameter(Ids::volume, "Volume", {kMinimumVolumeDb, kMaximumVolumeDb}, kDefaultVolumeDb,
-                              kDecibelLabel));
+                              kTenthDecimals, kDecibelLabel));
 
     return layout;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -62,6 +63,7 @@ public:
     bool loadPreset(const juce::File& file);
     void savePresetAsync();
     void loadPresetAsync();
+    void requestPanic() noexcept { releaseRequested.store(true); }
 
     const PerformanceEngine& performanceEngine() const noexcept { return engine; }
     SnapshotPublisher& snapshots() noexcept { return publisher; }
@@ -104,6 +106,7 @@ private:
     std::uint32_t progressionRevision = 0;
     float scale = 1.0f;
     std::unique_ptr<juce::FileChooser> presetChooser;
+    std::atomic<bool> releaseRequested{false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

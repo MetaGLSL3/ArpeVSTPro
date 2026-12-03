@@ -1,0 +1,182 @@
+#include "Ui/HeaderBar.h"
+
+#include "Plugin/Parameters.h"
+#include "Plugin/PluginProcessor.h"
+#include "Plugin/StateSerializer.h"
+
+namespace arpe
+{
+namespace
+{
+constexpr int kMargin = 12;
+constexpr int kLogoSize = 52;
+constexpr int kTitleWidth = 170;
+constexpr int kPlaySize = 48;
+constexpr int kHostSyncWidth = 130;
+constexpr int kTempoLabelWidth = 44;
+constexpr int kTempoWidth = 110;
+constexpr int kPresetWidth = 230;
+constexpr int kButtonWidth = 72;
+constexpr int kControlHeight = 32;
+constexpr int kAboutSize = 40;
+constexpr int kGap = 10;
+constexpr int kTempoTextWidth = 64;
+constexpr float kTitleFontHeight = 26.0f;
+constexpr float kIconInsetRatio = 0.22f;
+constexpr float kDisabledOpacity = 0.5f;
+constexpr float kPressOffset = 1.0f;
+constexpr int kFirstPresetId = 1;
+const juce::String kNoPresetsText{"No user presets"};
+}
+
+IconButton::IconButton(const juce::String& name, MetalLookAndFeel& theme, Icon offIcon, Icon onIcon)
+    : juce::Button(name), lookAndFeel(theme), iconWhenOff(offIcon), iconWhenOn(onIcon)
+{
+}
+
+void IconButton::paintButton(juce::Graphics& g, bool isHighlighted, bool isDown)
+{
+    lookAndFeel.drawButtonBackground(g, *this, Palette::steelLight, isHighlighted, isDown);
+    const auto bounds = getLocalBounds().toFloat();
+    auto iconArea = bounds.reduced(bounds.getHeight() * kIconInsetRatio);
+    if (isDown)
+        iconArea.translate(kPressOffset, kPressOffset);
+
+    g.saveState();
+    if (!isEnabled())
+        g.setOpacity(kDisabledOpacity);
+    lookAndFeel.drawIcon(g, getToggleState() ? iconWhenOn : iconWhenOff, iconArea);
+    g.restoreState();
+}
+
+void PresetComboBox::showPopup()
+{
+    if (onPopup)
+        onPopup();
+    juce::ComboBox::showPopup();
+}
+
+HeaderBar::HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme)
+    : audioProcessor(processor), lookAndFeel(theme), play("Play", theme, Icon::Play, Icon::Stop),
+      hostSync(processor.parameters(), ParameterIds::hostSync, theme.textColourOn(PanelTexture::Header)),
+      about("About", theme, Icon::Info, Icon::Info)
+{
+    setTitle("Header");
+    setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
+
+    play.setClickingTogglesState(true);
+    play.setComponentID(ParameterIds::play);
+    ParameterControl::describe(play, "Play", "Play or stop the internal transport");
+
+    tempoLabel.setText("BPM", juce::dontSendNotification);
+    tempoLabel.setColour(juce::Label::textColourId, theme.textColourOn(PanelTexture::Header));
+    tempoLabel.attachToComponent(&tempo, true);
+    tempo.setSliderStyle(juce::Slider::LinearBar);
+    tempo.setTextBoxStyle(juce::Slider::TextBoxLeft, false, kTempoTextWidth, kControlHeight);
+    tempo.setColour(juce::Slider::trackColourId, Palette::accentAmber.withAlpha(kDisabledOpacity));
+    tempo.setColour(juce::Slider::textBoxTextColourId, Palette::ink);
+    tempo.setScrollWheelEnabled(true);
+    tempo.setComponentID(ParameterIds::bpm);
+    ParameterControl::describe(tempo, "Tempo", "Internal tempo in BPM, 40 to 240. Double-click resets.");
+
+    presets.setTextWhenNothingSelected("Presets");
+    presets.setTextWhenNoChoicesAvailable(kNoPresetsText);
+    presets.onPopup = [this] { refreshPresets(); };
+    presets.onChange = [this] { loadSelectedPreset(); };
+    ParameterControl::describe(presets, "User presets", "User presets in Documents/ArpeVST Pro/Presets");
+
+    ParameterControl::describe(save, "Save preset", "Save the current settings as a preset file");
+    ParameterControl::describe(load, "Load preset", "Load a preset file");
+    ParameterControl::describe(panic, "Panic", "Release every sounding note");
+    ParameterControl::describe(about, "About", "About ArpeVST Pro");
+
+    presets.setComponentID("presets");
+    save.setComponentID("save");
+    load.setComponentID("load");
+    panic.setComponentID("panic");
+    about.setComponentID("about");
+
+    save.onClick = [this] { audioProcessor.savePresetAsync(); };
+    load.onClick = [this] { audioProcessor.loadPresetAsync(); };
+    panic.onClick = [this] { audioProcessor.requestPanic(); };
+    about.onClick = [this] {
+        if (onAbout)
+            onAbout();
+    };
+
+    for (juce::Component* component : {static_cast<juce::Component*>(&play), static_cast<juce::Component*>(&hostSync),
+                                       static_cast<juce::Component*>(&tempo), static_cast<juce::Component*>(&presets),
+                                       static_cast<juce::Component*>(&save), static_cast<juce::Component*>(&load),
+                                       static_cast<juce::Component*>(&panic), static_cast<juce::Component*>(&about)})
+        addAndMakeVisible(component);
+
+    auto& state = processor.parameters();
+    playAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(state, ParameterIds::play, play);
+    tempoAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(state, ParameterIds::bpm, tempo);
+    const auto* bpm = state.getParameter(ParameterIds::bpm);
+    tempo.setDoubleClickReturnValue(true, static_cast<double>(bpm->convertFrom0to1(bpm->getDefaultValue())));
+    refreshPresets();
+}
+
+HeaderBar::~HeaderBar()
+{
+    playAttachment.reset();
+    tempoAttachment.reset();
+}
+
+void HeaderBar::refreshPresets()
+{
+    presetFiles = StateSerializer::presetFolder().findChildFiles(juce::File::findFiles, false,
+                                                                 "*" + StateSerializer::presetExtension);
+    presetFiles.sort();
+    presets.clear(juce::dontSendNotification);
+    for (int index = 0; index < presetFiles.size(); ++index)
+        presets.addItem(presetFiles.getReference(index).getFileNameWithoutExtension(), kFirstPresetId + index);
+}
+
+void HeaderBar::loadSelectedPreset()
+{
+    const int index = presets.getSelectedId() - kFirstPresetId;
+    if (index >= 0 && index < presetFiles.size())
+        audioProcessor.loadPreset(presetFiles.getReference(index));
+}
+
+void HeaderBar::paint(juce::Graphics& g)
+{
+    lookAndFeel.drawPanel(g, getLocalBounds(), PanelTexture::Header);
+    const auto logoArea = juce::Rectangle<int>(kMargin, (getHeight() - kLogoSize) / 2, kLogoSize, kLogoSize);
+    lookAndFeel.drawLogo(g, logoArea.toFloat());
+
+    g.setColour(lookAndFeel.textColourOn(PanelTexture::Header));
+    g.setFont(juce::Font(juce::FontOptions(kTitleFontHeight, juce::Font::bold)));
+    g.drawText(JucePlugin_Name, logoArea.getRight() + kGap, 0, kTitleWidth, getHeight(),
+               juce::Justification::centredLeft);
+}
+
+void HeaderBar::resized()
+{
+    const int centreY = getHeight() / 2;
+    int x = kMargin + kLogoSize + kGap + kTitleWidth + kGap;
+
+    play.setBounds(x, centreY - kPlaySize / 2, kPlaySize, kPlaySize);
+    x += kPlaySize + kGap;
+    hostSync.setBounds(x, centreY - ParameterControl::kToggleHeight / 2, kHostSyncWidth,
+                       ParameterControl::kToggleHeight);
+    x += kHostSyncWidth + kGap + kTempoLabelWidth;
+    tempo.setBounds(x, centreY - kControlHeight / 2, kTempoWidth, kControlHeight);
+    x += kTempoWidth + kGap * 2;
+    presets.setBounds(x, centreY - kControlHeight / 2, kPresetWidth, kControlHeight);
+    x += kPresetWidth + kGap;
+
+    for (juce::Button* button : {static_cast<juce::Button*>(&save), static_cast<juce::Button*>(&load),
+                                 static_cast<juce::Button*>(&panic)})
+    {
+        button->setBounds(x, centreY - kControlHeight / 2, kButtonWidth, kControlHeight);
+        x += kButtonWidth + kGap;
+    }
+
+    about.setBounds(getWidth() - kMargin - kAboutSize, centreY - kAboutSize / 2, kAboutSize, kAboutSize);
+}
+}

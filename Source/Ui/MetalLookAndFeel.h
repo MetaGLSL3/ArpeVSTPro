@@ -18,6 +18,10 @@ inline const juce::Colour accentAmber{0xffffb347};
 inline const juce::Colour arpCyan{0xff38d9ff};
 inline const juce::Colour improvMagenta{0xffff4fa3};
 inline const juce::Colour targetGreen{0xff7cffb2};
+inline const std::array<juce::Colour, 8> voices{juce::Colour{0xffffb347}, juce::Colour{0xffffd966},
+                                               juce::Colour{0xffb8f26b}, juce::Colour{0xff5fe3c0},
+                                               juce::Colour{0xff5bc8ff}, juce::Colour{0xff8f9bff},
+                                               juce::Colour{0xffc58bff}, juce::Colour{0xffff8a8a}};
 }
 
 enum class PanelTexture
@@ -84,8 +88,9 @@ public:
                               bool isHighlighted, bool isDown) override;
     void drawButtonText(juce::Graphics& g, juce::TextButton& button, bool isHighlighted, bool isDown) override;
     void drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool isHighlighted, bool isDown) override;
+    juce::Label* createSliderTextBox(juce::Slider& slider) override;
 
-    void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds, PanelTexture texture) const;
+    void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds, PanelTexture texture, bool withScrews = true) const;
     void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> bounds) const;
     void drawLogo(juce::Graphics& g, juce::Rectangle<float> bounds) const;
     juce::Colour textColourOn(PanelTexture texture) const noexcept;
