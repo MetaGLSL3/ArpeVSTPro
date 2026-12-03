@@ -1,0 +1,22 @@
+ArpeVST Pro
+Copyright (c) 2026 Patrick JAILLET - MetaGLSL
+
+This product is distributed under the ArpeVST Pro Free Source-Available License.
+See the LICENSE file for the full terms.
+
+Third-party components
+
+JUCE
+  https://juce.com
+  Licensed under the JUCE 9 licence (Starter tier).
+  https://juce.com/legal/juce-9-licence/
+
+VST3 SDK
+  Copyright (c) Steinberg Media Technologies GmbH
+  Licensed under the MIT License.
+  VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+Catch2
+  https://github.com/catchorg/Catch2
+  Licensed under the Boost Software License 1.0 (BSL-1.0).
+  Used for automated tests only; not part of the distributed binaries.
