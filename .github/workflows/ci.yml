@@ -1,0 +1,37 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Comment policy
+        run: python Scripts/check_comments.py
+      - name: Authorship policy
+        shell: bash
+        run: |
+          test -z "$(git log --format='%(trailers:key=Co-authored-by)')"
+          test "$(git log --format='%an' | sort -u)" = "Patrick JAILLET"
+      - name: Configure
+        run: cmake --preset release
+      - name: Build
+        run: cmake --build --preset release --parallel 4
+      - name: Test
+        run: ctest --preset release --output-on-failure
+      - name: Validate VST3
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $plugin = (Resolve-Path "build/release/ArpeVSTPro_artefacts/Release/VST3/ArpeVST Pro.vst3").Path
+          $process = Start-Process pluginval/pluginval.exe -ArgumentList "--strictness-level 10 --skip-gui-tests --validate `"$plugin`"" -Wait -PassThru -NoNewWindow
+          exit $process.ExitCode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArpeVSTPro-Windows
+          path: build/release/ArpeVSTPro_artefacts/Release
