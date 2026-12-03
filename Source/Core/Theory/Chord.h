@@ -27,6 +27,8 @@ struct Chord
     std::uint8_t root;
     std::uint8_t bass;
     ChordQuality quality;
+
+    friend bool operator==(const Chord&, const Chord&) = default;
 };
 
 struct ChordSlot
