@@ -10,6 +10,8 @@
 #include "Core/Performance/EventScheduler.h"
 #include "Core/Performance/Improviser.h"
 #include "Core/Performance/NoteTracker.h"
+#include "Core/Snapshot/ChordVoiceSnapshot.h"
+#include "Core/Snapshot/NoteVisualEvent.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/TransportClock.h"
 
@@ -20,6 +22,9 @@ class PerformanceEngine
 public:
     static constexpr std::uint8_t kVoiceVelocity = 90;
     static constexpr int kMaxActions = 1024;
+    static constexpr int kMaxVisualEvents = 512;
+
+    using VisualEvents = FixedVector<NoteVisualEvent, kMaxVisualEvents>;
 
     void prepare(double sampleRate) noexcept;
     void setProgression(const Progression& progression) noexcept;
@@ -28,6 +33,10 @@ public:
     void process(const EngineSettings& settings, const HostTransport& host, int numSamples, std::size_t messageBudget,
                  MidiNoteMessages& output) noexcept;
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
+
+    void beginBlock() noexcept { visuals.clear(); }
+    const VisualEvents& visualEvents() const noexcept { return visuals; }
+    void fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, std::uint32_t revision) const noexcept;
 
     const ProgressionPlayer& player() const noexcept { return progressionPlayer; }
     const ClockBlock& lastBlock() const noexcept { return clockBlock; }
@@ -72,6 +81,8 @@ private:
     void performActions(const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void releaseVoices(double ppq, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void clearHeldVoices() noexcept;
+    void recordVisual(const NoteEvent& event) noexcept;
+    double tempo() const noexcept;
 
     TransportClock clock;
     ProgressionPlayer progressionPlayer;
@@ -80,6 +91,9 @@ private:
     ClockBlock clockBlock{};
     FixedVector<Action, kMaxActions> actions;
     std::array<HeldVoice, kMaxVoices> heldVoices{};
+    VisualEvents visuals;
+    double sampleRate = 44100.0;
+    double settingsBpm = 120.0;
 
     Chord liveChord{};
     bool liveChordWaiting = false;

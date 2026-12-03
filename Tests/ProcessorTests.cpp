@@ -1,12 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <set>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/PreviewSynth.h"
+#include "Plugin/SnapshotPublisher.h"
 
 namespace
 {
@@ -744,4 +747,178 @@ TEST_CASE("user presets round trip through an arpepreset file", "[processor][sta
     rig.processor->setUiScale(1.0f);
     CHECK(stateOf(*rig.processor) == saved);
     CHECK(file.deleteFile());
+}
+
+namespace
+{
+constexpr std::uint32_t kNoteMask = 0x7F;
+constexpr std::uint32_t kBeatMask = 0xFFFF;
+
+void stampSnapshot(arpe::ChordVoiceSnapshot& snapshot, std::uint32_t stamp)
+{
+    snapshot.ppq = static_cast<double>(stamp);
+    snapshot.chordIndex = stamp;
+    snapshot.progressionRevision = stamp;
+    for (std::size_t voice = 0; voice < snapshot.voices.size(); ++voice)
+    {
+        snapshot.voices[voice].currentNote = static_cast<std::uint8_t>((stamp + voice) & kNoteMask);
+        snapshot.voices[voice].waypoints.back().beat = static_cast<float>(stamp & kBeatMask);
+    }
+}
+
+bool isWhole(const arpe::ChordVoiceSnapshot& snapshot)
+{
+    const std::uint32_t stamp = snapshot.chordIndex;
+    if (snapshot.ppq != static_cast<double>(stamp) || snapshot.progressionRevision != stamp)
+        return false;
+    for (std::size_t voice = 0; voice < snapshot.voices.size(); ++voice)
+    {
+        if (snapshot.voices[voice].currentNote != static_cast<std::uint8_t>((stamp + voice) & kNoteMask))
+            return false;
+        if (snapshot.voices[voice].waypoints.back().beat != static_cast<float>(stamp & kBeatMask))
+            return false;
+    }
+    return true;
+}
+}
+
+TEST_CASE("snapshot bridge survives ten million publications", "[snapshot][concurrency]")
+{
+    constexpr std::uint32_t kPublications = 10'000'000;
+    constexpr int kPopBatch = 64;
+    auto publisher = std::make_unique<arpe::SnapshotPublisher>();
+    std::atomic<bool> finished{false};
+    std::atomic<int> torn{0};
+    std::atomic<int> backwards{0};
+    std::atomic<std::int64_t> received{0};
+    std::atomic<std::int64_t> canvasReads{0};
+    std::atomic<std::int64_t> interfaceReads{0};
+
+    const auto readSnapshots = [&](bool canvas, std::atomic<std::int64_t>& reads) {
+        std::uint32_t last = 0;
+        const auto readOnce = [&] {
+            const bool fresh = canvas ? publisher->pullForCanvas() : publisher->pullForInterface();
+            if (!fresh)
+                return;
+            const auto& snapshot = canvas ? publisher->canvasSnapshot() : publisher->interfaceSnapshot();
+            torn += isWhole(snapshot) ? 0 : 1;
+            backwards += snapshot.chordIndex >= last ? 0 : 1;
+            last = snapshot.chordIndex;
+            ++reads;
+        };
+        while (!finished.load())
+            readOnce();
+        readOnce();
+    };
+
+    std::thread interfaceThread([&] { readSnapshots(false, interfaceReads); });
+    std::thread canvasThread([&] { readSnapshots(true, canvasReads); });
+    std::thread glowThread([&] {
+        std::array<arpe::NoteVisualEvent, kPopBatch> batch{};
+        double last = 0.0;
+        const auto drain = [&] {
+            const int count = publisher->noteQueue().pop(batch.data(), kPopBatch);
+            for (int index = 0; index < count; ++index)
+            {
+                backwards += batch[static_cast<std::size_t>(index)].ppq > last ? 0 : 1;
+                last = batch[static_cast<std::size_t>(index)].ppq;
+            }
+            received += count;
+            return count;
+        };
+        while (!finished.load())
+            drain();
+        while (drain() > 0)
+        {
+        }
+    });
+
+    auto snapshot = std::make_unique<arpe::ChordVoiceSnapshot>();
+    std::int64_t dropped = 0;
+    for (std::uint32_t stamp = 1; stamp <= kPublications; ++stamp)
+    {
+        stampSnapshot(*snapshot, stamp);
+        publisher->publish(*snapshot);
+        const arpe::NoteVisualEvent event{static_cast<double>(stamp), 0.25f, 60, 100, 1, 0};
+        dropped += publisher->pushNote(event) ? 0 : 1;
+    }
+    finished = true;
+    interfaceThread.join();
+    canvasThread.join();
+    glowThread.join();
+
+    CHECK(torn == 0);
+    CHECK(backwards == 0);
+    CHECK(received + dropped == kPublications);
+    CHECK(canvasReads > 0);
+    CHECK(interfaceReads > 0);
+    REQUIRE(publisher->pullForCanvas() == false);
+    CHECK(publisher->canvasSnapshot().chordIndex == kPublications);
+    CHECK(publisher->interfaceSnapshot().chordIndex == kPublications);
+}
+
+TEST_CASE("note queue drops events when nobody reads it", "[snapshot]")
+{
+    auto queue = std::make_unique<arpe::NoteEventQueue>();
+    int accepted = 0;
+    for (int index = 0; index < 3 * arpe::NoteEventQueue::kCapacity; ++index)
+        accepted += queue->push({static_cast<double>(index), 0.5f, 60, 100, 0, 0}) ? 1 : 0;
+
+    CHECK(accepted == arpe::NoteEventQueue::kCapacity - 1);
+    std::array<arpe::NoteVisualEvent, 8> batch{};
+    REQUIRE(queue->pop(batch.data(), 8) == 8);
+    CHECK(batch[0].ppq == 0.0);
+    CHECK(batch[7].ppq == 7.0);
+    CHECK(queue->push({9999.0, 0.5f, 60, 100, 0, 0}));
+}
+
+TEST_CASE("consumers extrapolate the playhead for at most 100 ms", "[snapshot]")
+{
+    arpe::ChordVoiceSnapshot snapshot{};
+    snapshot.ppq = 8.0;
+    snapshot.beatsPerMinute = 120.0f;
+
+    CHECK(arpe::SnapshotPublisher::extrapolatedPpq(snapshot, 0.05) == 8.0);
+    snapshot.playing = true;
+    CHECK(std::abs(arpe::SnapshotPublisher::extrapolatedPpq(snapshot, 0.05) - 8.1) < 1e-9);
+    CHECK(std::abs(arpe::SnapshotPublisher::extrapolatedPpq(snapshot, 1.0) - 8.2) < 1e-9);
+    CHECK(arpe::SnapshotPublisher::extrapolatedPpq(snapshot, -1.0) == 8.0);
+}
+
+TEST_CASE("processor publishes chord, voice and note snapshots", "[processor][snapshot]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    rig.runSeconds(1.0);
+
+    auto& publisher = rig.processor->snapshots();
+    REQUIRE(publisher.pullForInterface());
+    REQUIRE(publisher.pullForCanvas());
+    const auto& snapshot = publisher.interfaceSnapshot();
+
+    CHECK(snapshot.playing);
+    CHECK(snapshot.beatsPerMinute == 120.0f);
+    CHECK(snapshot.voiceCount == 4);
+    CHECK(snapshot.chordLength == 4.0f);
+    CHECK(snapshot.chordIndex == 0);
+    CHECK(snapshot.currentRoot == 2);
+    CHECK(snapshot.nextRoot == 7);
+    CHECK(snapshot.progressionRevision > 0);
+    CHECK(snapshot.ppq > 1.9);
+    CHECK(snapshot.ppq < 2.0);
+    CHECK(std::abs(snapshot.beatInChord - snapshot.ppq) < 1e-9);
+    for (int voice = 0; voice < snapshot.voiceCount; ++voice)
+    {
+        const auto& state = snapshot.voices[static_cast<std::size_t>(voice)];
+        CHECK(((snapshot.currentChordMask >> (state.currentNote % 12)) & 1) == 1);
+        CHECK(state.waypointCount > 0);
+    }
+
+    std::array<arpe::NoteVisualEvent, arpe::NoteEventQueue::kCapacity> events{};
+    const int count = publisher.noteQueue().pop(events.data(), arpe::NoteEventQueue::kCapacity);
+    std::set<int> sources;
+    for (int index = 0; index < count; ++index)
+        sources.insert(events[static_cast<std::size_t>(index)].source);
+    CHECK(count == rig.noteOnCount());
+    CHECK(sources == std::set<int>{0, 1, 2});
 }

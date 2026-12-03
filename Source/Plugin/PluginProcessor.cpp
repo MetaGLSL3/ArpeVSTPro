@@ -89,16 +89,29 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     synth.setTone(settings.synthTone);
     synth.setOutputGain(settings.outputGain);
 
+    engine.beginBlock();
     const int totalSamples = buffer.getNumSamples();
     int position = 0;
+    double blockPpq = 0.0;
     do
     {
         const int chunk = std::min(preparedBlockSize, totalSamples - position);
         renderChunk(buffer, settings, hostForChunk(host, position), position, chunk);
+        if (position == 0)
+            blockPpq = engine.lastBlock().ppqStart;
         position += chunk;
     } while (position < totalSamples);
 
     midiMessages.swapWith(outputMidi);
+    publishSnapshots(blockPpq);
+}
+
+void PluginProcessor::publishSnapshots(double blockPpq) noexcept
+{
+    engine.fillSnapshot(snapshot, blockPpq, activeRevision);
+    publisher.publish(snapshot);
+    for (const auto& event : engine.visualEvents())
+        publisher.pushNote(event);
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -215,8 +228,11 @@ void PluginProcessor::detectLiveChord() noexcept
 
 void PluginProcessor::pullProgression() noexcept
 {
-    if (progressionBuffer.pull())
-        engine.setProgression(progressionBuffer.readSlot());
+    if (!progressionBuffer.pull())
+        return;
+
+    engine.setProgression(progressionBuffer.readSlot());
+    activeRevision = progressionBuffer.readSlot().revision;
 }
 
 void PluginProcessor::publishProgression()

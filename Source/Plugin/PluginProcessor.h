@@ -14,6 +14,7 @@
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/PreviewSynth.h"
+#include "Plugin/SnapshotPublisher.h"
 #include "Plugin/StateSerializer.h"
 
 namespace arpe
@@ -63,6 +64,7 @@ public:
     void loadPresetAsync();
 
     const PerformanceEngine& performanceEngine() const noexcept { return engine; }
+    SnapshotPublisher& snapshots() noexcept { return publisher; }
 
 private:
     static BusesProperties makeBusesProperties();
@@ -77,12 +79,16 @@ private:
                      int position, int numSamples) noexcept;
     void appendMessages(const MidiNoteMessages& notes, int position) noexcept;
     HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;
+    void publishSnapshots(double blockPpq) noexcept;
 
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
     PerformanceEngine engine;
     PreviewSynth synth;
     TripleBuffer<Progression> progressionBuffer;
+    std::uint32_t activeRevision = 0;
+    SnapshotPublisher publisher;
+    ChordVoiceSnapshot snapshot{};
     juce::MidiBuffer outputMidi;
     int outputEventCount = 0;
     MidiNoteMessages messages;

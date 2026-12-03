@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "Core/Performance/Arpeggiator.h"
+#include "Core/Theory/Chord.h"
 
 namespace arpe
 {
@@ -21,6 +22,8 @@ constexpr int kFirstChannel = 1;
 constexpr int kReleaseFirst = 0;
 constexpr int kPlayAfterReleases = 1;
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
+constexpr double kSecondsPerMinute = 60.0;
+constexpr float kHeldLengthUnknown = 0.0f;
 }
 
 int PerformanceEngine::channelFor(MidiRouting routing, NoteSource source, int voice) noexcept
@@ -57,8 +60,9 @@ bool PerformanceEngine::partPasses(OutputPart part, NoteSource source) noexcept
     return true;
 }
 
-void PerformanceEngine::prepare(double sampleRate) noexcept
+void PerformanceEngine::prepare(double newSampleRate) noexcept
 {
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : sampleRate;
     clock.prepare(sampleRate);
     releaseRequested = true;
 }
@@ -110,6 +114,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
                                 std::size_t messageBudget, MidiNoteMessages& output) noexcept
 {
     scheduler.setMessageBudget(messageBudget);
+    settingsBpm = settings.bpm;
 
     const bool routingChanged = settings.routing != routing || settings.outputPart != outputPart;
     if (hasRouting && routingChanged)
@@ -327,10 +332,13 @@ void PerformanceEngine::performActions(const BlockTiming& timing, MidiNoteMessag
         switch (action.kind)
         {
         case ActionKind::Timed:
-            scheduler.playNote(event, timing, output);
+            if (scheduler.playNote(event, timing, output))
+                recordVisual(event);
             break;
         case ActionKind::Hold:
             held = {scheduler.holdNote(event, timing, output), event.channel, event.note};
+            if (held.active)
+                recordVisual(event);
             break;
         case ActionKind::Release:
             if (held.active && held.channel == event.channel && held.note == event.note)
@@ -351,6 +359,66 @@ void PerformanceEngine::releaseVoices(double ppq, const BlockTiming& timing, Mid
             continue;
         scheduler.releaseHeldNote(ppq, held.channel, held.note, timing, output);
         held.active = false;
+    }
+}
+}
+
+namespace arpe
+{
+void PerformanceEngine::recordVisual(const NoteEvent& event) noexcept
+{
+    const float length = event.source == NoteSource::Voices ? kHeldLengthUnknown : event.lengthBeats;
+    visuals.push_back({event.ppq, length, event.note, event.velocity, static_cast<std::uint8_t>(event.source),
+                       event.voice});
+}
+
+double PerformanceEngine::tempo() const noexcept
+{
+    if (clockBlock.samplesPerQuarter <= 0.0)
+        return settingsBpm;
+    return kSecondsPerMinute * sampleRate / clockBlock.samplesPerQuarter;
+}
+
+void PerformanceEngine::fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, std::uint32_t revision) const noexcept
+{
+    snapshot = ChordVoiceSnapshot{};
+    snapshot.ppq = ppq;
+    snapshot.beatsPerMinute = static_cast<float>(tempo());
+    snapshot.progressionRevision = revision;
+    snapshot.playing = clockBlock.isPlaying;
+
+    if (!progressionPlayer.hasChord())
+        return;
+
+    const Chord& current = progressionPlayer.currentChord();
+    const Chord& next = progressionPlayer.nextChord();
+    const auto& position = progressionPlayer.position();
+    const double beatInChord = ppq - position.chordStart;
+    const auto sounding = progressionPlayer.soundingNotes(beatInChord);
+
+    snapshot.beatInChord = beatInChord;
+    snapshot.chordLength = progressionPlayer.currentLength();
+    snapshot.chordIndex = static_cast<std::uint32_t>(position.chordIndex);
+    snapshot.currentChordMask = pitchClassMask(current);
+    snapshot.nextChordMask = pitchClassMask(next);
+    snapshot.scaleMask = scaleMask(current);
+    snapshot.currentRoot = current.root;
+    snapshot.currentQuality = static_cast<std::uint8_t>(current.quality);
+    snapshot.nextRoot = next.root;
+    snapshot.nextQuality = static_cast<std::uint8_t>(next.quality);
+    snapshot.voiceCount = static_cast<std::uint8_t>(sounding.size());
+
+    for (std::size_t voice = 0; voice < sounding.size(); ++voice)
+    {
+        const VoicePath& path = progressionPlayer.paths()[voice];
+        VoiceState& state = snapshot.voices[voice];
+        state.currentNote = static_cast<std::uint8_t>(sounding[voice]);
+        state.sourceNote = path.from;
+        state.targetNote = path.to;
+        state.resolvedStyle = static_cast<std::uint8_t>(path.resolvedStyle);
+        state.waypointCount = static_cast<std::uint8_t>(path.points.size());
+        for (std::size_t point = 0; point < path.points.size(); ++point)
+            state.waypoints[point] = {path.points[point].beat, path.points[point].note, path.points[point].flags};
     }
 }
 }
