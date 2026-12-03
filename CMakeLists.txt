@@ -1,0 +1,80 @@
+cmake_minimum_required(VERSION 3.22)
+project(ArpeVSTPro VERSION 1.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(NOT WIN32)
+    message(FATAL_ERROR "ArpeVST Pro builds on Windows only")
+endif()
+
+add_compile_options(/utf-8)
+
+include(FetchContent)
+FetchContent_Declare(juce GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.6 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(juce)
+
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS Source/Core/*.cpp)
+file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS Source/Plugin/*.cpp Source/Ui/*.cpp Source/Visual/*.cpp)
+file(GLOB ASSET_FILES CONFIGURE_DEPENDS Assets/Png/*.png Assets/Svg/*.svg Assets/Shaders/*.vert Assets/Shaders/*.frag)
+
+add_library(ArpeCore STATIC ${CORE_SOURCES})
+target_include_directories(ArpeCore PUBLIC Source)
+
+juce_add_binary_data(ArpeAssets NAMESPACE ArpeAssets SOURCES ${ASSET_FILES})
+
+juce_add_plugin(ArpeVSTPro
+    PRODUCT_NAME "ArpeVST Pro"
+    COMPANY_NAME "MetaGLSL"
+    COMPANY_COPYRIGHT "Copyright (c) 2026 Patrick JAILLET - MetaGLSL"
+    BUNDLE_ID com.metaglsl.arpevstpro
+    PLUGIN_MANUFACTURER_CODE Mgls
+    PLUGIN_CODE Arvp
+    FORMATS VST3 Standalone
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT TRUE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    VST3_CATEGORIES Instrument Generator
+    NEEDS_CURL FALSE
+    NEEDS_WEB_BROWSER FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+
+target_sources(ArpeVSTPro PRIVATE ${APP_SOURCES})
+
+target_compile_definitions(ArpeVSTPro PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+target_link_libraries(ArpeVSTPro
+    PRIVATE
+        ArpeCore
+        ArpeAssets
+        juce::juce_audio_utils
+        juce::juce_opengl
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags)
+
+set(ARPE_WARNINGS /W4 /WX)
+target_compile_options(ArpeCore PRIVATE ${ARPE_WARNINGS})
+set_source_files_properties(${APP_SOURCES} PROPERTIES COMPILE_OPTIONS "${ARPE_WARNINGS}")
+
+option(ARPE_BUILD_TESTS "Build tests" ON)
+if(ARPE_BUILD_TESTS)
+    FetchContent_Declare(Catch2 GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG v3.16.1 GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(Catch2)
+    enable_testing()
+    file(GLOB TEST_SOURCES CONFIGURE_DEPENDS Tests/*.cpp)
+    add_executable(ArpeTests ${TEST_SOURCES})
+    target_link_libraries(ArpeTests PRIVATE ArpeVSTPro ArpeCore Catch2::Catch2WithMain)
+    target_include_directories(ArpeTests PRIVATE Source $<TARGET_PROPERTY:ArpeVSTPro,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(ArpeTests PRIVATE $<TARGET_PROPERTY:ArpeVSTPro,COMPILE_DEFINITIONS>)
+    include(${catch2_SOURCE_DIR}/extras/Catch.cmake)
+    catch_discover_tests(ArpeTests)
+endif()
