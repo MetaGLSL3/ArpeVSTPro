@@ -129,6 +129,8 @@ GLuint staticBuffer(const float* data, std::size_t count)
 }
 }
 
+const juce::String VisualCanvas::unsupportedOpenGLMessage{"OpenGL 3.2 is not available on this graphics driver"};
+
 VisualCanvas::VisualCanvas(SnapshotPublisher& publisher, const juce::AudioProcessorValueTreeState& state)
     : snapshots(publisher), cache(state)
 {
@@ -193,8 +195,28 @@ void VisualCanvas::setRenderingActive(bool shouldRender)
     context.setContinuousRepainting(shouldRender);
 }
 
+bool VisualCanvas::supportsRequiredOpenGL() const noexcept
+{
+    using namespace juce::gl;
+    const bool hasEntryPoints = glCreateShader != nullptr && glShaderSource != nullptr && glCompileShader != nullptr &&
+                                glCreateProgram != nullptr && glLinkProgram != nullptr && glUseProgram != nullptr &&
+                                glGetUniformLocation != nullptr && glGetAttribLocation != nullptr &&
+                                glUniform4fv != nullptr && glGenBuffers != nullptr && glBufferData != nullptr &&
+                                glGenVertexArrays != nullptr && glBindVertexArray != nullptr &&
+                                glVertexAttribPointer != nullptr && glEnableVertexAttribArray != nullptr &&
+                                glDrawArraysInstanced != nullptr && glDeleteVertexArrays != nullptr &&
+                                glDeleteBuffers != nullptr;
+    return hasEntryPoints && context.getVersion() >= juce::OpenGLVersion{kGlMajorVersion, kGlMinorVersion};
+}
+
 void VisualCanvas::newOpenGLContextCreated()
 {
+    if (!supportsRequiredOpenGL())
+    {
+        fail(unsupportedOpenGLMessage);
+        return;
+    }
+
     if (!createResources())
         openGLContextClosing();
 }

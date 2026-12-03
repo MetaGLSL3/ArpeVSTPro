@@ -39,6 +39,7 @@ public:
     int renderedFrames() const noexcept { return frames.load(); }
 
     static std::array<float, static_cast<std::size_t>(kPathVertices * kParameterComponents)> pathParameters() noexcept;
+    static const juce::String unsupportedOpenGLMessage;
 
 private:
     struct GpuResources;
@@ -47,6 +48,7 @@ private:
     void renderOpenGL() override;
     void openGLContextClosing() override;
 
+    bool supportsRequiredOpenGL() const noexcept;
     bool createResources();
     void fail(const juce::String& log);
     void showFallback();

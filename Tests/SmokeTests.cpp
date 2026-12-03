@@ -616,7 +616,7 @@ TEST_CASE("visual canvas owns the canvas area alone and pauses when hidden", "[u
     CHECK_FALSE(canvas.hasFailed());
 }
 
-TEST_CASE("visual engine compiles its shaders and renders frames on screen", "[ui][editor][visual]")
+TEST_CASE("visual engine renders on screen or falls back when OpenGL 3.2 is missing", "[ui][editor][visual]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     EditorRig rig;
@@ -629,24 +629,37 @@ TEST_CASE("visual engine compiles its shaders and renders frames on screen", "[u
     constexpr int kPollMilliseconds = 50;
     constexpr int kMaximumPolls = 60;
     constexpr int kWantedFrames = 3;
+    constexpr int kPollsAfterFailure = 10;
     struct FrameWatcher final : juce::Timer
     {
         explicit FrameWatcher(const arpe::VisualCanvas& watched) : canvas(watched) {}
         void timerCallback() override
         {
-            if (canvas.renderedFrames() >= kWantedFrames || canvas.hasFailed() || ++polls >= kMaximumPolls)
+            ++polls;
+            failedPolls += canvas.hasFailed() ? 1 : 0;
+            if (canvas.renderedFrames() >= kWantedFrames || failedPolls >= kPollsAfterFailure || polls >= kMaximumPolls)
                 juce::MessageManager::getInstance()->stopDispatchLoop();
         }
         const arpe::VisualCanvas& canvas;
         int polls = 0;
+        int failedPolls = 0;
     } watcher{editor.visualCanvas()};
     watcher.startTimer(kPollMilliseconds);
     juce::MessageManager::getInstance()->runDispatchLoop();
     watcher.stopTimer();
 
-    INFO(editor.visualCanvas().failureLog());
-    CHECK_FALSE(editor.visualCanvas().hasFailed());
-    CHECK(editor.visualCanvas().renderedFrames() >= kWantedFrames);
+    const auto& canvas = editor.visualCanvas();
+    INFO(canvas.failureLog());
+    if (canvas.hasFailed())
+    {
+        CHECK(canvas.failureLog() == arpe::VisualCanvas::unsupportedOpenGLMessage);
+        CHECK(canvas.renderedFrames() == 0);
+        WARN("OpenGL 3.2 is not available on this machine: the canvas shows its fallback view");
+    }
+    else
+    {
+        CHECK(canvas.renderedFrames() >= kWantedFrames);
+    }
     editor.removeFromDesktop();
 }
 
