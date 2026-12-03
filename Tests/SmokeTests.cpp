@@ -11,6 +11,7 @@
 #include "Core/Theory/Note.h"
 #include "Core/TripleBuffer.h"
 #include "Plugin/PluginProcessor.h"
+#include "Ui/MetalLookAndFeel.h"
 #include "Ui/PluginEditor.h"
 
 namespace
@@ -176,4 +177,226 @@ TEST_CASE("editor opens at 1280 by 800", "[smoke]")
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == arpe::PluginEditor::kDefaultWidth);
     CHECK(editor->getHeight() == arpe::PluginEditor::kDefaultHeight);
+}
+
+namespace
+{
+class PanelSample final : public juce::Component
+{
+public:
+    PanelSample(arpe::MetalLookAndFeel& theme, arpe::PanelTexture texture) : lookAndFeel(theme), panel(texture) {}
+
+    void paint(juce::Graphics& g) override { lookAndFeel.drawPanel(g, getLocalBounds(), panel); }
+
+private:
+    arpe::MetalLookAndFeel& lookAndFeel;
+    arpe::PanelTexture panel;
+};
+
+class ArtworkSample final : public juce::Component
+{
+public:
+    explicit ArtworkSample(arpe::MetalLookAndFeel& theme) : lookAndFeel(theme) {}
+
+    void paint(juce::Graphics& g) override
+    {
+        lookAndFeel.drawPanel(g, getLocalBounds(), arpe::PanelTexture::Panel);
+        lookAndFeel.drawLogo(g, {16.0f, 16.0f, 96.0f, 96.0f});
+        const arpe::Icon icons[] = {arpe::Icon::Play, arpe::Icon::Stop, arpe::Icon::Dice, arpe::Icon::Lock,
+                                    arpe::Icon::Info};
+        float x = 128.0f;
+        for (const auto icon : icons)
+        {
+            lookAndFeel.drawIcon(g, icon, {x, 40.0f, 48.0f, 48.0f});
+            x += 56.0f;
+        }
+    }
+
+private:
+    arpe::MetalLookAndFeel& lookAndFeel;
+};
+
+juce::File snapshotFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
+        .getParentDirectory()
+        .getParentDirectory()
+        .getParentDirectory()
+        .getChildFile("snapshots");
+}
+
+void saveSnapshot(juce::Component& component, const juce::String& name)
+{
+    const auto image = component.createComponentSnapshot(component.getLocalBounds());
+    const auto file = snapshotFolder().getChildFile(name + ".png");
+    file.deleteFile();
+    juce::FileOutputStream stream{file};
+    REQUIRE(stream.openedOk());
+    juce::PNGImageFormat format;
+    REQUIRE(format.writeImageToStream(image, stream));
+}
+
+juce::Colour averageColour(const juce::Image& image)
+{
+    double red = 0.0;
+    double green = 0.0;
+    double blue = 0.0;
+    const juce::Image::BitmapData pixels{image, juce::Image::BitmapData::readOnly};
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+        {
+            const auto colour = pixels.getPixelColour(x, y);
+            red += colour.getRed();
+            green += colour.getGreen();
+            blue += colour.getBlue();
+        }
+    const double count = static_cast<double>(image.getWidth() * image.getHeight());
+    return juce::Colour::fromRGB(static_cast<juce::uint8>(red / count), static_cast<juce::uint8>(green / count),
+                                 static_cast<juce::uint8>(blue / count));
+}
+}
+
+TEST_CASE("metal theme renders every styled control", "[ui][theme]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpe::MetalLookAndFeel theme;
+    REQUIRE(snapshotFolder().createDirectory());
+
+    const float positions[] = {0.0f, 0.5f, 1.0f};
+    for (const float position : positions)
+    {
+        juce::Slider knob;
+        knob.setLookAndFeel(&theme);
+        arpe::MetalLookAndFeel::configureRotary(knob);
+        knob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        knob.setRange(0.0, 1.0);
+        knob.setValue(position);
+        knob.setSize(96, 96);
+        saveSnapshot(knob, "rotary_" + juce::String(juce::roundToInt(position * 100.0f)));
+        knob.setLookAndFeel(nullptr);
+    }
+
+    juce::Slider disabledKnob;
+    disabledKnob.setLookAndFeel(&theme);
+    arpe::MetalLookAndFeel::configureRotary(disabledKnob);
+    disabledKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    disabledKnob.setValue(disabledKnob.getMaximum() * 0.3);
+    disabledKnob.setEnabled(false);
+    disabledKnob.setSize(96, 96);
+    saveSnapshot(disabledKnob, "rotary_disabled");
+    disabledKnob.setLookAndFeel(nullptr);
+
+    juce::ComboBox combo;
+    combo.setLookAndFeel(&theme);
+    combo.addItemList({"Resolution Rules", "Proximity"}, 1);
+    combo.setSelectedId(1);
+    combo.setSize(180, 28);
+    saveSnapshot(combo, "combobox");
+    combo.setLookAndFeel(nullptr);
+
+    for (const bool down : {false, true})
+    {
+        juce::TextButton button{"Randomise"};
+        button.setLookAndFeel(&theme);
+        button.setSize(120, 32);
+        if (down)
+            button.setState(juce::Button::buttonDown);
+        saveSnapshot(button, down ? "text_button_down" : "text_button");
+        button.setLookAndFeel(nullptr);
+    }
+
+    for (const bool on : {false, true})
+    {
+        juce::ToggleButton toggle{"Lock Seed"};
+        toggle.setLookAndFeel(&theme);
+        toggle.setToggleState(on, juce::dontSendNotification);
+        toggle.setSize(140, 32);
+        saveSnapshot(toggle, on ? "toggle_on" : "toggle_off");
+        toggle.setLookAndFeel(nullptr);
+    }
+
+    const std::pair<arpe::PanelTexture, const char*> panels[] = {{arpe::PanelTexture::Panel, "panel"},
+                                                                 {arpe::PanelTexture::Dark, "panel_dark"},
+                                                                 {arpe::PanelTexture::Header, "panel_header"}};
+    for (const auto& [texture, name] : panels)
+    {
+        PanelSample panel{theme, texture};
+        panel.setSize(320, 160);
+        saveSnapshot(panel, name);
+    }
+
+    ArtworkSample artwork{theme};
+    artwork.setSize(420, 128);
+    saveSnapshot(artwork, "logo_and_icons");
+
+    CHECK(snapshotFolder().findChildFiles(juce::File::findFiles, false, "*.png").size() >= 13);
+}
+
+TEST_CASE("rotary controls travel 270 degrees", "[ui][theme]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    juce::Slider knob;
+    arpe::MetalLookAndFeel::configureRotary(knob);
+    const auto rotary = knob.getRotaryParameters();
+
+    CHECK(std::abs(juce::radiansToDegrees(rotary.endAngleRadians - rotary.startAngleRadians) - 270.0f) < 0.001f);
+    CHECK(rotary.stopAtEnd);
+}
+
+TEST_CASE("theme assets are decoded once and shared", "[ui][theme]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const int before = arpe::MetalAssets::decodeCount();
+    {
+        arpe::MetalLookAndFeel first;
+        arpe::MetalLookAndFeel second;
+        CHECK(arpe::MetalAssets::decodeCount() == before + 1);
+        CHECK(&first.assets() == &second.assets());
+
+        const auto& assets = first.assets();
+        CHECK(assets.texture(arpe::PanelTexture::Panel).getWidth() == 512);
+        CHECK(assets.texture(arpe::PanelTexture::Dark).getWidth() == 512);
+        CHECK(assets.texture(arpe::PanelTexture::Header).getWidth() == 512);
+        CHECK_FALSE(assets.knobCap().getDrawableBounds().isEmpty());
+        CHECK_FALSE(assets.screw().getDrawableBounds().isEmpty());
+        CHECK_FALSE(assets.logo().getDrawableBounds().isEmpty());
+        for (const auto icon : {arpe::Icon::Play, arpe::Icon::Stop, arpe::Icon::Dice, arpe::Icon::Lock,
+                                arpe::Icon::Info})
+            CHECK_FALSE(assets.icon(icon).getDrawableBounds().isEmpty());
+    }
+}
+
+TEST_CASE("theme text contrast is at least 4.5 to 1", "[ui][theme]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpe::MetalLookAndFeel theme;
+    const auto& assets = theme.assets();
+    const auto contrast = [](juce::Colour text, juce::Colour background) {
+        return arpe::MetalLookAndFeel::contrastRatio(text, background);
+    };
+
+    for (const auto texture : {arpe::PanelTexture::Panel, arpe::PanelTexture::Dark, arpe::PanelTexture::Header})
+    {
+        const auto background = averageColour(assets.texture(texture));
+        INFO("panel " << static_cast<int>(texture));
+        CHECK(contrast(theme.textColourOn(texture), background) >= arpe::MetalLookAndFeel::kMinimumTextContrast);
+    }
+
+    const juce::Colour plateExtremes[] = {arpe::Palette::steelLight, arpe::Palette::steelMid,
+                                          arpe::Palette::steelMid.darker(arpe::MetalLookAndFeel::kPressedDarkness)};
+    for (const auto plate : plateExtremes)
+    {
+        CHECK(contrast(theme.findColour(juce::TextButton::textColourOffId), plate) >= 4.5f);
+        CHECK(contrast(theme.findColour(juce::ToggleButton::textColourId), plate) >= 4.5f);
+    }
+
+    CHECK(contrast(theme.findColour(juce::ComboBox::textColourId), theme.findColour(juce::ComboBox::backgroundColourId)) >=
+          4.5f);
+    CHECK(contrast(theme.findColour(juce::PopupMenu::textColourId),
+                   theme.findColour(juce::PopupMenu::backgroundColourId)) >= 4.5f);
+    CHECK(contrast(theme.findColour(juce::PopupMenu::highlightedTextColourId),
+                   theme.findColour(juce::PopupMenu::highlightedBackgroundColourId)) >= 4.5f);
+    CHECK(contrast(theme.findColour(juce::Slider::textBoxTextColourId),
+                   theme.findColour(juce::Slider::textBoxBackgroundColourId)) >= 4.5f);
+    CHECK(std::abs(contrast(juce::Colours::black, juce::Colours::white) - 21.0f) < 0.01f);
 }
