@@ -27,6 +27,21 @@ ctest --preset release
 
 The VST3 plug-in and the standalone application are written to `build/release/ArpeVSTPro_artefacts/Release`.
 
+## Quality checks
+
+```
+cmake --preset asan
+cmake --build --preset asan --target ArpeTests
+ctest --preset asan
+python Scripts/validate_plugin.py --vst3-sdk <path to vst3sdk>
+python Scripts/check_comments.py
+```
+
+The `asan` preset runs the tests in Debug with AddressSanitizer, without the allocation, benchmark and soak tests,
+whose results depend on optimised code. `validate_plugin.py` builds the Steinberg `validator` from the VST3 SDK
+sources, downloads pluginval 1.0.4 and runs both on the release VST3 at strictness level 10. Routing steps for each
+host are in `docs/DawSetup.md`.
+
 ## Standalone application
 
 The standalone application plays through the internal clock with the preview synth on. Click **Options** to choose

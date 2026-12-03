@@ -23,6 +23,18 @@
         "value": "x64",
         "strategy": "set"
       }
+    },
+    {
+      "name": "asan",
+      "displayName": "Debug with AddressSanitizer",
+      "binaryDir": "${sourceDir}/build/asan",
+      "architecture": {
+        "value": "x64",
+        "strategy": "set"
+      },
+      "cacheVariables": {
+        "ARPE_SANITIZE_ADDRESS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -35,6 +47,11 @@
       "name": "release",
       "configurePreset": "release",
       "configuration": "Release"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "configuration": "Debug"
     }
   ],
   "testPresets": [
@@ -52,6 +69,19 @@
       "configuration": "Release",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "realtime|benchmark|soak"
+        }
       }
     }
   ]

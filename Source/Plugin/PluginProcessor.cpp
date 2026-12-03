@@ -33,6 +33,7 @@ constexpr int kNoHeldNote = -1;
 
 const juce::Identifier kParameterStateType{"Parameters"};
 const juce::String kPresetChooserPattern{"*.arpepreset"};
+const juce::String kDefaultProgramName{"Default"};
 }
 
 PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
@@ -405,7 +406,7 @@ void PluginProcessor::setCurrentProgram(int)
 
 const juce::String PluginProcessor::getProgramName(int)
 {
-    return {};
+    return kDefaultProgramName;
 }
 
 void PluginProcessor::changeProgramName(int, const juce::String&)
