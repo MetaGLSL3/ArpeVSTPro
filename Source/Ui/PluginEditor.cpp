@@ -45,7 +45,8 @@ void PluginEditor::Layout::paint(juce::Graphics& g)
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : juce::AudioProcessorEditor(processor), audioProcessor(processor), cache(processor.parameters()),
       header(processor, theme), controls(processor.parameters(), theme), chords(theme), ruler(theme),
-      voicePaths(processor.parameters(), theme), progression(processor, theme)
+      voicePaths(processor.parameters(), theme), progression(processor, theme),
+      canvas(processor.snapshots(), processor.parameters())
 {
     const float initialScale = std::clamp(processor.uiScale(), kMinimumScale, kMaximumScale);
     setTitle(JucePlugin_Name);
@@ -59,10 +60,12 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     ruler.setBounds(rulerArea);
     voicePaths.setBounds(voicePathArea);
     progression.setBounds(progressionArea);
+    canvas.setBounds(canvasArea);
     for (juce::Component* child : {static_cast<juce::Component*>(&header), static_cast<juce::Component*>(&controls),
                                    static_cast<juce::Component*>(&chords), static_cast<juce::Component*>(&ruler),
                                    static_cast<juce::Component*>(&voicePaths),
-                                   static_cast<juce::Component*>(&progression)})
+                                   static_cast<juce::Component*>(&progression),
+                                   static_cast<juce::Component*>(&canvas)})
         layout.addAndMakeVisible(child);
     addAndMakeVisible(layout);
     setLookAndFeel(&theme);
@@ -139,6 +142,7 @@ void PluginEditor::refresh()
                  latest.voiceCount > 0 ? latest.currentChordMask : std::uint16_t{0});
     voicePaths.update(latest, settings.voicing.voiceCount);
     progression.refreshFromProcessor();
+    canvas.setRenderingActive(isShowing());
 }
 
 void PluginEditor::showAbout()

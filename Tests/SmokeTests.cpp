@@ -594,6 +594,62 @@ TEST_CASE("editor layout matches the design grid and scales uniformly", "[ui][ed
     CHECK(rig.editor->getHeight() == 1200);
 }
 
+TEST_CASE("visual canvas owns the canvas area alone and pauses when hidden", "[ui][editor][visual]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& editor = *rig.editor;
+    auto& canvas = editor.visualCanvas();
+
+    CHECK(canvas.getBounds() == arpe::PluginEditor::canvasArea);
+    CHECK(canvas.getParentComponent() == &editor.content());
+    CHECK(canvas.getNumChildComponents() == 0);
+    for (auto* child : editor.content().getChildren())
+        if (child != &canvas)
+            CHECK_FALSE(child->getBounds().intersects(arpe::PluginEditor::canvasArea));
+
+    REQUIRE_FALSE(editor.isShowing());
+    editor.refresh();
+    CHECK_FALSE(canvas.isRenderingActive());
+    canvas.setRenderingActive(true);
+    CHECK(canvas.isRenderingActive());
+    CHECK_FALSE(canvas.hasFailed());
+}
+
+TEST_CASE("visual engine compiles its shaders and renders frames on screen", "[ui][editor][visual]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& editor = *rig.editor;
+    rig.parameter(arpe::ParameterIds::play).setValueNotifyingHost(1.0f);
+    rig.playSeconds(2.0);
+
+    editor.setVisible(true);
+    editor.addToDesktop(juce::ComponentPeer::windowHasTitleBar);
+    constexpr int kPollMilliseconds = 50;
+    constexpr int kMaximumPolls = 60;
+    constexpr int kWantedFrames = 3;
+    struct FrameWatcher final : juce::Timer
+    {
+        explicit FrameWatcher(const arpe::VisualCanvas& watched) : canvas(watched) {}
+        void timerCallback() override
+        {
+            if (canvas.renderedFrames() >= kWantedFrames || canvas.hasFailed() || ++polls >= kMaximumPolls)
+                juce::MessageManager::getInstance()->stopDispatchLoop();
+        }
+        const arpe::VisualCanvas& canvas;
+        int polls = 0;
+    } watcher{editor.visualCanvas()};
+    watcher.startTimer(kPollMilliseconds);
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    watcher.stopTimer();
+
+    INFO(editor.visualCanvas().failureLog());
+    CHECK_FALSE(editor.visualCanvas().hasFailed());
+    CHECK(editor.visualCanvas().renderedFrames() >= kWantedFrames);
+    editor.removeFromDesktop();
+}
+
 TEST_CASE("every control has a title, a tooltip and keyboard focus", "[ui][editor]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

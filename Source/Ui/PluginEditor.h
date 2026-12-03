@@ -12,6 +12,7 @@
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/ProgressionEditor.h"
 #include "Ui/VoicePathPanel.h"
+#include "Visual/VisualCanvas.h"
 
 namespace arpe
 {
@@ -52,6 +53,7 @@ public:
     KeyboardRuler& keyboardRuler() noexcept { return ruler; }
     VoicePathPanel& voicePathPanel() noexcept { return voicePaths; }
     ProgressionEditor& progressionEditor() noexcept { return progression; }
+    VisualCanvas& visualCanvas() noexcept { return canvas; }
     juce::Component& content() noexcept { return layout; }
 
 private:
@@ -74,6 +76,7 @@ private:
     KeyboardRuler ruler;
     VoicePathPanel voicePaths;
     ProgressionEditor progression;
+    VisualCanvas canvas;
     ChordVoiceSnapshot latest{};
     juce::Component::SafePointer<juce::DialogWindow> aboutWindow;
 
