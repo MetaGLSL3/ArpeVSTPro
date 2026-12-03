@@ -1,0 +1,131 @@
+#include "Core/Performance/EventScheduler.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "Core/Performance/Grid.h"
+
+namespace arpe
+{
+namespace
+{
+constexpr std::size_t kHeapArity = 2;
+constexpr std::size_t kNewNoteReservation = 1;
+}
+
+bool EventScheduler::isEarlier(const PendingOff& a, const PendingOff& b) noexcept
+{
+    return a.ppq < b.ppq || (a.ppq == b.ppq && a.order < b.order);
+}
+
+int EventScheduler::offsetIn(const BlockTiming& timing, double ppq) noexcept
+{
+    return timing.sampleStart + Grid::sampleOffset(ppq, timing.ppqStart, timing.samplesPerQuarter, timing.numSamples);
+}
+
+bool EventScheduler::playNote(const NoteEvent& event, const BlockTiming& timing, MidiNoteMessages& output) noexcept
+{
+    flushDue(timing, event.ppq, true, output);
+
+    const int offset = offsetIn(timing, event.ppq);
+
+    if (heapSize == heap.size())
+        releaseOldest(offset, output);
+
+    const std::size_t needed = output.size() + NoteTracker::kRetriggerMessages + heapSize + kNewNoteReservation;
+    if (needed > kMaxBlockMessages)
+        return false;
+
+    if (!notes.noteOn(offset, event.channel, event.note, event.velocity, event.source, output))
+        return false;
+
+    const double length = std::max(0.0, static_cast<double>(event.lengthBeats));
+    push(PendingOff{event.ppq + length, nextOrder++, event.channel, event.note});
+    return true;
+}
+
+void EventScheduler::finishSegment(const BlockTiming& timing, MidiNoteMessages& output) noexcept
+{
+    flushDue(timing, timing.ppqEnd, false, output);
+}
+
+void EventScheduler::releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept
+{
+    heapSize = 0;
+    notes.releaseAll(sampleOffset, output);
+}
+
+void EventScheduler::flushDue(const BlockTiming& timing, double ppq, bool inclusive, MidiNoteMessages& output) noexcept
+{
+    while (heapSize > 0)
+    {
+        const PendingOff& earliest = heap[0];
+        const bool due = inclusive ? earliest.ppq <= ppq : earliest.ppq < ppq;
+        if (!due)
+            return;
+
+        notes.noteOff(offsetIn(timing, earliest.ppq), earliest.channel, earliest.note, output);
+        removeAt(0);
+    }
+}
+
+void EventScheduler::releaseOldest(int sampleOffset, MidiNoteMessages& output) noexcept
+{
+    std::size_t oldest = 0;
+    for (std::size_t index = 1; index < heapSize; ++index)
+        if (heap[index].order < heap[oldest].order)
+            oldest = index;
+
+    notes.noteOff(sampleOffset, heap[oldest].channel, heap[oldest].note, output);
+    removeAt(oldest);
+}
+
+void EventScheduler::push(const PendingOff& pending) noexcept
+{
+    heap[heapSize] = pending;
+    siftUp(heapSize++);
+}
+
+void EventScheduler::removeAt(std::size_t index) noexcept
+{
+    --heapSize;
+    if (index == heapSize)
+        return;
+
+    heap[index] = heap[heapSize];
+    siftUp(index);
+    siftDown(index);
+}
+
+void EventScheduler::siftUp(std::size_t index) noexcept
+{
+    while (index > 0)
+    {
+        const std::size_t parent = (index - 1) / kHeapArity;
+        if (!isEarlier(heap[index], heap[parent]))
+            return;
+        std::swap(heap[index], heap[parent]);
+        index = parent;
+    }
+}
+
+void EventScheduler::siftDown(std::size_t index) noexcept
+{
+    while (true)
+    {
+        const std::size_t left = kHeapArity * index + 1;
+        const std::size_t right = left + 1;
+        std::size_t earliest = index;
+
+        if (left < heapSize && isEarlier(heap[left], heap[earliest]))
+            earliest = left;
+        if (right < heapSize && isEarlier(heap[right], heap[earliest]))
+            earliest = right;
+        if (earliest == index)
+            return;
+
+        std::swap(heap[index], heap[earliest]);
+        index = earliest;
+    }
+}
+}
