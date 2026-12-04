@@ -182,7 +182,7 @@ Improviser::SlotNote Improviser::playSlot(const ImprovSettings& settings, const 
 
     const double beat = static_cast<double>(step.index) * grid.stepLength();
     const bool strong = isStrong(beat, settings.meter);
-    const bool lastBeforeChange = settings.approach && isLastPlayedBeforeChange(settings, grid, step.index, context);
+    const bool lastBeforeChange = settings.approach && context.nextKnown && isLastPlayedBeforeChange(settings, grid, step.index, context);
     const int note = chooseNote(settings, context, strong, lastBeforeChange, random);
     if (note == kNoNote)
         return {kNoNote, 0};

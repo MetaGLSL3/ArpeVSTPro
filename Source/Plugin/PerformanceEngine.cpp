@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Theory/Chord.h"
+#include "Core/Theory/ChordFunction.h"
 
 namespace arpe
 {
@@ -49,9 +51,10 @@ void PerformanceEngine::prepare(double newSampleRate) noexcept
     releaseRequested = true;
 }
 
-void PerformanceEngine::setProgression(const Progression& progression) noexcept
+void PerformanceEngine::setProgression(const AnalyzedProgression& analyzed) noexcept
 {
-    progressionPlayer.setProgression(progression);
+    progressionPlayer.setProgression(analyzed.progression);
+    analysis = analyzed.analysis;
     releaseRequested = true;
 }
 
@@ -59,6 +62,7 @@ void PerformanceEngine::setLiveChord(const Chord& chord) noexcept
 {
     liveChord = chord;
     liveChordWaiting = true;
+    liveKeys.push(chord);
 }
 
 void PerformanceEngine::requestRelease() noexcept
@@ -279,9 +283,17 @@ void PerformanceEngine::addImprovisationActions(const EngineSettings& settings, 
     if (!part.enabled)
         return;
 
-    const ImprovContext context{progressionPlayer.currentChord(), progressionPlayer.nextChord(),
+    ImprovContext context{progressionPlayer.currentChord(), progressionPlayer.nextChord(),
                                 progressionPlayer.chordEnd(), progressionPlayer.position().cycle,
                                 progressionPlayer.cycleStart()};
+    if (settings.chordSource == ChordSource::LiveMidi && !progressionPlayer.hasPendingChord())
+    {
+        const auto predicted = liveKeys.hasKey() ? ChordFunctionAnalyzer::predictNext(context.current, liveKeys.key())
+                                                 : std::nullopt;
+        context.nextKnown = predicted.has_value();
+        if (predicted)
+            context.next = *predicted;
+    }
     const bool audible = isAudible(settings.parts, PartId::Improv);
     const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Improv, 0));
     ImprovSettings improvSettings = settings.improv;

@@ -92,7 +92,7 @@ private:
     ParameterCache cache;
     PerformanceEngine engine;
     PreviewSynth synth;
-    TripleBuffer<Progression> progressionBuffer;
+    TripleBuffer<AnalyzedProgression> progressionBuffer;
     std::uint32_t activeRevision = 0;
     SnapshotPublisher publisher;
     ChordVoiceSnapshot snapshot{};

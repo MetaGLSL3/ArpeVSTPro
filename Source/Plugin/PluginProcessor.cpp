@@ -255,15 +255,16 @@ void PluginProcessor::pullProgression() noexcept
         return;
 
     engine.setProgression(progressionBuffer.readSlot());
-    activeRevision = progressionBuffer.readSlot().revision;
+    activeRevision = progressionBuffer.readSlot().progression.revision;
 }
 
 void PluginProcessor::publishProgression()
 {
     const auto parsed = ChordParser::parseProgression(progressionModelText.toStdString());
-    Progression& slot = progressionBuffer.writeSlot();
-    slot = parsed.progression;
-    slot.revision = ++progressionRevision;
+    AnalyzedProgression& slot = progressionBuffer.writeSlot();
+    slot.progression = parsed.progression;
+    slot.progression.revision = ++progressionRevision;
+    slot.analysis = KeyAnalyzer::analyze(slot.progression);
     progressionBuffer.publish();
 }
 

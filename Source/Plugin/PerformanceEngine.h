@@ -12,6 +12,7 @@
 #include "Core/Performance/NoteTracker.h"
 #include "Core/Snapshot/ChordVoiceSnapshot.h"
 #include "Core/Snapshot/NoteVisualEvent.h"
+#include "Core/Theory/KeyAnalyzer.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/TransportClock.h"
 
@@ -27,7 +28,7 @@ public:
     using VisualEvents = FixedVector<NoteVisualEvent, kMaxVisualEvents>;
 
     void prepare(double sampleRate) noexcept;
-    void setProgression(const Progression& progression) noexcept;
+    void setProgression(const AnalyzedProgression& analyzed) noexcept;
     void setLiveChord(const Chord& chord) noexcept;
     void requestRelease() noexcept;
     void process(const EngineSettings& settings, const HostTransport& host, int numSamples, std::size_t messageBudget,
@@ -39,6 +40,8 @@ public:
     void fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, std::uint32_t revision) const noexcept;
 
     const ProgressionPlayer& player() const noexcept { return progressionPlayer; }
+    const HarmonicAnalysis& harmonicAnalysis() const noexcept { return analysis; }
+    const LiveKeyTracker& liveKeyTracker() const noexcept { return liveKeys; }
     const ClockBlock& lastBlock() const noexcept { return clockBlock; }
     std::size_t heldVoiceCount() const noexcept;
 
@@ -86,6 +89,8 @@ private:
 
     TransportClock clock;
     ProgressionPlayer progressionPlayer;
+    HarmonicAnalysis analysis;
+    LiveKeyTracker liveKeys;
     Improviser improviser;
     EventScheduler scheduler;
     ClockBlock clockBlock{};

@@ -28,6 +28,10 @@ struct ImprovSettings
     bool seedLock = true;
     float gate = 0.7f;
     Meter meter{};
+    float syncopation = 0.35f;
+    float rhythmVariety = 0.5f;
+
+    friend bool operator==(const ImprovSettings&, const ImprovSettings&) = default;
 };
 
 struct ImprovContext
@@ -37,6 +41,7 @@ struct ImprovContext
     double chordEnd;
     std::int64_t cycle;
     double cycleStart;
+    bool nextKnown = true;
 };
 
 struct MelodicMemory
