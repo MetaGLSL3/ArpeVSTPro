@@ -3,8 +3,9 @@
 **Voice leading, arpeggios and improvisation you can see.**
 
 ArpeVST Pro is a free VST3 instrument and standalone application for Windows. Give it a chord progression, or play
-chords live, and it turns them into three musical parts: voices that glide to the next chord, an arpeggio over the
-moving voices and an improvised melody. Everything is drawn in motion on a real-time OpenGL canvas.
+chords live, and it turns them into a full band of six parts: voices that glide to the next chord, an arpeggio over the
+moving voices, an improvised solo, a bass line, comping chords and drums. Every part plays on its own MIDI channel, its
+own audio output or one of 18 built-in instruments, and everything is drawn in motion on a real-time OpenGL canvas.
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows%20x64-ffb347?style=for-the-badge)](https://github.com/MetaGLSL3/ArpeVSTPro/releases/latest)
 ![VST3](https://img.shields.io/badge/format-VST3%20%7C%20Standalone-5bc8ff?style=for-the-badge)
@@ -17,47 +18,76 @@ moving voices and an improvised melody. Everything is drawn in motion on a real-
 ### Harmony
 
 - Type a chord progression as text, with 18 chord qualities, slash bass notes and chord lengths in beats, or pick one
-  of the factory progressions.
+  of the 18 factory progressions.
+- Sections, forms and repeats (`[A] Dm7 G7 Cmaj7:8 [B] Em7 A7 ; A A B A`), keys and Roman numerals
+  (`key=Bb ii7 V7 Imaj7`) and scale overrides (`G7(altered)`).
+- Transpose, show chord names or Roman numerals, insert diatonic chords from a palette, or import the chords of a MIDI
+  file.
 - Play chords live on a MIDI keyboard, with quantised chord changes.
-- Voice leading for 3 to 8 voices in three modes: Proximity, Resolution Rules and Probabilistic.
-- An individual path for each voice to its note in the next chord, in seven styles: Auto, Direct, Scale Walk,
-  Chromatic, Approach, Enclosure and Suspension.
+- Voice leading for 3 to 8 voices in three modes, with an individual path for each voice to its next note in seven
+  styles.
+- Eight meters, from 2/4 to 12/8.
 
-### Performance
+### Improvisation
 
-- Arpeggiator with 10 modes, 9 rates, 1 to 4 octaves, gate, ratchet, swing and 6 velocity patterns.
-- Improviser driven by chord tones, scale, tensions and chromaticism, with phrases, rests, chord-change targeting and
-  a lockable seed for repeatable melodies.
-- MIDI output by part, by voice or on a single channel, ready to drive any instrument in your DAW.
-- Built-in preview synth to hear the result straight away.
-- Every sounding note is released on stop, jump, routing change, bypass, panic, device change and quit: no stuck
+- A soloist that plans phrases in question and answer, targets the chord changes and develops its own motifs.
+- Twelve styles: Bebop, Ballad, Blues, Modal, Latin, Funk, Pop, Rock, Ambient, Classical, Cinematic and Lo-Fi.
+- Intensity, creativity, syncopation, rhythm variety, leaps, articulation, feel and humanize controls, pitch bends and
+  vibrato, and a solo build over 8 to 128 bars.
+- Five interaction modes with the notes you play: Off, Listen, Call & Response, Trade and Harmony.
+- A lockable seed and a history of the last ideas.
+
+### Band
+
+- Bass in eight styles, from walking bass and bossa to tumbao and funk.
+- Comping in eight patterns and seven voicings, from shell and rootless voicings to drop 2 and quartal.
+- Drums in twelve grooves with fills every 4, 8 or 16 bars and a complexity control.
+- A Follow Style setting for each part matches the band to the improviser style.
+
+### Mixer and sound
+
+- One mixer row per part: on, mute, solo, MIDI channel, General MIDI program, transpose, velocity, MIDI volume and pan.
+- 18 built-in instruments, all synthesised: electric piano, felt keys, organ, pad, strings, brass, bells, marimba,
+  vibraphone, nylon pluck, two leads, flute, three basses, a drum kit and the classic preview sound of version 1.
+- A shared reverb and a tempo-synced delay, with a send per part, and a level meter per part.
+- Six extra stereo outputs in the VST3, one per part, for mixing each part on its own track.
+- In the standalone application, a MIDI output device per part, or a hosted VST3 instrument per part.
+
+### Workflow
+
+- 62 factory presets in nine categories, with a browser, search, tags and favourites.
+- Undo and redo, A/B compare, MIDI learn on every control and Inspire to randomise chosen sections.
+- Export the band as a multitrack MIDI file, drag it into your DAW, or capture the last 64 bars you played.
+- Every sounding note is released on stop, jump, routing change, mute, bypass, panic, device change and quit: no stuck
   notes.
 
 ### Interface
 
-- Real-time canvas with the harmonic grid, voice trails, planned voice paths, arpeggio arcs, improvisation comets and
-  playhead glows.
+- Real-time canvas with the harmonic grid, voice trails, planned voice paths, arpeggio arcs, the planned solo phrase,
+  bass, comping and drum lanes, and your own lead notes linked to the answers.
 - Brushed metal editor, resizable from 75 % to 200 %, with full keyboard navigation and tooltips.
-- 62 factory presets in nine categories, from a jazz trio to ambient, cinematic and live interaction, installed read-only next to your own presets in `Documents/ArpeVST Pro/Presets`.
 
 ## Screenshots
 
-### The canvas
+### The band view
 
 Time flows from right to left past the amber playhead. Each voice draws its trail and the dashed path to its target in
-the next chord; cyan arcs are the arpeggio and magenta comets the improvised melody.
+the next chord; cyan arcs are the arpeggio, magenta comets the improvised solo and dimmed marks its planned phrase. The
+bass line, comping blocks and drum hits run along the bottom.
 
 ![Real-time canvas](docs/images/canvas.png)
 
-### Controls
+### The mixer
 
-The Harmony, Arp, Improv and Output tabs.
+![Mixer tab](docs/images/mixer.png)
 
-![Harmony, Arp, Improv and Output tabs](docs/images/control_tabs.png)
+### The improvisation panel
+
+![Improv tab](docs/images/improv_panel.png)
 
 ## Download and install
 
-1. Download `ArpeVSTPro-1.0.0-Setup.exe` from the
+1. Download `ArpeVSTPro-2.0.0-Setup.exe` from the
    [latest release](https://github.com/MetaGLSL3/ArpeVSTPro/releases/latest).
 2. Run the installer. It puts the VST3 plug-in in `C:\Program Files\Common Files\VST3` and the standalone
    application in `C:\Program Files\MetaGLSL\ArpeVST Pro`. Both components can be chosen in a custom installation.
@@ -66,7 +96,7 @@ The Harmony, Arp, Improv and Output tabs.
 ### Windows SmartScreen
 
 The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**,
-check that the file is `ArpeVSTPro-1.0.0-Setup.exe`, then click **Run anyway**.
+check that the file is `ArpeVSTPro-2.0.0-Setup.exe`, then click **Run anyway**.
 
 ### Verify the download
 
@@ -74,7 +104,7 @@ The release notes give the SHA-256 checksum of the installer. Compare it with th
 PowerShell:
 
 ```
-Get-FileHash .\ArpeVSTPro-1.0.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\ArpeVSTPro-2.0.0-Setup.exe -Algorithm SHA256
 ```
 
 Both values must be identical. If they differ, delete the file and download it again from the GitHub release.
@@ -110,11 +140,12 @@ built-in virtual MIDI cable.
 
 ### MIDI channels
 
-| MIDI Routing | Voices | Arpeggio | Improvisation |
-|--------------|--------|----------|---------------|
-| By Part | 3 | 1 | 2 |
-| By Voice | voice N on channel N | 9 | 10 |
-| Single Channel | 1 | 1 | 1 |
+| MIDI Routing | Voices | Arpeggio | Improvisation | Bass | Comping | Drums |
+|--------------|--------|----------|---------------|------|---------|-------|
+| By Part | 3 | 1 | 2 | 4 | 5 | 10 |
+| By Voice | voice N on channel N | 9 | 10 | 4 | 5 | 10 |
+| Single Channel | 1 | 1 | 1 | 1 | 1 | 10 |
+| Custom | Mixer channel | Mixer channel | Mixer channel | Mixer channel | Mixer channel | Mixer channel |
 
 ## Documentation
 

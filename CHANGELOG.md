@@ -1,9 +1,63 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
-- 20 factory presets, installed in `Documents/ArpeVST Pro/Presets`.
+ArpeVST Pro becomes a six-part band, released as `ArpeVSTPro-2.0.0-Setup.exe`. Presets and sessions saved with
+version 1 load unchanged, with the version 1 preview sound on every part.
+
+### Band
+
+- Three new parts: bass in eight styles, comping in eight patterns and seven voicings, and drums in twelve grooves with
+  fills and a complexity control. Each has a Follow Style setting that matches the improviser style.
+- Eight meters, from 2/4 to 12/8, for the band, the canvas and the exported MIDI files.
+
+### Improvisation
+
+- A new improvisation engine: phrase planning in question and answer, chord-change targets, motif development and
+  harmonic analysis of the progression.
+- Twelve styles, and intensity, creativity, motif, syncopation, rhythm variety, leaps, articulation, feel and humanize
+  controls.
+- Pitch bends and vibrato, and a solo build over 8 to 128 bars.
+- Five interaction modes with the notes you play: Off, Listen, Call & Response, Trade and Harmony, with a lead channel
+  and a split note.
 - The improviser is off by default and is turned on in the Improv tab.
+
+### Mixer and sound
+
+- A Mixer tab with on, mute, solo, channel, General MIDI program, transpose, velocity, MIDI volume and MIDI pan for
+  each part, and a new Custom MIDI routing that uses the channel of each part.
+- A multi-timbral engine with 18 synthesised instruments, a shared reverb and a tempo-synced delay, with level, pan,
+  sends and a meter for each part.
+- Six extra stereo outputs in the VST3 plug-in, one per part.
+- In the standalone application, a MIDI output device per part and a hosted VST3 instrument per part, with its state
+  saved and restored.
+
+### Harmony
+
+- Sections, forms, repeats, keys, Roman numerals and scale overrides in the progression text.
+- Form editor, transpose buttons, Roman numeral display, a palette of diatonic chords and import of chords from a MIDI
+  file.
+- Up to 256 chords after expansion, and 18 factory progressions.
+
+### Workflow
+
+- 62 factory presets in nine categories, installed read-only in the shared program data folder, with a browser,
+  search, tags, favourites and previous and next buttons.
+- Undo and redo, A/B compare, MIDI learn on every control and Inspire.
+- Multitrack MIDI file export, MIDI drag and drop into the DAW and capture of the last 64 bars played.
+
+### Interface
+
+- Part colours and a legend with the instrument of each part.
+- The planned solo phrase with its target notes, the bass, comping and drum lanes, and your lead notes linked to the
+  answers on the canvas.
+- A new program and installer icon.
+
+### Quality
+
+- The note stream of every block is checked so that a note-off always follows its note-on, even when several parts
+  share a channel.
+- Validated with pluginval at strictness level 10 and the Steinberg VST3 validator, with the extra outputs.
 
 ## 1.0.0
 

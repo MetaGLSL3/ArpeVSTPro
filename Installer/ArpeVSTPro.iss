@@ -1,14 +1,16 @@
 [Setup]
 AppId={{8F3C2A61-5B7E-4D19-9C44-2E6A1B0D7F53}
 AppName=ArpeVST Pro
-AppVersion=1.0.0
+AppVersion=2.0.0
 AppPublisher=Patrick JAILLET - MetaGLSL
 AppCopyright=Copyright (c) 2026 Patrick JAILLET - MetaGLSL
 DefaultDirName={autopf}\MetaGLSL\ArpeVST Pro
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=ArpeVSTPro-1.0.0-Setup
+OutputBaseFilename=ArpeVSTPro-2.0.0-Setup
+SetupIconFile=Art\icon.ico
+UninstallDisplayIcon={app}\ArpeVST Pro.exe
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ArpeVSTPro VERSION 1.0.0 LANGUAGES C CXX)
+project(ArpeVSTPro VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,8 @@ juce_add_plugin(ArpeVSTPro
     COMPANY_NAME "MetaGLSL"
     COMPANY_COPYRIGHT "Copyright (c) 2026 Patrick JAILLET - MetaGLSL"
     BUNDLE_ID com.metaglsl.arpevstpro
+    ICON_BIG "${CMAKE_SOURCE_DIR}/Assets/Icon/icon.png"
+    ICON_SMALL "${CMAKE_SOURCE_DIR}/Assets/Icon/icon.png"
     PLUGIN_MANUFACTURER_CODE Mgls
     PLUGIN_CODE Arvp
     FORMATS VST3 Standalone

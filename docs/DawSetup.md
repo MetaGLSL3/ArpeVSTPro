@@ -1,14 +1,32 @@
 # DAW Setup
 
-ArpeVST Pro is a VST3 instrument that plays its own preview synth and sends MIDI on the channels set by
-**MIDI Routing**. To play the voices, the arpeggio and the improvisation on other instruments, route the MIDI output of
-ArpeVST Pro to other tracks.
+ArpeVST Pro is a VST3 instrument that plays its own instruments and sends MIDI on the channels set by
+**MIDI Routing**. To play the six parts on other instruments, route the MIDI output of ArpeVST Pro to other tracks.
 
-| MIDI Routing | Voices | Arpeggio | Improvisation |
-|--------------|--------|----------|---------------|
-| By Part | 3 | 1 | 2 |
-| By Voice | voice N on channel N | 9 | 10 |
-| Single Channel | 1 | 1 | 1 |
+| MIDI Routing | Voices | Arp | Improv | Bass | Comp | Drums |
+|--------------|--------|-----|--------|------|------|-------|
+| By Part | 3 | 1 | 2 | 4 | 5 | 10 |
+| By Voice | voice N on channel N | 9 | 10 | 4 | 5 | 10 |
+| Single Channel | 1 | 1 | 1 | 1 | 1 | 10 |
+| Custom | Mixer channel | Mixer channel | Mixer channel | Mixer channel | Mixer channel | Mixer channel |
+
+## Per-part channels and program changes
+
+Choose **Custom** in **MIDI Routing** to give each part the channel set in the **Channel** column of the Mixer tab.
+The **Program** column chooses a General MIDI program, or a General MIDI drum kit for the drums; with **None**, no
+program change is sent. When the transport starts, each part sends its bank select (controllers 0 and 32), its program
+change, its **MIDI Volume** (controller 7) and its **MIDI Pan** (controller 10) on its channel, before the first note.
+A multitimbral General MIDI instrument on one track can then play all six parts with the right sounds.
+
+The **Transpose** and **Velocity** columns change the MIDI notes too, so a part can be moved into the range of the
+receiving instrument.
+
+## MIDI drag and drop
+
+The **Drag** button of the header holds the progression, played by every enabled part, as a standard MIDI file with
+one track per part. Drag it onto the arrangement of the host: most hosts create one track or clip per part. **Capture**
+holds the last 64 bars that actually played and is dragged the same way. **Export** and a click on **Capture** save
+the same files to disk instead.
 
 In every host:
 

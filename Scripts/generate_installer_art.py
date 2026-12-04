@@ -4,7 +4,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 from generate_textures import PANELS, brushed
 
-OUTPUT = pathlib.Path(__file__).resolve().parent.parent / "Installer" / "Art"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "Installer" / "Art"
+ICON_FOLDER = ROOT / "Assets" / "Icon"
+ICON_SIZE = 1024
+ICON_CORNER = 0.22
+ICON_MARGIN = 0.14
+ICON_RIM = 0.018
+ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+RIM = (217, 221, 226)
 INK = (28, 30, 34)
 AMBER = (255, 179, 71)
 VOICES = [(255, 179, 71), (184, 242, 107), (91, 200, 255), (197, 139, 255)]
@@ -74,6 +82,21 @@ def small():
     return image
 
 
+def icon():
+    tile = surface("metal_dark.png", ICON_SIZE, ICON_SIZE)
+    mask = Image.new("L", (ICON_SIZE, ICON_SIZE), 0)
+    corner = int(ICON_SIZE * ICON_CORNER)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, ICON_SIZE - 1, ICON_SIZE - 1], radius=corner, fill=255)
+    rim = int(ICON_SIZE * ICON_RIM)
+    ImageDraw.Draw(tile).rounded_rectangle([rim // 2, rim // 2, ICON_SIZE - 1 - rim // 2, ICON_SIZE - 1 - rim // 2],
+                                           radius=corner, outline=RIM, width=rim)
+    margin = int(ICON_SIZE * ICON_MARGIN)
+    logo(tile, margin, margin, ICON_SIZE - 2 * margin)
+    image = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
+    image.paste(tile, (0, 0), mask)
+    return image
+
+
 def button(label):
     image = surface("metal_header.png", 240, 69)
     bevel(image)
@@ -88,6 +111,10 @@ def main():
     small().save(OUTPUT / "small.png")
     for name, label in BUTTONS.items():
         button(label).save(OUTPUT / f"button_{name}.bmp")
+    ICON_FOLDER.mkdir(parents=True, exist_ok=True)
+    artwork = icon()
+    artwork.save(ICON_FOLDER / "icon.png")
+    artwork.save(OUTPUT / "icon.ico", sizes=ICO_SIZES)
 
 
 if __name__ == "__main__":
