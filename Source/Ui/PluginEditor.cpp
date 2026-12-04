@@ -5,6 +5,7 @@
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
 #include "Ui/AboutPanel.h"
+#include "Ui/WorkflowPanels.h"
 
 namespace arpe
 {
@@ -71,6 +72,9 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     setLookAndFeel(&theme);
 
     header.onAbout = [this] { showAbout(); };
+    header.onBrowse = [this] { showPresetBrowser(); };
+    header.onInspire = [this] { showInspire(); };
+    addMouseListener(&learnClicks, true);
 
     setResizable(true, true);
     setResizeLimits(juce::roundToInt(kDefaultWidth * kMinimumScale), juce::roundToInt(kDefaultHeight * kMinimumScale),
@@ -86,6 +90,7 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
 
 PluginEditor::~PluginEditor()
 {
+    removeMouseListener(&learnClicks);
     stopTimer();
     if (aboutWindow != nullptr)
         delete aboutWindow.getComponent();
@@ -114,6 +119,19 @@ void PluginEditor::resized()
 
 bool PluginEditor::keyPressed(const juce::KeyPress& key)
 {
+    const auto command = juce::ModifierKeys::commandModifier;
+    const bool redoKey = key == juce::KeyPress('y', command, 0) ||
+                         key == juce::KeyPress('z', command | juce::ModifierKeys::shiftModifier, 0);
+    if (key == juce::KeyPress('z', command, 0) || redoKey)
+    {
+        if (redoKey)
+            audioProcessor.redo();
+        else
+            audioProcessor.undo();
+        header.refreshWorkflow();
+        return true;
+    }
+
     if (key != juce::KeyPress::spaceKey || audioProcessor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
         return false;
 
@@ -124,9 +142,43 @@ bool PluginEditor::keyPressed(const juce::KeyPress& key)
     return true;
 }
 
+void PluginEditor::LearnClicks::mouseDown(const juce::MouseEvent& event)
+{
+    if (!event.mods.isPopupMenu())
+        return;
+    const auto target = MidiLearnMenu::targetOf(event.eventComponent, owner.audioProcessor.parameters());
+    if (target.isNotEmpty())
+        owner.showMidiLearnMenu(target);
+}
+
+void PluginEditor::showMidiLearnMenu(const juce::String& parameterId)
+{
+    juce::PopupMenu::dismissAllActiveMenus();
+    auto menu = MidiLearnMenu::menuFor(audioProcessor.midiLearn(), parameterId);
+    juce::Component::SafePointer<PluginEditor> safeThis(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(),
+                       [safeThis, parameterId](int item) {
+                           if (safeThis != nullptr)
+                               MidiLearnMenu::handle(safeThis->audioProcessor.midiLearn(), parameterId, item);
+                       });
+}
+
+void PluginEditor::showPresetBrowser()
+{
+    juce::CallOutBox::launchAsynchronously(std::make_unique<PresetBrowser>(audioProcessor), header.getScreenBounds(),
+                                           nullptr);
+}
+
+void PluginEditor::showInspire()
+{
+    juce::CallOutBox::launchAsynchronously(std::make_unique<InspirePanel>(audioProcessor), header.getScreenBounds(),
+                                           nullptr);
+}
+
 void PluginEditor::timerCallback()
 {
     audioProcessor.drainCapture();
+    header.refreshWorkflow();
     refresh();
 }
 

@@ -15,6 +15,9 @@
 #include "Core/TripleBuffer.h"
 #include "Core/Performance/CaptureFifo.h"
 #include "Plugin/Midi/CaptureRecorder.h"
+#include "Plugin/Midi/MidiLearn.h"
+#include "Plugin/Inspire.h"
+#include "Plugin/PresetLibrary.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/Sound/SoundEngine.h"
@@ -91,6 +94,38 @@ public:
     void setPartMidiDevice(PartId part, const juce::String& identifier);
     SnapshotPublisher& snapshots() noexcept { return publisher; }
 
+    enum class CompareSlot
+    {
+        A,
+        B
+    };
+
+    juce::UndoManager& undoManager() noexcept { return history; }
+    void beginEdit();
+    bool undo();
+    bool redo();
+    bool canUndo() const { return history.canUndo(); }
+    bool canRedo() const { return history.canRedo(); }
+    void replaceProgressionText(const juce::String& text);
+
+    CompareSlot compareSlot() const noexcept { return activeSlot; }
+    void switchCompare();
+    void copyAToB();
+
+    MidiLearn& midiLearn() noexcept { return learn; }
+
+    juce::StringArray favouritePresets() const;
+    void setFavourite(const juce::String& presetName, bool favourite);
+    void setPresetFolders(const juce::File& factory, const juce::File& user);
+    PresetLibrary presetLibrary() const;
+    const juce::File& currentPresetFile() const noexcept { return presetFile; }
+    const PresetMetadata& presetMetadata() const noexcept { return loadedMetadata; }
+    bool loadNeighbourPreset(int step);
+
+    const InspireLocks& inspireLocks() const noexcept { return locks; }
+    void setInspireLock(InspireSection section, bool locked);
+    void inspire(std::uint32_t seed);
+
 private:
     static BusesProperties makeBusesProperties();
     OutputLayout outputLayout() const noexcept;
@@ -118,8 +153,10 @@ private:
     void filterInternal() noexcept;
     void captureNotes() noexcept;
 
+    juce::UndoManager history;
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
+    MidiLearn learn{state};
     PerformanceEngine engine;
     SoundEngine synth;
     TripleBuffer<AnalyzedProgression> progressionBuffer;
@@ -155,6 +192,13 @@ private:
     std::unique_ptr<PluginScanner> scanner;
     CaptureFifo capture;
     CaptureRecorder recorder;
+    CompareSlot activeSlot = CompareSlot::A;
+    std::array<juce::MemoryBlock, 2> compareStates;
+    PresetMetadata loadedMetadata;
+    juce::File presetFile;
+    juce::File factoryPresets;
+    juce::File userPresets;
+    InspireLocks locks{};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

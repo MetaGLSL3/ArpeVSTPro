@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="1">
+<ArpeVSTProState schema="1" category="Electronic" tags="ratchet,pedal,sequencer" author="MetaGLSL" description="Ratcheted pedal sequence with accents">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>

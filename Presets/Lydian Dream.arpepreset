@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="1">
+<ArpeVSTProState schema="1" category="Ambient" tags="lydian,dreamy,voice path" author="MetaGLSL" description="Dreamy Lydian chords following the voice paths">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>

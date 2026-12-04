@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="1">
+<ArpeVSTProState schema="1" category="Pop" tags="groove,dorian,vamp" author="MetaGLSL" description="Two-chord Dorian vamp with an as-played arpeggio">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>

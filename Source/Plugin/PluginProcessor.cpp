@@ -47,6 +47,42 @@ const std::array<juce::String, kPartCount> kPartBusNames{"Voices", "Arp", "Impro
 constexpr int kMainBus = 0;
 constexpr int kFirstPartBus = 1;
 constexpr int kStereoChannelCount = 2;
+constexpr int kControllerMessageBytes = 3;
+constexpr int kControllerByte = 1;
+constexpr int kControllerValueByte = 2;
+const juce::Identifier kFavouritePresetType{"Preset"};
+const juce::Identifier kFavouriteNameProperty{"name"};
+
+class ProgressionChange final : public juce::UndoableAction
+{
+public:
+    ProgressionChange(PluginProcessor& owner, juce::String before, juce::String after)
+        : processor(owner), previous(std::move(before)), next(std::move(after))
+    {
+    }
+
+    bool perform() override
+    {
+        processor.replaceProgressionText(next);
+        return true;
+    }
+
+    bool undo() override
+    {
+        processor.replaceProgressionText(previous);
+        return true;
+    }
+
+private:
+    PluginProcessor& processor;
+    juce::String previous;
+    juce::String next;
+};
+
+std::size_t indexOf(PluginProcessor::CompareSlot slot)
+{
+    return slot == PluginProcessor::CompareSlot::A ? 0u : 1u;
+}
 }
 
 PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
@@ -61,11 +97,11 @@ PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
 
 PluginProcessor::PluginProcessor()
     : juce::AudioProcessor(makeBusesProperties()),
-      state(*this, nullptr, kParameterStateType, createParameterLayout(wrapperType != wrapperType_VST3,
+      state(*this, &history, kParameterStateType, createParameterLayout(wrapperType != wrapperType_VST3,
                                                                           wrapperType != wrapperType_Standalone)),
-      cache(state)
+      cache(state), factoryPresets(StateSerializer::factoryPresetFolder()), userPresets(StateSerializer::presetFolder())
 {
-    setProgressionText(kFactoryProgressions[0]);
+    replaceProgressionText(StateSerializer::canonicalProgression(kFactoryProgressions[0]));
     if (wrapperType == wrapperType_Standalone)
     {
         releaseSink = sendToStandaloneMidiOutput;
@@ -396,6 +432,10 @@ void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, const EngineS
                              (metadata.data[kStatusByte] & kStatusMask) == kNoteOffStatus);
         if (!isNote)
         {
+            if (metadata.numBytes >= kControllerMessageBytes &&
+                (metadata.data[kStatusByte] & kStatusMask) == kControllerStatus)
+                learn.push((metadata.data[kStatusByte] & kChannelMask) + kFirstChannel, metadata.data[kControllerByte],
+                           metadata.data[kControllerValueByte]);
             if (outputEventCount < kMaxOutputEvents)
             {
                 outputMidi.addEvent(metadata.data, metadata.numBytes, metadata.samplePosition);
@@ -479,9 +519,113 @@ bool PluginProcessor::setProgressionText(const juce::String& text)
     if (!StateSerializer::isValidProgression(text))
         return false;
 
-    progressionModelText = StateSerializer::canonicalProgression(text);
-    publishProgression();
+    const auto canonical = StateSerializer::canonicalProgression(text);
+    if (canonical == progressionModelText)
+        return true;
+    beginEdit();
+    history.perform(new ProgressionChange(*this, progressionModelText, canonical));
+    beginEdit();
     return true;
+}
+
+void PluginProcessor::replaceProgressionText(const juce::String& text)
+{
+    progressionModelText = text;
+    publishProgression();
+}
+
+void PluginProcessor::beginEdit()
+{
+    state.copyState();
+    history.beginNewTransaction();
+}
+
+bool PluginProcessor::undo()
+{
+    beginEdit();
+    return history.undo();
+}
+
+bool PluginProcessor::redo()
+{
+    beginEdit();
+    return history.redo();
+}
+
+void PluginProcessor::switchCompare()
+{
+    getStateInformation(compareStates[indexOf(activeSlot)]);
+    activeSlot = activeSlot == CompareSlot::A ? CompareSlot::B : CompareSlot::A;
+    const auto& target = compareStates[indexOf(activeSlot)];
+    if (target.getSize() > 0)
+        setStateInformation(target.getData(), static_cast<int>(target.getSize()));
+}
+
+void PluginProcessor::copyAToB()
+{
+    if (activeSlot == CompareSlot::A)
+    {
+        getStateInformation(compareStates[indexOf(CompareSlot::B)]);
+        return;
+    }
+    const auto& source = compareStates[indexOf(CompareSlot::A)];
+    compareStates[indexOf(CompareSlot::B)] = source;
+    if (source.getSize() > 0)
+        setStateInformation(source.getData(), static_cast<int>(source.getSize()));
+}
+
+juce::StringArray PluginProcessor::favouritePresets() const
+{
+    juce::StringArray names;
+    for (const auto& child : sections.favorites)
+        if (child.hasType(kFavouritePresetType))
+            names.addIfNotAlreadyThere(child.getProperty(kFavouriteNameProperty).toString());
+    return names;
+}
+
+void PluginProcessor::setFavourite(const juce::String& presetName, bool favourite)
+{
+    if (!sections.favorites.isValid())
+        sections.favorites = juce::ValueTree{"Favorites"};
+    for (int index = sections.favorites.getNumChildren(); --index >= 0;)
+        if (sections.favorites.getChild(index).getProperty(kFavouriteNameProperty).toString() == presetName)
+            sections.favorites.removeChild(index, nullptr);
+    if (!favourite)
+        return;
+    juce::ValueTree child{kFavouritePresetType};
+    child.setProperty(kFavouriteNameProperty, presetName, nullptr);
+    sections.favorites.appendChild(child, nullptr);
+}
+
+void PluginProcessor::setPresetFolders(const juce::File& factory, const juce::File& user)
+{
+    factoryPresets = factory;
+    userPresets = user;
+}
+
+PresetLibrary PluginProcessor::presetLibrary() const
+{
+    PresetLibrary library{factoryPresets, userPresets};
+    library.scan();
+    return library;
+}
+
+bool PluginProcessor::loadNeighbourPreset(int step)
+{
+    const auto next = presetLibrary().neighbour(presetFile, step);
+    return next.has_value() && loadPreset(next->file);
+}
+
+void PluginProcessor::setInspireLock(InspireSection section, bool locked)
+{
+    locks[static_cast<std::size_t>(section)] = locked;
+}
+
+void PluginProcessor::inspire(std::uint32_t seed)
+{
+    beginEdit();
+    Inspire::apply(state, locks, seed);
+    beginEdit();
 }
 
 bool PluginProcessor::loadFactoryProgression(int index)
@@ -500,7 +644,8 @@ PluginState PluginProcessor::currentState()
 {
     if (rack != nullptr)
         sections.hostedInstruments = rack->save();
-    return {state.copyState(), progressionModelText, scale, sections};
+    sections.midiLearn = learn.save();
+    return {state.copyState(), progressionModelText, scale, sections, loadedMetadata};
 }
 
 void PluginProcessor::applyState(const PluginState& restored)
@@ -509,6 +654,8 @@ void PluginProcessor::applyState(const PluginState& restored)
     programResendRequested.store(true);
     progressionModelText = restored.progressionText;
     sections = restored.sections;
+    loadedMetadata = restored.metadata;
+    learn.restore(sections.midiLearn);
     if (rack != nullptr)
         rack->restore(sections.hostedInstruments);
     if (restored.uiScale.has_value())
@@ -529,16 +676,22 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 
 bool PluginProcessor::savePreset(const juce::File& file)
 {
-    return StateSerializer::writePreset(currentState(), file);
+    auto preset = currentState();
+    preset.sections.favorites = {};
+    preset.sections.midiLearn = {};
+    return StateSerializer::writePreset(preset, file);
 }
 
 bool PluginProcessor::loadPreset(const juce::File& file)
 {
-    const auto restored = StateSerializer::readPreset(file, state.state.getType());
+    auto restored = StateSerializer::readPreset(file, state.state.getType());
     if (!restored.has_value())
         return false;
 
+    restored->sections.favorites = sections.favorites;
+    restored->sections.midiLearn = learn.save();
     applyState(*restored);
+    presetFile = file;
     return true;
 }
 

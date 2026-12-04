@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="1">
+<ArpeVSTProState schema="1" category="Ambient" tags="pad,slow,evolving" author="MetaGLSL" description="Slow evolving voices with sparse random notes">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>

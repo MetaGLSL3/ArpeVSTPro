@@ -57,7 +57,10 @@ public:
     void resized() override;
 
     void refreshPresets();
+    void refreshWorkflow();
     std::function<void()> onAbout;
+    std::function<void()> onBrowse;
+    std::function<void()> onInspire;
 
 private:
     void loadSelectedPreset();
@@ -73,6 +76,14 @@ private:
     juce::Label tempoLabel;
     juce::Slider tempo;
     PresetComboBox presets;
+    juce::TextButton previousPreset{"<"};
+    juce::TextButton nextPreset{">"};
+    juce::TextButton browse{"Browse"};
+    juce::TextButton undoButton{"Undo"};
+    juce::TextButton redoButton{"Redo"};
+    juce::TextButton compare{"A"};
+    juce::TextButton copyCompare{"A>B"};
+    juce::TextButton inspireButton{"Inspire"};
     juce::TextButton save{"Save"};
     juce::TextButton load{"Load"};
     juce::TextButton panic{"Panic"};

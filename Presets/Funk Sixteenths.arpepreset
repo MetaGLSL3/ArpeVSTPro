@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="1">
+<ArpeVSTProState schema="1" category="Pop" tags="funk,sixteenths,dominant" author="MetaGLSL" description="Tight dominant funk with short sixteenths">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>

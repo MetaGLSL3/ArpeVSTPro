@@ -1,5 +1,7 @@
 #include "Ui/HeaderBar.h"
 
+#include <tuple>
+
 #include "Plugin/MidiExport.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
@@ -18,12 +20,20 @@ constexpr int kTempoLabelWidth = 44;
 constexpr int kTempoWidth = 110;
 constexpr int kPresetWidth = 180;
 constexpr int kButtonWidth = 64;
+constexpr int kSmallButtonWidth = 56;
+constexpr int kArrowWidth = 28;
+constexpr int kCompareWidth = 44;
+constexpr int kCopyCompareWidth = 52;
+constexpr int kTightGap = 4;
+constexpr int kRowMargin = 5;
+constexpr int kPreviousStep = -1;
+constexpr int kNextStep = 1;
 constexpr int kDragWidth = 44;
 constexpr int kDragThreshold = 4;
 const juce::String kMidiPattern{"*.mid"};
 const juce::String kExportFileName{"ArpeVST Pro Export"};
 const juce::String kCaptureFileName{"ArpeVST Pro Capture"};
-constexpr int kControlHeight = 32;
+constexpr int kControlHeight = 28;
 constexpr int kAboutSize = 40;
 constexpr int kGap = 10;
 constexpr int kTempoTextWidth = 64;
@@ -108,6 +118,46 @@ HeaderBar::HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme)
     ParameterControl::describe(dragHandle, "Drag MIDI", "Drag the progression as a MIDI file into the host");
     ParameterControl::describe(captureButton, "Capture",
                                "Save the last 64 bars that played, or drag them into the host");
+    for (auto [button, id, title, tip] :
+         {std::tuple{&previousPreset, "previousPreset", "Previous preset", "Load the previous preset"},
+          std::tuple{&nextPreset, "nextPreset", "Next preset", "Load the next preset"},
+          std::tuple{&browse, "browsePresets", "Preset browser", "Browse factory and user presets by category"},
+          std::tuple{&undoButton, "undo", "Undo", "Undo the last edit (Ctrl+Z)"},
+          std::tuple{&redoButton, "redo", "Redo", "Redo the last undone edit (Ctrl+Y)"},
+          std::tuple{&compare, "compare", "Compare A/B", "Switch between the A and B settings"},
+          std::tuple{&copyCompare, "copyCompare", "Copy A to B", "Copy the A settings into B"},
+          std::tuple{&inspireButton, "inspire", "Inspire", "Randomise the unlocked sections"}})
+    {
+        button->setComponentID(id);
+        ParameterControl::describe(*button, title, tip);
+        addAndMakeVisible(*button);
+    }
+    previousPreset.onClick = [this] { audioProcessor.loadNeighbourPreset(kPreviousStep); };
+    nextPreset.onClick = [this] { audioProcessor.loadNeighbourPreset(kNextStep); };
+    browse.onClick = [this] {
+        if (onBrowse)
+            onBrowse();
+    };
+    inspireButton.onClick = [this] {
+        if (onInspire)
+            onInspire();
+    };
+    undoButton.onClick = [this] {
+        audioProcessor.undo();
+        refreshWorkflow();
+    };
+    redoButton.onClick = [this] {
+        audioProcessor.redo();
+        refreshWorkflow();
+    };
+    compare.onClick = [this] {
+        audioProcessor.switchCompare();
+        refreshWorkflow();
+    };
+    copyCompare.onClick = [this] {
+        audioProcessor.copyAToB();
+        refreshWorkflow();
+    };
     exportButton.onClick = [this] { exportMidi(); };
     captureButton.onClick = [this] { exportCapture(); };
     dragHandle.makeFile = [this] { return exportToTemporaryFile(); };
@@ -138,6 +188,15 @@ HeaderBar::HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme)
     const auto* bpm = state.getParameter(ParameterIds::bpm);
     tempo.setDoubleClickReturnValue(true, static_cast<double>(bpm->convertFrom0to1(bpm->getDefaultValue())));
     refreshPresets();
+    refreshWorkflow();
+}
+
+void HeaderBar::refreshWorkflow()
+{
+    undoButton.setEnabled(audioProcessor.canUndo());
+    redoButton.setEnabled(audioProcessor.canRedo());
+    const bool onA = audioProcessor.compareSlot() == PluginProcessor::CompareSlot::A;
+    compare.setButtonText(onA ? "A" : "B");
 }
 
 HeaderBar::~HeaderBar()
@@ -184,20 +243,43 @@ void HeaderBar::resized()
     x += kPlaySize + kGap;
     hostSync.setBounds(x, centreY - ParameterControl::kToggleHeight / 2, kHostSyncWidth,
                        ParameterControl::kToggleHeight);
-    x += kHostSyncWidth + kGap + kTempoLabelWidth;
-    tempo.setBounds(x, centreY - kControlHeight / 2, kTempoWidth, kControlHeight);
-    x += kTempoWidth + kGap * 2;
-    presets.setBounds(x, centreY - kControlHeight / 2, kPresetWidth, kControlHeight);
-    x += kPresetWidth + kGap;
+    x += kHostSyncWidth + kGap;
+    const int rowStart = x;
 
-    for (juce::Button* button : {static_cast<juce::Button*>(&save), static_cast<juce::Button*>(&load),
-                                 static_cast<juce::Button*>(&panic), static_cast<juce::Button*>(&exportButton),
-                                 static_cast<juce::Button*>(&captureButton)})
+    const int topY = kRowMargin;
+    x += kTempoLabelWidth;
+    tempo.setBounds(x, topY, kTempoWidth, kControlHeight);
+    x += kTempoWidth + kGap;
+    previousPreset.setBounds(x, topY, kArrowWidth, kControlHeight);
+    x += kArrowWidth + kTightGap;
+    presets.setBounds(x, topY, kPresetWidth, kControlHeight);
+    x += kPresetWidth + kTightGap;
+    nextPreset.setBounds(x, topY, kArrowWidth, kControlHeight);
+    x += kArrowWidth + kGap;
+    for (juce::Button* button : {static_cast<juce::Button*>(&browse), static_cast<juce::Button*>(&save),
+                                 static_cast<juce::Button*>(&load)})
     {
-        button->setBounds(x, centreY - kControlHeight / 2, kButtonWidth, kControlHeight);
+        button->setBounds(x, topY, kButtonWidth, kControlHeight);
         x += kButtonWidth + kGap;
     }
-    dragHandle.setBounds(x, centreY - kControlHeight / 2, kDragWidth, kControlHeight);
+
+    const int bottomY = getHeight() - kRowMargin - kControlHeight;
+    x = rowStart;
+    undoButton.setBounds(x, bottomY, kSmallButtonWidth, kControlHeight);
+    x += kSmallButtonWidth + kTightGap;
+    redoButton.setBounds(x, bottomY, kSmallButtonWidth, kControlHeight);
+    x += kSmallButtonWidth + kGap;
+    compare.setBounds(x, bottomY, kCompareWidth, kControlHeight);
+    x += kCompareWidth + kTightGap;
+    copyCompare.setBounds(x, bottomY, kCopyCompareWidth, kControlHeight);
+    x += kCopyCompareWidth + kGap;
+    for (juce::Button* button : {static_cast<juce::Button*>(&inspireButton), static_cast<juce::Button*>(&panic),
+                                 static_cast<juce::Button*>(&exportButton), static_cast<juce::Button*>(&captureButton)})
+    {
+        button->setBounds(x, bottomY, kButtonWidth, kControlHeight);
+        x += kButtonWidth + kGap;
+    }
+    dragHandle.setBounds(x, bottomY, kDragWidth, kControlHeight);
 
     about.setBounds(getWidth() - kMargin - kAboutSize, centreY - kAboutSize / 2, kAboutSize, kAboutSize);
 }

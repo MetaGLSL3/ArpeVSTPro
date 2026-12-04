@@ -137,6 +137,33 @@ PRESETS = [
 ]
 
 
+AUTHOR = "MetaGLSL"
+CATEGORIES = ("Jazz", "Blues", "Latin", "Pop", "Electronic", "Cinematic", "Ambient", "Classical", "Live")
+
+METADATA = {
+    "Jazz ii-V-I": ("Jazz", ("swing", "ii-V-I", "bebop"), "Swinging ii-V-I changes with a triplet improviser"),
+    "Minor Blues": ("Blues", ("blues", "minor", "triplets"), "Slow minor blues over a pedal arpeggio"),
+    "Bossa Evening": ("Latin", ("bossa", "smooth"), "Gentle bossa changes with accented sixteenths"),
+    "Pop Anthem": ("Pop", ("anthem", "four chords"), "Bright four-chord loop with a rising arpeggio"),
+    "Neo Soul Haze": ("Jazz", ("soul", "laid back", "extended"), "Laid-back extended chords with a human feel"),
+    "Cinematic Rise": ("Cinematic", ("epic", "build"), "Wide voicings that open up over a ramping arpeggio"),
+    "Ambient Drift": ("Ambient", ("pad", "slow", "evolving"), "Slow evolving voices with sparse random notes"),
+    "Trance Gate": ("Electronic", ("trance", "gate", "sixteenths"), "Gated sixteenth arpeggio across three octaves"),
+    "Ratchet Machine": ("Electronic", ("ratchet", "pedal", "sequencer"), "Ratcheted pedal sequence with accents"),
+    "Baroque Sequence": ("Classical", ("baroque", "counterpoint"), "Descending sixteenths over a baroque bass line"),
+    "Gospel Turnaround": ("Blues", ("gospel", "turnaround", "church"), "Gospel passing chords with a triplet feel"),
+    "Dark Minor": ("Cinematic", ("dark", "minor", "tension"), "Tense minor harmony with approach-note voices"),
+    "Three Tonic Cycles": ("Jazz", ("coltrane", "fast", "modulation"), "Fast three-tonic cycles for practice"),
+    "Dorian Groove": ("Pop", ("groove", "dorian", "vamp"), "Two-chord Dorian vamp with an as-played arpeggio"),
+    "Lydian Dream": ("Ambient", ("lydian", "dreamy", "voice path"), "Dreamy Lydian chords following the voice paths"),
+    "Funk Sixteenths": ("Pop", ("funk", "sixteenths", "dominant"), "Tight dominant funk with short sixteenths"),
+    "Lo-Fi Study": ("Electronic", ("lo-fi", "chill", "swing"), "Dusty swung chords for a relaxed study session"),
+    "Chorale Eight Voices": ("Classical", ("chorale", "eight voices", "voice leading"), "Eight-voice chorale with careful voice leading"),
+    "Live Chord Arpeggiator": ("Live", ("live input", "arpeggiator"), "Arpeggiates the chords you play"),
+    "Live Jam Companion": ("Live", ("live input", "improviser"), "Improvises over the chords you play"),
+}
+
+
 def validate(name, values):
     for key, value in values.items():
         if key not in DEFAULTS:
@@ -161,12 +188,17 @@ def stored_value(key, value):
     return float(value)
 
 
-def preset_xml(progression, values):
+def preset_xml(name, progression, values):
+    category, tags, description = METADATA[name]
+    if category not in CATEGORIES:
+        sys.exit(f"{name}: unknown category {category}")
+    attributes = (f" category={quoteattr(category)} tags={quoteattr(','.join(tags))}"
+                  f" author={quoteattr(AUTHOR)} description={quoteattr(description)}")
     parameters = "\n".join(
         f"    <PARAM id={quoteattr(key)} value=\"{stored_value(key, value):g}\"/>" for key, value in values.items())
     return (
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n"
-        f"<ArpeVSTProState schema=\"{SCHEMA_VERSION}\">\n"
+        f"<ArpeVSTProState schema=\"{SCHEMA_VERSION}\"{attributes}>\n"
         "  <Parameters>\n"
         f"{parameters}\n"
         "  </Parameters>\n"
@@ -182,7 +214,7 @@ def main():
     for name, progression, overrides in PRESETS:
         values = {**DEFAULTS, **overrides}
         validate(name, values)
-        (OUTPUT_FOLDER / (name + PRESET_EXTENSION)).write_text(preset_xml(progression, values), encoding="utf-8")
+        (OUTPUT_FOLDER / (name + PRESET_EXTENSION)).write_text(preset_xml(name, progression, values), encoding="utf-8")
     print(f"{len(PRESETS)} presets written to {OUTPUT_FOLDER}")
 
 

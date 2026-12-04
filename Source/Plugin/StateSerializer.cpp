@@ -19,6 +19,11 @@ const juce::Identifier kFormType{"Form"};
 const juce::Identifier kMidiLearnType{"MidiLearn"};
 const juce::Identifier kHostedInstrumentsType{"HostedInstruments"};
 const juce::Identifier kFavoritesType{"Favorites"};
+const juce::Identifier kCategoryProperty{"category"};
+const juce::Identifier kTagsProperty{"tags"};
+const juce::Identifier kAuthorProperty{"author"};
+const juce::Identifier kDescriptionProperty{"description"};
+const juce::String kTagSeparator{","};
 
 juce::ValueTree sectionOrEmpty(const juce::ValueTree& section, const juce::Identifier& type)
 {
@@ -63,10 +68,39 @@ juce::String StateSerializer::canonicalProgression(const juce::String& text)
     return juce::String(ProgressionScript::format(ProgressionScript::parse(text.toStdString()).source));
 }
 
+juce::File StateSerializer::factoryPresetFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::commonApplicationDataDirectory)
+        .getChildFile(JucePlugin_Manufacturer)
+        .getChildFile(JucePlugin_Name)
+        .getChildFile("Factory Presets");
+}
+
+PresetMetadata StateSerializer::readMetadata(const juce::XmlElement& root)
+{
+    PresetMetadata metadata;
+    metadata.category = root.getStringAttribute(kCategoryProperty);
+    metadata.tags.addTokens(root.getStringAttribute(kTagsProperty), kTagSeparator, {});
+    metadata.tags.trim();
+    metadata.tags.removeEmptyStrings();
+    metadata.author = root.getStringAttribute(kAuthorProperty);
+    metadata.description = root.getStringAttribute(kDescriptionProperty);
+    return metadata;
+}
+
 juce::ValueTree StateSerializer::toTree(const PluginState& state)
 {
     juce::ValueTree root{StateMigration::rootType};
     root.setProperty(StateMigration::schemaProperty, juce::String(StateMigration::kCurrentSchema), nullptr);
+    const auto& metadata = state.metadata;
+    if (metadata.category.isNotEmpty())
+        root.setProperty(kCategoryProperty, metadata.category, nullptr);
+    if (!metadata.tags.isEmpty())
+        root.setProperty(kTagsProperty, metadata.tags.joinIntoString(kTagSeparator), nullptr);
+    if (metadata.author.isNotEmpty())
+        root.setProperty(kAuthorProperty, metadata.author, nullptr);
+    if (metadata.description.isNotEmpty())
+        root.setProperty(kDescriptionProperty, metadata.description, nullptr);
     root.appendChild(state.parameters.createCopy(), nullptr);
 
     juce::ValueTree progression{kProgressionType};
@@ -114,7 +148,8 @@ std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml,
     const StateSections sections{readSection(root, kPartsType), readSection(root, kFormType),
                                  readSection(root, kMidiLearnType), readSection(root, kHostedInstrumentsType),
                                  readSection(root, kFavoritesType)};
-    return PluginState{completed, canonicalProgression(text), readScale(root.getChildWithName(kUiType)), sections};
+    return PluginState{completed, canonicalProgression(text), readScale(root.getChildWithName(kUiType)), sections,
+                       readMetadata(xml)};
 }
 
 void StateSerializer::writeBinary(const PluginState& state, juce::MemoryBlock& destination)

@@ -46,6 +46,9 @@ public:
     float scale() const noexcept;
     void refresh();
     void showAbout();
+    void showPresetBrowser();
+    void showInspire();
+    void showMidiLearnMenu(const juce::String& parameterId);
 
     HeaderBar& headerBar() noexcept { return header; }
     ControlPanel& controlPanel() noexcept { return controls; }
@@ -61,6 +64,16 @@ private:
     {
     public:
         void paint(juce::Graphics& g) override;
+    };
+
+    class LearnClicks final : public juce::MouseListener
+    {
+    public:
+        explicit LearnClicks(PluginEditor& editor) : owner(editor) {}
+        void mouseDown(const juce::MouseEvent& event) override;
+
+    private:
+        PluginEditor& owner;
     };
 
     void timerCallback() override;
@@ -79,6 +92,7 @@ private:
     VisualCanvas canvas;
     ChordVoiceSnapshot latest{};
     juce::Component::SafePointer<juce::DialogWindow> aboutWindow;
+    LearnClicks learnClicks{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
 };
