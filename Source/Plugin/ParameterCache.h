@@ -91,6 +91,15 @@ private:
     Value meter;
     Value improvSyncopation;
     Value improvRhythmVariety;
+    Value improvCreativity;
+    Value improvLeaps;
+    Value improvMotif;
+    Value improvStyle;
+    Value improvArticulation;
+    Value improvFeel;
+    Value improvHumanize;
+    Value improvExpression;
+    Value pitchBendRange;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

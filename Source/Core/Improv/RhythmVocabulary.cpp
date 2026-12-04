@@ -67,7 +67,7 @@ constexpr RhythmCell makeCell(int span, std::uint16_t styles, std::initializer_l
 constexpr int kA = kAccentFlag;
 constexpr int kT = kTieFlag;
 
-inline constexpr std::array<RhythmCell, 49> kCells{{
+inline constexpr std::array<RhythmCell, 51> kCells{{
     makeCell(1, all, {{0, 12, kA}}),
     makeCell(1, all, {}),
     makeCell(1, all, {{0, 6, kA}, {6, 6}}),
@@ -118,6 +118,8 @@ inline constexpr std::array<RhythmCell, 49> kCells{{
     makeCell(2, kSyncopated, {{3, 6}, {9, 3}, {15, 6}, {21, 3}}),
     makeCell(1, funk | pop, {{3, 3}, {6, 3}}),
     makeCell(2, kSyncopated, {{6, 6}, {15, 3}, {18, 3}, {21, 3}}),
+    makeCell(2, latin | funk | pop, {{3, 3}, {6, 3}, {9, 3}, {15, 3}, {18, 3}, {21, 3}}),
+    makeCell(2, latin | funk | pop, {{0, 3, kA}, {3, 3}, {9, 3}, {12, 3, kA}, {15, 3}, {21, 3}}),
 }};
 
 static_assert(kCells.size() >= 40);

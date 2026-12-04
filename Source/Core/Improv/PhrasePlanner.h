@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "Core/FixedVector.h"
-#include "Core/Improv/RhythmVocabulary.h"
+#include "Core/Improv/PhraseStyle.h"
 #include "Core/Performance/Improviser.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/KeyAnalyzer.h"
@@ -12,17 +12,6 @@
 namespace arpe
 {
 inline constexpr int kMaxPhraseNotes = 128;
-inline constexpr int kContourCount = 6;
-
-enum class Contour : std::uint8_t
-{
-    Arch,
-    InvertedArch,
-    Ascending,
-    Descending,
-    Wave,
-    Plateau
-};
 
 struct PlannedNote
 {
@@ -33,23 +22,12 @@ struct PlannedNote
     std::uint8_t articulation = 0;
     std::uint8_t motif = 0;
     bool structural = false;
+    bool ghost = false;
+    bool finalNote = false;
+    bool line = false;
 
     friend bool operator==(const PlannedNote&, const PlannedNote&) = default;
 };
-
-struct PhraseStyle
-{
-    float pickupProbability = 0.35f;
-    std::array<float, kContourCount> contourWeights{0.3f, 0.1f, 0.15f, 0.2f, 0.15f, 0.1f};
-    std::array<float, 3> finalToneWeights{0.35f, 0.4f, 0.25f};
-    float anticipationProbability = 0.15f;
-    int bandWidthMinimum = 12;
-    int bandWidthMaximum = 19;
-    RhythmStyle rhythm{};
-
-    friend bool operator==(const PhraseStyle&, const PhraseStyle&) = default;
-};
-
 struct PhraseSlot
 {
     std::int64_t index = 0;
@@ -75,7 +53,7 @@ struct PhraseRequest
 {
     const AnalyzedProgression* source = nullptr;
     ImprovSettings settings{};
-    PhraseStyle style{};
+    StyleProfile style{};
     double intensity = 0.5;
 };
 
@@ -132,7 +110,7 @@ private:
     struct PlanKey
     {
         ImprovSettings settings{};
-        PhraseStyle style{};
+        StyleProfile style{};
         double intensity = 0.0;
         std::uint32_t revision = 0;
         const AnalyzedProgression* source = nullptr;

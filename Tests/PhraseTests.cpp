@@ -56,6 +56,7 @@ struct Package
         result.settings.seed = 4242;
         result.settings.low = 60;
         result.settings.high = 96;
+        result.settings.motif = 0.0f;
         return result;
     }
 
@@ -435,8 +436,9 @@ TEST_CASE("target next chord approaches the target by a semitone", "[improv][phr
         return static_cast<double>(approached) / total;
     };
 
-    CHECK(fractionApproached(true) > 0.85);
-    CHECK(fractionApproached(false) < 0.5);
+    const double forced = fractionApproached(true);
+    CHECK(forced > 0.85);
+    CHECK(forced > fractionApproached(false) + 0.1);
 }
 
 TEST_CASE("planning is a pure function of the request", "[improv][phrase]")

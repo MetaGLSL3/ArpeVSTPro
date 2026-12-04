@@ -84,6 +84,15 @@ inline constexpr const char* volume = "volume";
 inline constexpr const char* meter = "meter";
 inline constexpr const char* improvSyncopation = "improvSyncopation";
 inline constexpr const char* improvRhythmVariety = "improvRhythmVariety";
+inline constexpr const char* improvCreativity = "improvCreativity";
+inline constexpr const char* improvLeaps = "improvLeaps";
+inline constexpr const char* improvMotif = "improvMotif";
+inline constexpr const char* improvStyle = "improvStyle";
+inline constexpr const char* improvArticulation = "improvArticulation";
+inline constexpr const char* improvFeel = "improvFeel";
+inline constexpr const char* improvHumanize = "improvHumanize";
+inline constexpr const char* improvExpression = "improvExpression";
+inline constexpr const char* pitchBendRange = "pitchBendRange";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

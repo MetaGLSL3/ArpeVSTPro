@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Core/Improv/PhraseStyle.h"
+
 namespace arpe
 {
 namespace
@@ -69,7 +71,15 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       synthOn(rawValue(state, ParameterIds::synthOn)), synthTone(rawValue(state, ParameterIds::synthTone)),
       volume(rawValue(state, ParameterIds::volume)), meter(rawValue(state, ParameterIds::meter)),
       improvSyncopation(rawValue(state, ParameterIds::improvSyncopation)),
-      improvRhythmVariety(rawValue(state, ParameterIds::improvRhythmVariety))
+      improvRhythmVariety(rawValue(state, ParameterIds::improvRhythmVariety)),
+      improvCreativity(rawValue(state, ParameterIds::improvCreativity)),
+      improvLeaps(rawValue(state, ParameterIds::improvLeaps)), improvMotif(rawValue(state, ParameterIds::improvMotif)),
+      improvStyle(rawValue(state, ParameterIds::improvStyle)),
+      improvArticulation(rawValue(state, ParameterIds::improvArticulation)),
+      improvFeel(rawValue(state, ParameterIds::improvFeel)),
+      improvHumanize(rawValue(state, ParameterIds::improvHumanize)),
+      improvExpression(rawValue(state, ParameterIds::improvExpression)),
+      pitchBendRange(rawValue(state, ParameterIds::pitchBendRange))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -174,6 +184,16 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.meter = settings.meter;
     settings.improv.syncopation = readFraction(improvSyncopation);
     settings.improv.rhythmVariety = readFraction(improvRhythmVariety);
+    settings.improv.creativity = readFraction(improvCreativity);
+    settings.improv.leaps = readFraction(improvLeaps);
+    settings.improv.motif = readFraction(improvMotif);
+    settings.improv.style = enumOf<ImprovStyle>(readInt(improvStyle), kImprovStyleCount);
+    settings.improv.articulation = enumOf<ArticulationMode>(readInt(improvArticulation), kArticulationModeCount);
+    settings.improv.feelMilliseconds = read(improvFeel);
+    settings.improv.humanize = readFraction(improvHumanize);
+    settings.improv.expression = readBool(improvExpression);
+    settings.improv.bendRange = std::clamp(readInt(pitchBendRange), 1, 12);
+    settings.improv = resolveStyleDefaults(settings.improv, styleProfile(settings.improv.style));
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);
     settings.outputGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);

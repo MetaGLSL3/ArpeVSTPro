@@ -4,6 +4,10 @@
 #include <cmath>
 #include <cstddef>
 
+#include "Core/Improv/ExpressionShaper.h"
+#include "Core/Improv/LineGenerator.h"
+#include "Core/Improv/MelodicDevices.h"
+#include "Core/Improv/MotifEngine.h"
 #include "Core/Random.h"
 #include "Core/Theory/ChordFunction.h"
 #include "Core/Theory/Meter.h"
@@ -17,8 +21,28 @@ constexpr double kEpsilon = 1.0e-6;
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kHighestNote = 127;
 constexpr int kOctave = 12;
+constexpr int kMajorSecond = 2;
 constexpr int kMaximumSpans = 64;
 constexpr int kMaximumTimes = 64;
+constexpr int kMaximumCopies = 32;
+constexpr int kPairBeats = 2;
+constexpr std::uint64_t kMotifStream = 0x4d4f54;
+constexpr std::uint64_t kPairStream = 0x504149;
+constexpr std::uint64_t kLineStream = 0x4c494e;
+constexpr std::uint64_t kOperationStream = 0x4f5052;
+constexpr std::uint64_t kMemoryStream = 0x4d454d;
+constexpr double kJitterFloor = 0.6;
+constexpr double kJitterRange = 0.8;
+constexpr double kApproachSpan = 2.5;
+constexpr double kCreativityFloor = 0.4;
+constexpr double kCreativityRange = 1.2;
+constexpr std::uint16_t kMajorPentatonic = intervalMask({0, 2, 4, 7, 9});
+constexpr std::uint16_t kMinorPentatonic = intervalMask({0, 3, 5, 7, 10});
+constexpr std::uint16_t kBluesScale = intervalMask({0, 3, 5, 6, 7, 10});
+constexpr std::uint16_t kLydianScale = intervalMask({0, 2, 4, 6, 7, 9, 11});
+constexpr std::uint16_t kNoRestriction = 0xFFF;
+constexpr std::array<float, 3> kAnswerFinalWeights{0.6f, 0.25f, 0.15f};
+constexpr std::array<double, kMotifOperationCount> kOperationWeights{2.0, 3.0, 0.4, 1.5, 1.0, 0.15, 0.15, 0.1, 0.1, 0.3, 0.25, 1.0};
 
 constexpr std::uint64_t kLengthStream = 0x4c454e;
 constexpr std::uint64_t kPhraseStream = 0x504852;
@@ -33,40 +57,13 @@ constexpr double kPlateauHeight = 0.65;
 constexpr double kWaveCycles = 1.5;
 constexpr std::array<double, kContourCount> kPeakPositions{0.5, 0.1, 0.9, 0.1, 0.17, 0.5};
 
-constexpr double kEnclosureProbability = 0.4;
-constexpr int kVelocityFloor = 40;
-constexpr double kVelocityRange = 80.0;
-constexpr int kVelocitySpread = 6;
-constexpr int kClimaxBoost = 14;
 constexpr int kFinalReduction = 4;
 constexpr int kPickupReduction = 8;
 constexpr int kLowestVelocity = 1;
 constexpr int kHighestVelocity = 127;
 constexpr float kMinimumLength = 1.0f / 24.0f;
 constexpr double kBeatsPerTick = 1.0 / kTicksPerBeat;
-
-constexpr double kStrongWeight = 0.8;
-constexpr double kStrongGuide = 1.0;
-constexpr double kStrongChord = 0.9;
-constexpr double kStrongTension = 0.35;
-constexpr double kStrongPassing = 0.25;
-constexpr double kStrongAvoid = 0.03;
-constexpr double kStrongBlue = 0.5;
-constexpr double kStrongChromatic = 0.02;
-constexpr double kWeakGuide = 0.5;
-constexpr double kWeakChord = 0.5;
-constexpr double kWeakTension = 0.5;
-constexpr double kWeakPassing = 1.0;
-constexpr double kWeakAvoid = 0.3;
-constexpr double kWeakBlue = 0.6;
-constexpr double kWeakChromatic = 0.25;
-constexpr double kMotionStiffness = 0.15;
-constexpr double kRepeatFactor = 0.3;
-constexpr double kHeightScale = 5.0;
-constexpr double kTargetScale = 8.0;
-constexpr double kTargetFloor = 0.6;
-constexpr double kTargetShare = 0.4;
-constexpr int kBandMargin = 3;
+constexpr int kLeapRepairPasses = 8;
 
 std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
 {
@@ -129,8 +126,9 @@ enum class Kind : std::uint8_t
     Free,
     Target,
     Climax,
-    Approach,
-    Final
+    Device,
+    Final,
+    Motif
 };
 
 struct Onset
@@ -140,6 +138,10 @@ struct Onset
     bool tie = false;
     Kind kind = Kind::Free;
     int pitch = -1;
+    bool accent = false;
+    bool line = false;
+    int copy = -1;
+    int noteIndex = 0;
 };
 
 class Builder
@@ -148,7 +150,7 @@ public:
     Builder(const PhraseRequest& newRequest, const PhraseSlot& newSlot, PhrasePlan& newOutput) noexcept
         : request(newRequest), settings(newRequest.settings), progression(newRequest.source->progression),
           analysis(newRequest.source->analysis), slot(newSlot), output(newOutput),
-          meter(newRequest.settings.meter), rng(0), velocityRng(0)
+          meter(newRequest.settings.meter), rng(0), velocityRng(0), style(newRequest.style)
     {
     }
 
@@ -164,8 +166,29 @@ private:
     void assignClimax() noexcept;
     void assignTargets() noexcept;
     void assignFinal() noexcept;
-    void assignApproaches() noexcept;
-    void assignFreeNotes() noexcept;
+    void assignMotifPitches() noexcept;
+    void assignDevices() noexcept;
+    void assignLines() noexcept;
+    void limitFixedLeaps() noexcept;
+    void unitBounds(std::size_t index, std::size_t& begin, std::size_t& last) const noexcept;
+    bool shiftUnit(std::size_t index, int direction, int reference) noexcept;
+    bool refitClimax(std::size_t index) noexcept;
+    bool reachableDevice(std::size_t first, const DevicePitches& pitches) const noexcept;
+    int fixedNeighbour(std::size_t index, int direction, int& freeBetween) const noexcept;
+    void addMotifRhythm() noexcept;
+    void normaliseOnsets() noexcept;
+    Motif baseMotif() noexcept;
+    MotifOperation drawOperation(Random& random, double total) const noexcept;
+    Motif slotMotif(const Motif& first, std::int64_t index) const noexcept;
+    Motif sourceMotif(const Motif& first) const noexcept;
+    bool resolvesChromatics(std::size_t first, const DevicePitches& pitches) noexcept;
+    bool applyPreTargetDevice(std::size_t target, std::size_t free) noexcept;
+    bool applySpanDevice(std::size_t first, std::size_t count) noexcept;
+    const ChordScale& scaleAt(double ppq) noexcept;
+    std::uint16_t preferredMaskAt(double ppq) noexcept;
+    std::uint16_t hardMaskAt(double ppq) noexcept;
+    std::uint16_t ninthMaskAt(double ppq) noexcept;
+    bool isStrong(double ppq) const noexcept;
     void writeNotes() noexcept;
 
     Onset* insertOnset(double ppq) noexcept;
@@ -190,6 +213,16 @@ private:
     Random velocityRng;
 
     FixedVector<Onset, kMaxPhraseNotes> onsets;
+    const StyleProfile& style;
+    LineGenerator line;
+    Motif base{};
+    FixedVector<Motif, kMaximumCopies> copyMotifs;
+    FixedVector<double, kMaximumCopies> copyStarts;
+    std::array<ChordScale, kMaxChords> scaleCache{};
+    std::array<bool, kMaxChords> scaleReady{};
+    double densityJitter = 1.0;
+    bool motifPhrase = false;
+    bool answer = false;
     std::array<PitchClassClasses, kMaxChords> classCache{};
     std::array<bool, kMaxChords> classReady{};
 
@@ -208,6 +241,7 @@ private:
     double soundingEnd = 0.0;
     bool anticipationAllowed = true;
     bool anticipated = false;
+    int devicesApplied = 0;
 };
 
 Chord Builder::chordAt(double ppq) const noexcept
@@ -216,22 +250,80 @@ Chord Builder::chordAt(double ppq) const noexcept
     return progression.slots[static_cast<std::size_t>(span.index)].chord;
 }
 
-const PitchClassClasses& Builder::classesAt(double ppq) noexcept
+const ChordScale& Builder::scaleAt(double ppq) noexcept
 {
     const ChordSpan span = ProgressionTimeline::at(progression, ppq);
     const auto index = static_cast<std::size_t>(span.index);
-    if (!classReady[index])
+    if (!scaleReady[index])
     {
         const Chord& chord = progression.slots[index].chord;
         const ChordFunction& function = analysis.functions[index];
         const Chord* target = function.resolvesTo >= 0
                                   ? &progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
                                   : nullptr;
-        classCache[index] = ChordScaleSelector::classify(
-            chord, ChordScaleSelector::select(chord, function, analysis.keys[index], target));
+        ChordScale scale = ChordScaleSelector::select(chord, function, analysis.keys[index], target);
+        if (style.blueNotes && (isDominantType(chord.quality) || isMinorType(chord.quality)))
+            scale.blueNotes = true;
+        scaleCache[index] = scale;
+        scaleReady[index] = true;
+    }
+    return scaleCache[index];
+}
+
+const PitchClassClasses& Builder::classesAt(double ppq) noexcept
+{
+    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
+    const auto index = static_cast<std::size_t>(span.index);
+    if (!classReady[index])
+    {
+        classCache[index] = ChordScaleSelector::classify(progression.slots[index].chord, scaleAt(ppq));
         classReady[index] = true;
     }
     return classCache[index];
+}
+
+std::uint16_t Builder::ninthMaskAt(double ppq) noexcept
+{
+    const int ninth = pitchClassOf(chordAt(ppq).root + kMajorSecond);
+    return (scaleAt(ppq).mask >> ninth & 1u) != 0 ? static_cast<std::uint16_t>(1u << ninth) : std::uint16_t{0};
+}
+
+std::uint16_t Builder::preferredMaskAt(double ppq) noexcept
+{
+    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
+    const auto index = static_cast<std::size_t>(span.index);
+    const Chord& chord = progression.slots[index].chord;
+    const Key key = analysis.keys[index];
+
+    switch (style.scalePreference)
+    {
+    case ScalePreference::ChordScale:
+        return 0;
+    case ScalePreference::MinorPentatonic:
+        return transposeMask(isMajorType(chord.quality) ? kMajorPentatonic : kMinorPentatonic, chord.root);
+    case ScalePreference::MajorPentatonic:
+        return transposeMask(kMajorPentatonic, key.minor ? pitchClassOf(key.root + 3) : key.root);
+    case ScalePreference::BluesScale:
+        return isDominantType(chord.quality) || isMinorType(chord.quality) ? transposeMask(kBluesScale, chord.root) : 0;
+    case ScalePreference::KeyScale:
+        return keyScaleMask(key);
+    case ScalePreference::Lydian:
+        break;
+    }
+    return transposeMask(kLydianScale, chord.root);
+}
+
+std::uint16_t Builder::hardMaskAt(double ppq) noexcept
+{
+    if (!style.restrictToKey)
+        return kNoRestriction;
+    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
+    return keyScaleMask(analysis.keys[static_cast<std::size_t>(span.index)]);
+}
+
+bool Builder::isStrong(double ppq) const noexcept
+{
+    return meter.metricWeight(ppq) >= Meter::kBeatWeight - kEpsilon;
 }
 
 double Builder::heightAt(double ppq) const noexcept
@@ -309,6 +401,10 @@ void Builder::setup() noexcept
 
     contour = drawContour(rng, request.style.contourWeights);
     pickupEighths = drawPickup(rng, request.style.pickupProbability);
+    const double motifChance = std::clamp(static_cast<double>(settings.motif) + static_cast<double>(style.motifBias), 0.0, 1.0);
+    motifPhrase = static_cast<double>(rng.nextFloat()) < motifChance;
+    answer = (slot.index & 1) != 0;
+    densityJitter = kJitterFloor + kJitterRange * static_cast<double>(rng.nextFloat());
 
     const bool hasGap = slot.nextStartBar > slot.startBar + slot.lengthBars;
     const int nextPickup = hasGap ? 0 : pickupOf(request, PhrasePlanner::slotAfter(settings, slot));
@@ -325,6 +421,11 @@ void Builder::setup() noexcept
     centre = static_cast<int>(std::lround(middle));
     bandLow = std::clamp(centre - width / 2, low, high);
     bandHigh = std::clamp(centre + (width + 1) / 2, low, high);
+    if (style.hardBand)
+    {
+        low = bandLow;
+        high = std::max(bandHigh, low + kOctave);
+    }
     cap = std::max(std::min(bandHigh, high), low + kOctave - 1);
     previousTarget = centre;
 }
@@ -343,30 +444,37 @@ void Builder::addPickup() noexcept
 void Builder::addRhythm() noexcept
 {
     RhythmSequencer sequencer;
+    RhythmSequencer pairSequencer;
     sequencer.begin();
+    pairSequencer.begin();
     const double intensityFactor = kIntensityBase + std::clamp(request.intensity, 0.0, 1.0);
     const double length = end - start;
+    const auto pair = static_cast<std::int64_t>(slot.index >> 1);
 
     for (std::int64_t beat = 0; start + static_cast<double>(beat) < end - kEpsilon;)
     {
         if (onsets.size() >= static_cast<std::size_t>(PhrasePlanner::kRhythmNoteLimit))
             break;
 
+        const bool paired = beat < kPairBeats;
         const double beatStart = start + static_cast<double>(beat);
-        const double height = PhrasePlanner::contourHeight(contour, (beatStart - start) / length);
+        const double height = paired ? (1.0 - kContourBase) / kContourRange
+                                     : PhrasePlanner::contourHeight(contour, (beatStart - start) / length);
         const double target = RhythmVocabulary::targetDensity(static_cast<double>(settings.density), intensityFactor,
-                                                              kContourBase + kContourRange * height);
+                                                              kContourBase + kContourRange * height) *
+                              static_cast<double>(style.densityScale) * (paired ? 1.0 : densityJitter);
         RhythmRequest rhythm;
         rhythm.density = target;
-        rhythm.syncopation = RhythmVocabulary::syncopationTarget(static_cast<double>(settings.syncopation), target);
+        rhythm.syncopation = RhythmVocabulary::syncopationTarget(static_cast<double>(settings.syncopation) + static_cast<double>(style.syncopationBoost), target);
         rhythm.variety = settings.rhythmVariety;
         rhythm.rate = settings.rate;
-        rhythm.style = request.style.rhythm;
-        rhythm.seed = settings.seed;
-        rhythm.phraseIndex = slot.index;
+        rhythm.style = style.rhythm;
+        rhythm.seed = paired ? Random::mix(settings.seed, kPairStream, 0) : settings.seed;
+        rhythm.phraseIndex = paired ? pair : slot.index;
         rhythm.beatIndex = beat;
 
-        const RhythmCell& cell = RhythmVocabulary::cell(sequencer.next(rhythm));
+        const RhythmCell& cell =
+            RhythmVocabulary::cell(paired ? pairSequencer.next(rhythm) : sequencer.next(rhythm));
         for (int index = 0; index < cell.onsetCount; ++index)
         {
             const RhythmOnset& source = cell.onsets[static_cast<std::size_t>(index)];
@@ -378,9 +486,200 @@ void Builder::addRhythm() noexcept
             onset.ppq = ppq;
             onset.duration = static_cast<double>(source.duration) * kBeatsPerTick;
             onset.tie = source.tieOver;
+            onset.accent = source.accent || onset.duration >= 1.0 - kEpsilon ||
+                           meter.metricWeight(ppq) <= Meter::kOtherWeight + kEpsilon;
             onsets.push_back(onset);
         }
         beat += cell.span;
+    }
+}
+
+Motif Builder::baseMotif() noexcept
+{
+    const std::int64_t frame = slot.index / PhrasePlanner::kPhrasesPerFrame;
+    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(frame), kMotifStream)};
+    const auto pair = frame;
+    Motif motif;
+    int step = 0;
+
+    for (int beat = 0; beat < 4 && motif.count < kMaxMotifNotes; ++beat)
+    {
+        RhythmRequest rhythm;
+        rhythm.density = std::max(1.5, RhythmVocabulary::targetDensity(static_cast<double>(settings.density), 1.0, 1.0) *
+                                           static_cast<double>(style.densityScale));
+        rhythm.syncopation = RhythmVocabulary::syncopationTarget(static_cast<double>(settings.syncopation) + static_cast<double>(style.syncopationBoost), rhythm.density);
+        rhythm.rate = settings.rate;
+        rhythm.style = style.rhythm;
+        rhythm.seed = settings.seed;
+        rhythm.phraseIndex = pair;
+        rhythm.beatIndex = beat;
+        const RhythmCell& cell = RhythmVocabulary::cell(RhythmVocabulary::choose(rhythm));
+        for (int index = 0; index < cell.onsetCount && motif.count < kMaxMotifNotes; ++index)
+        {
+            const RhythmOnset& source = cell.onsets[static_cast<std::size_t>(index)];
+            MotifNote note;
+            note.tick = static_cast<std::int16_t>(beat * kTicksPerBeat + source.tick);
+            note.duration = source.duration;
+            if (motif.count > 0)
+            {
+                int move = random.nextInt(5) - 2;
+                move = move == 0 ? 1 : move;
+                step += move;
+            }
+            note.step = static_cast<std::int8_t>(step);
+            motif.push(note);
+        }
+        if (motif.count >= 3 && beat >= 1)
+            break;
+    }
+
+    while (motif.count < 3)
+    {
+        MotifNote note;
+        note.tick = static_cast<std::int16_t>(motif.count * kTicksPerBeat);
+        note.duration = kTicksPerBeat;
+        step += 1 + random.nextInt(2);
+        note.step = static_cast<std::int8_t>(step);
+        motif.push(note);
+    }
+    return motif;
+}
+
+MotifOperation Builder::drawOperation(Random& random, double total) const noexcept
+{
+    const double draw = static_cast<double>(random.nextFloat()) * total;
+    double accumulated = 0.0;
+    MotifOperation operation = MotifOperation::Repeat;
+    for (int index = 0; index < kMotifOperationCount; ++index)
+    {
+        accumulated += kOperationWeights[static_cast<std::size_t>(index)];
+        operation = static_cast<MotifOperation>(index);
+        if (draw < accumulated)
+            break;
+    }
+    if (operation == MotifOperation::ChromaticSequence && style.chromaticFactor <= 0.0f)
+        operation = MotifOperation::DiatonicSequence;
+    return operation;
+}
+
+Motif Builder::slotMotif(const Motif& first, std::int64_t index) const noexcept
+{
+    const std::int64_t frameStart = (index / PhrasePlanner::kPhrasesPerFrame) * PhrasePlanner::kPhrasesPerFrame;
+    if (index <= frameStart)
+        return first;
+    double total = 0.0;
+    for (const double weight : kOperationWeights)
+        total += weight;
+    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(index), kMemoryStream)};
+    const MotifOperation operation = drawOperation(random, total);
+    const int amount = (random.nextInt(2) == 0 ? -1 : 1) * (1 + random.nextInt(2));
+    return MotifEngine::develop(first, operation, amount);
+}
+
+Motif Builder::sourceMotif(const Motif& first) const noexcept
+{
+    const std::int64_t question = slot.index - (slot.index & 1);
+    const std::int64_t frameStart = (question / PhrasePlanner::kPhrasesPerFrame) * PhrasePlanner::kPhrasesPerFrame;
+    MotifMemory memory;
+    for (std::int64_t earlier = std::max(frameStart, question - kMotifMemorySize); earlier < question; ++earlier)
+        memory.push(slotMotif(first, earlier));
+    if (memory.size() == 0)
+        return first;
+    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(question), kMemoryStream + 1)};
+    return memory.recent(random.nextInt(memory.size()));
+}
+
+void Builder::addMotifRhythm() noexcept
+{
+    base = sourceMotif(baseMotif());
+    double total = 0.0;
+    for (const double weight : kOperationWeights)
+        total += weight;
+
+    Random operations{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index >> 1), kOperationStream)};
+    double cursor = start;
+    for (int copy = 0; copy < kMaximumCopies && cursor < soundingEnd - kEpsilon; ++copy)
+    {
+        MotifOperation operation = MotifOperation::Repeat;
+        int amount = 1;
+        if (copy > 0)
+        {
+            operation = drawOperation(operations, total);
+            amount = (operations.nextInt(2) == 0 ? -1 : 1) * (1 + operations.nextInt(2));
+        }
+
+        const Motif developed = MotifEngine::develop(base, operation, amount);
+        copyMotifs.push_back(developed);
+        copyStarts.push_back(cursor);
+        for (int index = 0; index < developed.count; ++index)
+        {
+            const MotifNote& source = developed.notes[static_cast<std::size_t>(index)];
+            const double ppq = cursor + static_cast<double>(source.tick) * kBeatsPerTick;
+            if (ppq >= end - kEpsilon || onsets.size() >= static_cast<std::size_t>(PhrasePlanner::kRhythmNoteLimit))
+                break;
+
+            Onset onset;
+            onset.ppq = ppq;
+            onset.duration = static_cast<double>(source.duration) * kBeatsPerTick;
+            onset.kind = source.free ? Kind::Free : Kind::Motif;
+            onset.copy = copy;
+            onset.noteIndex = index;
+            onset.accent = index == 0;
+            onsets.push_back(onset);
+        }
+        const double beats = std::max(1.0, std::ceil(static_cast<double>(developed.lengthTicks()) * kBeatsPerTick - kEpsilon));
+        cursor += beats;
+    }
+}
+
+void Builder::normaliseOnsets() noexcept
+{
+    for (std::size_t index = 1; index < onsets.size(); ++index)
+        for (std::size_t position = index; position > 0 && onsets[position].ppq < onsets[position - 1].ppq; --position)
+            std::swap(onsets[position], onsets[position - 1]);
+
+    FixedVector<Onset, kMaxPhraseNotes> unique;
+    for (const Onset& onset : onsets)
+        if (unique.size() == 0 || onset.ppq > unique[unique.size() - 1].ppq + kEpsilon)
+            unique.push_back(onset);
+    onsets = unique;
+}
+
+void Builder::assignMotifPitches() noexcept
+{
+    double previousAnchor = -1.0;
+    for (std::size_t copy = 0; copy < copyMotifs.size(); ++copy)
+    {
+        const double copyStart = copyStarts[copy];
+        const std::uint16_t chordMask = pitchClassMask(chordAt(copyStart));
+        const double desired = previousAnchor < 0.0 ? desiredPitch(copyStart) : previousAnchor;
+        int anchor = MotifEngine::nearestInMask(static_cast<int>(std::lround(desired)), chordMask, low, cap);
+        if (anchor < 0)
+            anchor = centre;
+
+        std::array<int, kMaxMotifNotes> pitches{};
+        MotifEngine::realize(copyMotifs[copy], anchor, scaleAt(copyStart).mask, low, cap, pitches.data());
+        previousAnchor = static_cast<double>(anchor);
+
+        for (Onset& onset : onsets)
+        {
+            if (onset.kind != Kind::Motif || onset.copy != static_cast<int>(copy))
+                continue;
+
+            int pitch = pitches[static_cast<std::size_t>(onset.noteIndex)];
+            const NoteClass noteClass = ChordScaleSelector::classOf(classesAt(onset.ppq), pitch);
+            if (isStrong(onset.ppq) && noteClass != NoteClass::ChordTone && noteClass != NoteClass::GuideTone)
+            {
+                const int snapped = MotifEngine::nearestInMask(pitch, pitchClassMask(chordAt(onset.ppq)), low, cap);
+                pitch = snapped >= 0 ? snapped : pitch;
+            }
+            if (ChordScaleSelector::classOf(classesAt(onset.ppq), pitch) == NoteClass::Chromatic)
+            {
+                const int fitted = MotifEngine::nearestInMask(pitch, scaleAt(onset.ppq).mask, low, cap);
+                pitch = fitted >= 0 ? fitted : pitch;
+            }
+            onset.pitch = pitch;
+        }
     }
 }
 
@@ -464,7 +763,7 @@ void Builder::assignClimax() noexcept
     for (std::size_t index = 0; index < onsets.size(); ++index)
     {
         const Onset& onset = onsets[index];
-        if (onset.kind != Kind::Free || onset.ppq < start - kEpsilon)
+        if ((onset.kind != Kind::Free && onset.kind != Kind::Motif) || onset.ppq < start - kEpsilon)
             continue;
         const double distance = std::abs(onset.ppq - ideal);
         if (best < 0 || distance < bestDistance)
@@ -549,7 +848,7 @@ void Builder::assignFinal() noexcept
                               : pitchClassOf(chord.root + 7);
         const std::array<int, 3> candidates{chord.root, third, fifth};
 
-        const auto& weights = request.style.finalToneWeights;
+        const auto& weights = answer ? kAnswerFinalWeights : request.style.finalToneWeights;
         double total = 0.0;
         for (const float weight : weights)
             total += static_cast<double>(std::max(weight, 0.0f));
@@ -575,141 +874,9 @@ void Builder::assignFinal() noexcept
 int Builder::nextFixedPitch(std::size_t index) const noexcept
 {
     for (std::size_t later = index + 1; later < onsets.size(); ++later)
-        if (onsets[later].kind != Kind::Free && onsets[later].kind != Kind::Approach && onsets[later].pitch >= 0)
+        if (onsets[later].kind != Kind::Free && onsets[later].kind != Kind::Device && onsets[later].pitch >= 0)
             return onsets[later].pitch;
     return -1;
-}
-
-void Builder::assignApproaches() noexcept
-{
-    if (!settings.approach)
-        return;
-
-    for (std::size_t index = 1; index < onsets.size(); ++index)
-    {
-        const Onset& target = onsets[index];
-        if (target.kind != Kind::Target || target.pitch < 0 || target.ppq <= start + kEpsilon)
-            continue;
-
-        Onset& before = onsets[index - 1];
-        if (before.kind != Kind::Free || before.ppq < target.ppq - PhrasePlanner::kApproachWindowBeats - kEpsilon)
-            continue;
-
-        const bool belowFirst = rng.nextInt(2) == 0;
-        const int below = target.pitch - 1;
-        const int above = target.pitch + 1;
-        const bool canBelow = inRange(below);
-        const bool canAbove = inRange(above);
-        if (!canBelow && !canAbove)
-            continue;
-
-        const bool enclosure = canBelow && canAbove && index >= 2 && onsets[index - 2].kind == Kind::Free &&
-                               target.ppq - onsets[index - 2].ppq <= PhrasePlanner::kApproachWindowBeats + 1.0 &&
-                               static_cast<double>(rng.nextFloat()) < kEnclosureProbability;
-        if (enclosure)
-        {
-            onsets[index - 2].kind = Kind::Approach;
-            onsets[index - 2].pitch = above;
-            before.kind = Kind::Approach;
-            before.pitch = below;
-            continue;
-        }
-
-        const bool useBelow = canBelow && (belowFirst || !canAbove);
-        before.kind = Kind::Approach;
-        before.pitch = useBelow ? below : above;
-    }
-}
-
-void Builder::assignFreeNotes() noexcept
-{
-    const double tension = std::clamp(static_cast<double>(settings.tension), 0.0, 1.0);
-    const double chromatic = std::clamp(static_cast<double>(settings.chromatic), 0.0, 1.0);
-    const int windowLow = std::max(low, bandLow - kBandMargin);
-    const int windowHigh = std::min(cap, bandHigh + kBandMargin);
-
-    const int firstPitch = std::min(windowLow, cap);
-    const int lastPitch = std::max(firstPitch, windowHigh);
-
-    int previous = centre;
-    for (std::size_t index = 0; index < onsets.size(); ++index)
-    {
-        Onset& onset = onsets[index];
-        if (onset.pitch >= 0)
-        {
-            previous = onset.pitch;
-            continue;
-        }
-
-        const PitchClassClasses& classes = classesAt(onset.ppq);
-        const bool strong = meter.metricWeight(onset.ppq) >= kStrongWeight;
-        const double desired = desiredPitch(onset.ppq);
-        const int upcoming = nextFixedPitch(index);
-
-        std::array<double, kHighestNote + 1> weights{};
-        double total = 0.0;
-        for (int pitch = firstPitch; pitch <= lastPitch && pitch <= cap; ++pitch)
-        {
-            double weight = 0.0;
-            switch (ChordScaleSelector::classOf(classes, pitch))
-            {
-            case NoteClass::GuideTone:
-                weight = strong ? kStrongGuide : kWeakGuide;
-                break;
-            case NoteClass::ChordTone:
-                weight = strong ? kStrongChord : kWeakChord;
-                break;
-            case NoteClass::Tension:
-                weight = (strong ? kStrongTension : kWeakTension) * 2.0 * tension;
-                break;
-            case NoteClass::Passing:
-                weight = strong ? kStrongPassing : kWeakPassing;
-                break;
-            case NoteClass::Avoid:
-                weight = strong ? kStrongAvoid : kWeakAvoid;
-                break;
-            case NoteClass::Blue:
-                weight = strong ? kStrongBlue : kWeakBlue;
-                break;
-            case NoteClass::Chromatic:
-                weight = (strong ? kStrongChromatic : kWeakChromatic) * chromatic;
-                break;
-            }
-
-            const double motion = static_cast<double>(pitch - previous);
-            weight /= 1.0 + motion * motion * kMotionStiffness;
-            if (pitch == previous)
-                weight *= kRepeatFactor;
-            weight /= 1.0 + std::abs(static_cast<double>(pitch) - desired) / kHeightScale;
-            if (upcoming >= 0)
-                weight *= kTargetFloor + kTargetShare / (1.0 + std::abs(static_cast<double>(pitch - upcoming)) / kTargetScale);
-
-            weights[static_cast<std::size_t>(pitch)] = weight;
-            total += weight;
-        }
-
-        int chosen = -1;
-        if (total > 0.0)
-        {
-            const double threshold = static_cast<double>(rng.nextFloat()) * total;
-            double accumulated = 0.0;
-            for (int pitch = low; pitch <= cap; ++pitch)
-            {
-                const double weight = weights[static_cast<std::size_t>(pitch)];
-                if (weight <= 0.0)
-                    continue;
-                chosen = pitch;
-                accumulated += weight;
-                if (threshold < accumulated)
-                    break;
-            }
-        }
-        if (chosen < 0)
-            chosen = std::clamp(previous, low, cap);
-
-        onset.pitch = chosen;
-        previous = chosen;
-    }
 }
 
 void Builder::assignPitches() noexcept
@@ -717,13 +884,460 @@ void Builder::assignPitches() noexcept
     assignClimax();
     assignTargets();
     assignFinal();
-    assignApproaches();
-    assignFreeNotes();
+    assignMotifPitches();
+    assignDevices();
+    limitFixedLeaps();
+    assignLines();
 }
 
+bool Builder::resolvesChromatics(std::size_t first, const DevicePitches& pitches) noexcept
+{
+    for (std::size_t index = 0; index < pitches.size(); ++index)
+    {
+        const PitchClassClasses& classes = classesAt(onsets[first + index].ppq);
+        if (ChordScaleSelector::classOf(classes, pitches[index]) != NoteClass::Chromatic)
+            continue;
+        if (index + 1 >= pitches.size() || std::abs(pitches[index + 1] - pitches[index]) != 1)
+            return false;
+    }
+    return true;
+}
+
+bool Builder::applyPreTargetDevice(std::size_t target, std::size_t free) noexcept
+{
+    const Onset& anchor = onsets[target];
+    const ChordScale& scale = scaleAt(anchor.ppq);
+    const std::uint16_t mask = style.restrictToKey ? hardMaskAt(anchor.ppq) : scale.mask;
+    const DeviceContext context{anchor.pitch, mask, low, cap};
+    const bool chromatic = style.chromaticFactor > 0.0f;
+    const double creativity = kCreativityFloor + kCreativityRange * std::clamp(static_cast<double>(settings.creativity), 0.0, 1.0);
+
+    struct Candidate
+    {
+        MelodicDevice device;
+        DevicePitches pitches;
+        double weight;
+    };
+    FixedVector<Candidate, 8> candidates;
+    const auto probability = [&](MelodicDevice device) {
+        return static_cast<double>(style.deviceProbability[static_cast<std::size_t>(device)]);
+    };
+    const auto offer = [&](MelodicDevice device, const DevicePitches& pitches) {
+        const std::size_t extra = pitches.size() - 1;
+        if (extra > free || !MelodicDevices::fits(pitches, low, cap) || !resolvesChromatics(target - extra, pitches) ||
+            !reachableDevice(target - extra, pitches))
+            return;
+        if (style.restrictToKey)
+            for (const int pitch : pitches)
+                if ((hardMaskAt(anchor.ppq) >> pitchClassOf(pitch) & 1u) == 0)
+                    return;
+        candidates.push_back({device, pitches, probability(device)});
+    };
+
+    if (chromatic)
+    {
+        offer(MelodicDevice::Enclosure, MelodicDevices::enclosure(context));
+        offer(MelodicDevice::ChromaticApproach, MelodicDevices::chromaticApproach(context));
+        offer(MelodicDevice::DoubleChromatic, MelodicDevices::doubleChromatic(context));
+    }
+    else
+    {
+        offer(MelodicDevice::ChromaticApproach, MelodicDevices::diatonicApproach(context));
+    }
+
+    const bool forced = settings.approach;
+    if (!forced)
+    {
+        DeviceContext runContext = context;
+        const Chord chord = chordAt(anchor.ppq);
+        std::uint16_t bebop = mask;
+        const int rootInterval = chord.root;
+        const bool hasFlatSeventh = (mask >> pitchClassOf(rootInterval + 10) & 1u) != 0;
+        const bool hasSeventh = (mask >> pitchClassOf(rootInterval + 11) & 1u) != 0;
+        if (hasFlatSeventh && !hasSeventh)
+            bebop = static_cast<std::uint16_t>(bebop | (1u << pitchClassOf(rootInterval + 11)));
+        else if (hasSeventh)
+            bebop = static_cast<std::uint16_t>(bebop | (1u << pitchClassOf(rootInterval + 8)));
+        runContext.scaleMask = bebop;
+        offer(MelodicDevice::BebopRun, MelodicDevices::bebopRun(runContext, static_cast<int>(std::min<std::size_t>(free + 1, 6))));
+        offer(MelodicDevice::NeighbourTurn, MelodicDevices::neighbourTurn(context));
+    }
+
+    if (candidates.size() == 0)
+        return false;
+
+    std::size_t chosen = candidates.size();
+    if (forced)
+    {
+        double total = 0.0;
+        for (const Candidate& candidate : candidates)
+            total += candidate.weight + 1.0e-3;
+        const double draw = static_cast<double>(rng.nextFloat()) * total;
+        double accumulated = 0.0;
+        for (std::size_t index = 0; index < candidates.size(); ++index)
+        {
+            accumulated += candidates[index].weight + 1.0e-3;
+            chosen = index;
+            if (draw < accumulated)
+                break;
+        }
+    }
+    else
+    {
+        for (std::size_t index = 0; index < candidates.size(); ++index)
+            if (static_cast<double>(rng.nextFloat()) < candidates[index].weight * creativity)
+            {
+                chosen = index;
+                break;
+            }
+    }
+    if (chosen >= candidates.size())
+        return false;
+
+    const DevicePitches& pitches = candidates[chosen].pitches;
+    const std::size_t first = target - (pitches.size() - 1);
+    for (std::size_t index = 0; index + 1 < pitches.size(); ++index)
+    {
+        onsets[first + index].kind = Kind::Device;
+        onsets[first + index].pitch = pitches[index];
+        onsets[first + index].copy = devicesApplied;
+    }
+    ++devicesApplied;
+    return true;
+}
+
+bool Builder::applySpanDevice(std::size_t first, std::size_t count) noexcept
+{
+    const double creativity = kCreativityFloor + kCreativityRange * std::clamp(static_cast<double>(settings.creativity), 0.0, 1.0);
+    const double ppq = onsets[first].ppq;
+    const Chord chord = chordAt(ppq);
+    const auto desired = static_cast<int>(std::lround(desiredPitch(ppq)));
+
+    DevicePitches pitches;
+    const auto arpeggioChance = static_cast<double>(style.deviceProbability[static_cast<std::size_t>(MelodicDevice::Arpeggio)]);
+    const auto lickChance = static_cast<double>(style.deviceProbability[static_cast<std::size_t>(MelodicDevice::BluesLick)]);
+
+    if (count >= 4 && static_cast<double>(rng.nextFloat()) < arpeggioChance * creativity)
+    {
+        const std::uint8_t third = requiredTones(chord)[0];
+        const bool diminished = chord.quality == ChordQuality::Diminished || chord.quality == ChordQuality::HalfDiminished ||
+                                chord.quality == ChordQuality::Diminished7;
+        const int fifth = pitchClassOf(chord.root + (diminished ? 6 : 7));
+        const std::uint16_t chordMask = pitchClassMask(chord);
+        int seventh = pitchClassOf(chord.root + 10);
+        for (int interval : {11, 10, 9})
+            if ((chordMask >> pitchClassOf(chord.root + interval) & 1u) != 0)
+            {
+                seventh = pitchClassOf(chord.root + interval);
+                break;
+            }
+        const std::uint16_t scaleTones = scaleAt(ppq).mask;
+        int ninth = -1;
+        for (const int interval : {2, 1, 3})
+            if (ninth < 0 && (scaleTones >> pitchClassOf(chord.root + interval) & 1u) != 0)
+                ninth = pitchClassOf(chord.root + interval);
+        const int startPitch = MotifEngine::nearestInMask(desired - kOctave / 2, static_cast<std::uint16_t>(1u << third), low, cap);
+        if (startPitch >= 0 && ninth >= 0)
+            pitches = MelodicDevices::arpeggio(third, fifth, seventh, ninth, startPitch);
+    }
+    else if (count >= 4 && static_cast<double>(rng.nextFloat()) < lickChance * creativity)
+    {
+        const int rootPitch = MotifEngine::nearestInMask(desired - kOctave / 2, static_cast<std::uint16_t>(1u << chord.root), low, cap);
+        if (rootPitch >= 0)
+            pitches = MelodicDevices::bluesLick(rootPitch);
+    }
+
+    if (pitches.size() == 0 || pitches.size() > count || !MelodicDevices::fits(pitches, low, cap) ||
+        !resolvesChromatics(first, pitches) || !reachableDevice(first, pitches))
+        return false;
+    if (style.restrictToKey)
+        for (const int pitch : pitches)
+            if ((hardMaskAt(ppq) >> pitchClassOf(pitch) & 1u) == 0)
+                return false;
+
+    for (std::size_t index = 0; index < pitches.size() && index < count; ++index)
+    {
+        onsets[first + index].kind = Kind::Device;
+        onsets[first + index].pitch = pitches[index];
+        onsets[first + index].copy = devicesApplied;
+    }
+    ++devicesApplied;
+    return true;
+}
+
+void Builder::assignDevices() noexcept
+{
+    for (std::size_t index = 1; index < onsets.size(); ++index)
+    {
+        const Onset& target = onsets[index];
+        if (target.kind != Kind::Target || target.pitch < 0 || target.ppq <= start + kEpsilon)
+            continue;
+
+        std::size_t free = 0;
+        while (free < 6 && index > free && onsets[index - 1 - free].kind == Kind::Free &&
+               target.ppq - onsets[index - 1 - free].ppq <= kApproachSpan)
+            ++free;
+        if (free > 0)
+            applyPreTargetDevice(index, free);
+    }
+
+    for (std::size_t index = 0; index < onsets.size();)
+    {
+        std::size_t run = 0;
+        while (index + run < onsets.size() && onsets[index + run].kind == Kind::Free)
+            ++run;
+        if (run >= 4 && applySpanDevice(index, run))
+            index += 4;
+        else
+            index += run + 1;
+    }
+}
+
+void Builder::unitBounds(std::size_t index, std::size_t& begin, std::size_t& last) const noexcept
+{
+    begin = index;
+    last = index;
+    const Kind kind = onsets[index].kind;
+    if (kind == Kind::Motif)
+    {
+        const int copy = onsets[index].copy;
+        while (begin > 0 && onsets[begin - 1].kind == Kind::Motif && onsets[begin - 1].copy == copy)
+            --begin;
+        while (last + 1 < onsets.size() && onsets[last + 1].kind == Kind::Motif && onsets[last + 1].copy == copy)
+            ++last;
+        return;
+    }
+    const auto sameDevice = [&](std::size_t position, int device) {
+        return onsets[position].kind == Kind::Device && onsets[position].copy == device;
+    };
+    if (kind == Kind::Target || kind == Kind::Final)
+    {
+        if (begin > 0 && onsets[begin - 1].kind == Kind::Device)
+        {
+            const int device = onsets[begin - 1].copy;
+            while (begin > 0 && sameDevice(begin - 1, device))
+                --begin;
+        }
+        return;
+    }
+    if (kind != Kind::Device)
+        return;
+    const int device = onsets[index].copy;
+    while (begin > 0 && sameDevice(begin - 1, device))
+        --begin;
+    while (last + 1 < onsets.size() && sameDevice(last + 1, device))
+        ++last;
+    if (last + 1 < onsets.size() && (onsets[last + 1].kind == Kind::Target || onsets[last + 1].kind == Kind::Final))
+        ++last;
+}
+
+bool Builder::shiftUnit(std::size_t index, int direction, int reference) noexcept
+{
+    std::size_t begin = 0;
+    std::size_t last = 0;
+    unitBounds(index, begin, last);
+
+    const int delta = direction * kOctave;
+    for (std::size_t position = begin; position <= last; ++position)
+    {
+        const Onset& onset = onsets[position];
+        if (onset.kind == Kind::Climax || !inRange(onset.pitch + delta))
+            return false;
+    }
+    if (std::abs(onsets[index].pitch + delta - reference) >= std::abs(onsets[index].pitch - reference))
+        return false;
+    for (std::size_t position = begin; position <= last; ++position)
+        onsets[position].pitch += delta;
+    return true;
+}
+
+int Builder::fixedNeighbour(std::size_t index, int direction, int& freeBetween) const noexcept
+{
+    freeBetween = 0;
+    for (auto position = static_cast<std::ptrdiff_t>(index) + direction;
+         position >= 0 && position < static_cast<std::ptrdiff_t>(onsets.size()); position += direction)
+    {
+        const Onset& onset = onsets[static_cast<std::size_t>(position)];
+        if (onset.kind != Kind::Free && onset.pitch >= 0)
+            return static_cast<int>(position);
+        ++freeBetween;
+    }
+    return -1;
+}
+
+bool Builder::reachableDevice(std::size_t first, const DevicePitches& pitches) const noexcept
+{
+    if (settings.leaps > 0.0f || pitches.size() == 0)
+        return true;
+
+    const auto reachable = [&](int pitch, int neighbour, int freeBetween) {
+        return neighbour < 0 || std::abs(pitch - onsets[static_cast<std::size_t>(neighbour)].pitch) <=
+                                    LineGenerator::kStepLimitWithoutLeaps * (freeBetween + 1);
+    };
+    for (std::size_t index = 1; index < pitches.size(); ++index)
+        if (std::abs(pitches[index] - pitches[index - 1]) > LineGenerator::kStepLimitWithoutLeaps)
+            return false;
+
+    int freeBefore = 0;
+    int freeAfter = 0;
+    const std::size_t last = first + pitches.size() - 1;
+    const int before = fixedNeighbour(first, -1, freeBefore);
+    const int after = onsets[last].kind == Kind::Free ? fixedNeighbour(last, 1, freeAfter) : -1;
+    return reachable(pitches[0], before, freeBefore) && reachable(pitches[pitches.size() - 1], after, freeAfter);
+}
+
+bool Builder::refitClimax(std::size_t index) noexcept
+{
+    Onset& climax = onsets[index];
+    int freeBefore = 0;
+    int freeAfter = 0;
+    const int before = fixedNeighbour(index, -1, freeBefore);
+    const int after = fixedNeighbour(index, 1, freeAfter);
+    const auto reachable = [&](int pitch, int neighbour, int freeBetween) {
+        return neighbour < 0 || std::abs(pitch - onsets[static_cast<std::size_t>(neighbour)].pitch) <=
+                                    LineGenerator::kStepLimitWithoutLeaps * (freeBetween + 1);
+    };
+
+    const PitchClassClasses& classes = classesAt(climax.ppq);
+    for (int pitch = climax.pitch; pitch >= low; --pitch)
+    {
+        const NoteClass noteClass = ChordScaleSelector::classOf(classes, pitch);
+        const bool acceptable = noteClass == NoteClass::ChordTone || noteClass == NoteClass::GuideTone ||
+                                noteClass == NoteClass::Tension;
+        if (!acceptable || !reachable(pitch, before, freeBefore) || !reachable(pitch, after, freeAfter))
+            continue;
+        if (pitch == climax.pitch)
+            return false;
+        climax.pitch = pitch;
+        int highestFixed = pitch;
+        for (const Onset& onset : onsets)
+            if (onset.kind != Kind::Free)
+                highestFixed = std::max(highestFixed, onset.pitch);
+        cap = highestFixed;
+        return true;
+    }
+    return false;
+}
+
+void Builder::limitFixedLeaps() noexcept
+{
+    if (settings.leaps > 0.0f)
+        return;
+
+    for (int pass = 0; pass < kLeapRepairPasses; ++pass)
+    {
+        bool changed = false;
+        for (std::size_t index = 0; index < onsets.size(); ++index)
+        {
+            if (onsets[index].kind == Kind::Free || onsets[index].pitch < 0)
+                continue;
+            int freeBetween = 0;
+            const int previous = fixedNeighbour(index, -1, freeBetween);
+            if (previous < 0)
+                continue;
+
+            const auto earlier = static_cast<std::size_t>(previous);
+            const int move = onsets[index].pitch - onsets[earlier].pitch;
+            if (std::abs(move) <= LineGenerator::kStepLimitWithoutLeaps * (freeBetween + 1))
+                continue;
+
+            const int toward = move > 0 ? -1 : 1;
+            if (onsets[index].kind == Kind::Climax)
+                changed = refitClimax(index) || shiftUnit(earlier, -toward, onsets[index].pitch) || changed;
+            else if (onsets[earlier].kind == Kind::Climax)
+                changed = refitClimax(earlier) || shiftUnit(index, toward, onsets[earlier].pitch) || changed;
+            else
+                changed = shiftUnit(index, toward, onsets[earlier].pitch) ||
+                          shiftUnit(earlier, -toward, onsets[index].pitch) || changed;
+        }
+        if (!changed)
+            return;
+    }
+}
+
+void Builder::assignLines() noexcept
+{
+    LineParameters parameters;
+    parameters.low = low;
+    parameters.high = cap;
+    parameters.creativity = static_cast<double>(settings.creativity);
+    parameters.leaps = static_cast<double>(settings.leaps);
+    parameters.tension = static_cast<double>(settings.tension);
+    parameters.chromatic = static_cast<double>(settings.chromatic);
+    parameters.chromaticFactor = static_cast<double>(style.chromaticFactor);
+    parameters.repeatedNotes = style.repeatedNotes;
+    parameters.fourthReward = static_cast<double>(style.fourthReward);
+    parameters.octaveLeaps = style.octaveLeaps;
+    parameters.favouredReward = static_cast<double>(style.ninthReward);
+
+    Random lineRandom{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index), kLineStream)};
+    std::array<LineStep, kMaxLineSteps> steps{};
+    std::array<int, kMaxLineSteps> pitches{};
+
+    std::size_t index = 0;
+    while (index < onsets.size())
+    {
+        if (onsets[index].kind != Kind::Free)
+        {
+            ++index;
+            continue;
+        }
+
+        std::size_t last = index;
+        while (last + 1 < onsets.size() && onsets[last + 1].kind == Kind::Free)
+            ++last;
+        const std::size_t count = last - index + 1;
+
+        LineContext context;
+        context.startPitch = centre;
+        if (index > 0)
+        {
+            context.startPitch = onsets[index - 1].pitch;
+            context.startChromatic =
+                ChordScaleSelector::classOf(classesAt(onsets[index - 1].ppq), context.startPitch) == NoteClass::Chromatic;
+            if (index > 1 && onsets[index - 2].pitch >= 0)
+                context.startInterval = context.startPitch - onsets[index - 2].pitch;
+        }
+        context.endPitch = last + 1 < onsets.size() ? onsets[last + 1].pitch : -1;
+
+        for (std::size_t step = 0; step < count; ++step)
+        {
+            const Onset& onset = onsets[index + step];
+            LineStep& current = steps[step];
+            current.classes = &classesAt(onset.ppq);
+            current.preferredMask = preferredMaskAt(onset.ppq);
+            current.hardMask = hardMaskAt(onset.ppq);
+            current.strong = isStrong(onset.ppq);
+            current.desired = desiredPitch(onset.ppq);
+            current.favouredMask = style.ninthReward > 0.0f ? ninthMaskAt(onset.ppq) : std::uint16_t{0};
+        }
+
+        const bool found = line.generate(parameters, context, steps.data(), static_cast<int>(count), lineRandom, pitches.data());
+        for (std::size_t step = 0; step < count; ++step)
+        {
+            Onset& onset = onsets[index + step];
+            onset.line = true;
+            if (found)
+            {
+                onset.pitch = pitches[step];
+                continue;
+            }
+            const std::uint16_t tones = pitchClassMask(chordAt(onset.ppq));
+            const int previous = step == 0 ? context.startPitch : onsets[index + step - 1].pitch;
+            const auto remaining = static_cast<int>(count - step);
+            const int aim = context.endPitch >= 0 ? previous + (context.endPitch - previous) / (remaining + 1) : previous;
+            const int nearest = MotifEngine::nearestInMask(aim, tones, low, cap);
+            onset.pitch = nearest >= 0 ? nearest : centre;
+        }
+        index = last + 1;
+    }
+}
 void Builder::writeNotes() noexcept
 {
     output.notes.clear();
+    const ArticulationMode mode =
+        settings.articulation != ArticulationMode::Normal ? settings.articulation : style.articulation;
+
     for (std::size_t index = 0; index < onsets.size(); ++index)
     {
         const Onset& onset = onsets[index];
@@ -731,8 +1345,16 @@ void Builder::writeNotes() noexcept
         note.ppq = onset.ppq;
         note.note = static_cast<std::uint8_t>(std::clamp(onset.pitch, 0, kHighestNote));
         note.structural = onset.kind == Kind::Target;
+        note.finalNote = onset.kind == Kind::Final;
+        note.line = onset.line;
 
-        double length = onset.tie ? onset.duration : onset.duration * static_cast<double>(settings.gate);
+        const float variationDraw = velocityRng.nextFloat();
+        const float ghostDraw = velocityRng.nextFloat();
+        const float ghostRoll = velocityRng.nextFloat();
+        note.ghost = onset.line && !isStrong(onset.ppq) && onset.kind == Kind::Free &&
+                     static_cast<double>(ghostRoll) < static_cast<double>(style.ghostProbability);
+
+        double length = onset.duration;
         if (onset.kind == Kind::Final)
         {
             length = soundingEnd - onset.ppq;
@@ -742,16 +1364,37 @@ void Builder::writeNotes() noexcept
         }
         else if (index + 1 < onsets.size())
         {
-            length = std::min(length, onsets[index + 1].ppq - onset.ppq);
+            const Onset& next = onsets[index + 1];
+            const double gap = next.ppq - onset.ppq;
+            const double afterGap = index + 2 < onsets.size() ? onsets[index + 2].ppq - next.ppq : 0.0;
+            const bool contiguous = std::abs(gap - onset.duration) < kEpsilon;
+            if (onset.tie || (mode == ArticulationMode::Legato && !contiguous))
+                length = std::min(onset.duration, gap);
+            else
+            {
+                length = ExpressionShaper::length(mode, onset.duration, gap, afterGap, next.pitch == onset.pitch);
+                if (mode != ArticulationMode::Legato)
+                    length = std::min(length, gap);
+            }
+        }
+        else
+        {
+            length = onset.duration * ExpressionShaper::kNormalFactor;
         }
         note.length = std::max(static_cast<float>(length), kMinimumLength);
 
-        const int variation = velocityRng.nextInt(2 * kVelocitySpread + 1) - kVelocitySpread;
-        int velocity = static_cast<int>(std::lround(kVelocityFloor + kVelocityRange * meter.metricWeight(onset.ppq))) +
-                       variation;
-        if (onset.kind == Kind::Climax)
-            velocity += kClimaxBoost;
-        else if (onset.kind == Kind::Final)
+        VelocityInput input;
+        input.intensity = request.intensity;
+        input.arc = heightAt(onset.ppq);
+        input.climax = onset.kind == Kind::Climax;
+        input.accent = onset.accent;
+        input.ghost = note.ghost;
+        input.humanize = static_cast<double>(settings.humanize);
+        input.dynamicRange = static_cast<double>(style.dynamicRange);
+        input.variationDraw = variationDraw;
+        input.ghostDraw = ghostDraw;
+        int velocity = ExpressionShaper::velocity(input);
+        if (onset.kind == Kind::Final)
             velocity -= kFinalReduction;
         if (onset.ppq < start - kEpsilon)
             velocity -= kPickupReduction;
@@ -772,7 +1415,13 @@ void Builder::build() noexcept
 
     setup();
     addPickup();
-    addRhythm();
+    if (motifPhrase)
+    {
+        addMotifRhythm();
+        normaliseOnsets();
+    }
+    else
+        addRhythm();
     addStructuralOnsets();
     finishPhrase();
     assignPitches();

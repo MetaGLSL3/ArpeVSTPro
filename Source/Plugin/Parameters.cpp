@@ -43,6 +43,16 @@ constexpr float kDefaultRestPercent = 25.0f;
 constexpr float kDefaultTonePercent = 60.0f;
 constexpr float kDefaultSyncopationPercent = 35.0f;
 constexpr float kDefaultRhythmVarietyPercent = 50.0f;
+constexpr float kDefaultCreativityPercent = 50.0f;
+constexpr float kDefaultLeapsPercent = 35.0f;
+constexpr float kDefaultMotifPercent = 50.0f;
+constexpr float kDefaultHumanizePercent = 30.0f;
+constexpr float kFeelLimitMilliseconds = 20.0f;
+constexpr int kNormalArticulation = 1;
+constexpr int kMinimumBendRange = 1;
+constexpr int kMaximumBendRange = 12;
+constexpr int kDefaultBendRange = 2;
+const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
 constexpr int kMaximumOctaves = 4;
@@ -116,6 +126,11 @@ juce::StringArray arpModeNames()
 juce::StringArray velocityPatternNames()
 {
     return {"Flat", "Accent 4", "Accent 3", "Ramp Up", "Ramp Down", "Human"};
+}
+
+juce::StringArray improvStyleNames()
+{
+    return {"Bebop", "Ballad", "Blues", "Modal", "Latin", "Funk", "Pop", "Rock", "Ambient", "Classical", "Cinematic", "Lo-Fi"};
 }
 
 juce::StringArray meterNames()
@@ -358,6 +373,20 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
                             kDefaultSyncopationPercent, Ids::kVersionTwo));
     table.push_back(percent(Ids::improvRhythmVariety, "Rhythm Variety", kNoPercent, kFullPercent,
                             kDefaultRhythmVarietyPercent, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvCreativity, "Creativity", kNoPercent, kFullPercent, kDefaultCreativityPercent,
+                            Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvLeaps, "Leaps", kNoPercent, kFullPercent, kDefaultLeapsPercent, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvMotif, "Motif", kNoPercent, kFullPercent, kDefaultMotifPercent, Ids::kVersionTwo));
+    table.push_back(choice(Ids::improvStyle, "Improv Style", improvStyleNames(), 0, Ids::kVersionTwo));
+    table.push_back(choice(Ids::improvArticulation, "Articulation", {"Staccato", "Normal", "Legato"},
+                           kNormalArticulation, Ids::kVersionTwo));
+    table.push_back(number(Ids::improvFeel, "Feel", -kFeelLimitMilliseconds, kFeelLimitMilliseconds, 0.0f, kContinuous,
+                           kLinearSkew, kTenthDecimals, kMillisecondLabel, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvHumanize, "Humanize", kNoPercent, kFullPercent, kDefaultHumanizePercent,
+                            Ids::kVersionTwo));
+    table.push_back(toggle(Ids::improvExpression, "Expression", false, Ids::kVersionTwo));
+    table.push_back(integer(Ids::pitchBendRange, "Bend Range", kMinimumBendRange, kMaximumBendRange, kDefaultBendRange,
+                            Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
 

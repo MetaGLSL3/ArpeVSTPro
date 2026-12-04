@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "Core/Improv/ImprovTypes.h"
 #include "Core/Performance/EventScheduler.h"
 #include "Core/Performance/Grid.h"
 #include "Core/Random.h"
@@ -30,6 +31,15 @@ struct ImprovSettings
     Meter meter{};
     float syncopation = 0.35f;
     float rhythmVariety = 0.5f;
+    float creativity = 0.5f;
+    float leaps = 0.35f;
+    float motif = 0.5f;
+    ImprovStyle style = ImprovStyle::Bebop;
+    ArticulationMode articulation = ArticulationMode::Normal;
+    float feelMilliseconds = 0.0f;
+    float humanize = 0.3f;
+    bool expression = false;
+    int bendRange = 2;
 
     friend bool operator==(const ImprovSettings&, const ImprovSettings&) = default;
 };
