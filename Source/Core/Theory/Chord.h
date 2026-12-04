@@ -31,10 +31,13 @@ struct Chord
     friend bool operator==(const Chord&, const Chord&) = default;
 };
 
+inline constexpr std::uint8_t kAutomaticScale = 0xFF;
+
 struct ChordSlot
 {
     Chord chord;
     float lengthInBeats;
+    std::uint8_t scale = kAutomaticScale;
 };
 
 struct Progression

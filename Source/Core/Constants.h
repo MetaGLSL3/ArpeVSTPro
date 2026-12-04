@@ -4,7 +4,7 @@ namespace arpe
 {
 inline constexpr int kMaxVoices = 8;
 inline constexpr int kMinVoices = 3;
-inline constexpr int kMaxChords = 64;
+inline constexpr int kMaxChords = 256;
 inline constexpr int kMaxChordTones = 8;
 inline constexpr int kMaxWaypoints = 16;
 inline constexpr int kMaxArpPool = 32;

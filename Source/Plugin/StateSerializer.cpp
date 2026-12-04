@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "Core/Theory/ChordParser.h"
+#include "Core/Theory/ProgressionScript.h"
 #include "Plugin/StateMigration.h"
 
 namespace arpe
@@ -57,10 +58,9 @@ bool StateSerializer::isValidProgression(const juce::String& text)
 
 juce::String StateSerializer::canonicalProgression(const juce::String& text)
 {
-    const auto parsed = ChordParser::parseProgression(text.toStdString());
-    if (parsed.error.has_value())
+    if (!isValidProgression(text))
         return {};
-    return juce::String(ChordParser::formatProgression(parsed.progression));
+    return juce::String(ProgressionScript::format(ProgressionScript::parse(text.toStdString()).source));
 }
 
 juce::ValueTree StateSerializer::toTree(const PluginState& state)

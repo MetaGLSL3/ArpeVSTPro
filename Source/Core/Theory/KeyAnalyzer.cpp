@@ -149,7 +149,7 @@ HarmonicAnalysis KeyAnalyzer::analyze(const Progression& progression) noexcept
 {
     HarmonicAnalysis analysis;
     const int count = static_cast<int>(progression.slots.size());
-    analysis.chordCount = static_cast<std::uint8_t>(count);
+    analysis.chordCount = static_cast<std::uint16_t>(count);
     if (count == 0)
         return analysis;
 
@@ -170,7 +170,7 @@ HarmonicAnalysis KeyAnalyzer::analyze(const Progression& progression) noexcept
         const bool resolves = function.secondaryDominant || function.tritoneSubstitute || function.backdoorDominant ||
                               (next != nullptr && isDominantType(chords[position].quality) &&
                                pitchClassOf(chords[position].root - next->root) == kFifthDown);
-        function.resolvesTo = resolves ? static_cast<std::int8_t>(nextIndex) : static_cast<std::int8_t>(-1);
+        function.resolvesTo = resolves ? static_cast<std::int16_t>(nextIndex) : static_cast<std::int16_t>(-1);
         analysis.functions[position] = function;
     }
     return analysis;

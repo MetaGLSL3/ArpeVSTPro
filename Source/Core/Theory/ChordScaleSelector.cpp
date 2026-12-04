@@ -113,6 +113,18 @@ ChordScale ChordScaleSelector::select(const Chord& chord, const ChordFunction& f
     return result;
 }
 
+ChordScale ChordScaleSelector::select(const ChordSlot& slot, const ChordFunction& function, Key key,
+                                      const Chord* target) noexcept
+{
+    ChordScale result = select(slot.chord, function, key, target);
+    if (slot.scale != kAutomaticScale)
+    {
+        result.scale = static_cast<ScaleType>(slot.scale);
+        result.mask = transposeMask(scaleIntervalMask(result.scale), slot.chord.root);
+    }
+    return result;
+}
+
 std::uint16_t ChordScaleSelector::guideToneMask(const Chord& chord) noexcept
 {
     const bool sixth = chord.quality == ChordQuality::Six || chord.quality == ChordQuality::MinorSix;

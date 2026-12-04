@@ -35,7 +35,7 @@ PitchClassClasses classesAt(const AnalyzedProgression& source, double ppq, bool 
     const Chord* target = function.resolvesTo >= 0
                               ? &source.progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
                               : nullptr;
-    ChordScale scale = ChordScaleSelector::select(chord, function, source.analysis.keys[index], target);
+    ChordScale scale = ChordScaleSelector::select(source.progression.slots[index], function, source.analysis.keys[index], target);
     if (blueNotes && (isDominantType(chord.quality) || isMinorType(chord.quality)))
         scale.blueNotes = true;
     return ChordScaleSelector::classify(chord, scale);

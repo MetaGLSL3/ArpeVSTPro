@@ -279,7 +279,7 @@ const ChordScale& Builder::scaleAt(double ppq) noexcept
         const Chord* target = function.resolvesTo >= 0
                                   ? &progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
                                   : nullptr;
-        ChordScale scale = ChordScaleSelector::select(chord, function, analysis.keys[index], target);
+        ChordScale scale = ChordScaleSelector::select(progression.slots[index], function, analysis.keys[index], target);
         if (style.blueNotes && (isDominantType(chord.quality) || isMinorType(chord.quality)))
             scale.blueNotes = true;
         scaleCache[index] = scale;

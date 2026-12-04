@@ -98,9 +98,30 @@ Path styles:
 | Chord tiles | One tile per chord. Click a tile to select that chord. |
 | − / + | Shortens or lengthens the selected chord by one beat, from 1 to 16 beats. |
 | Delete | Removes the selected chord. A progression keeps at least two chords. |
+| −1 / +1 | Transposes the whole progression down or up one semitone. |
+| I-V | Shows the chords as Roman numerals in the analysed key, or as chord names again. |
+| Form | Opens the form editor: click a section tile to append it to the form, click a form step to remove it, and set how many times each group of chords repeats. |
+| Palette | Shows the seven diatonic chords of the analysed key. Click one to insert it after the selected chord. |
+| Import | Reads a MIDI file and detects one chord per half bar, merging repeated chords. Drums on channel 10 are ignored. |
 
 Chord syntax: a root `A` to `G`, an optional `#` or `b`, a quality, an optional `/bass` note and an optional `:beats`
 length (4 beats by default). For example: `Dm7 G7 Cmaj7:8 A7b9/E:2`.
+
+The progression text also accepts:
+
+| Syntax | Example | Meaning |
+|--------|---------|---------|
+| Section | `[A] Dm7 G7 Cmaj7:8 [B] Em7 A7 Dm7 G7` | Names a section. Without a form, the sections play in written order. |
+| Form | `; A A B A` | After a `;`, the order in which the sections play. |
+| Repeat | `Dm7 G7 x2` | Repeats the chords since the start of the section or since the previous repeat, up to 16 times. |
+| Key | `key=Bb`, `key=Ebm` | Sets the key for the Roman numerals that follow. |
+| Roman numeral | `ii7 V7 Imaj7 bVII7 #IVm7b5` | A degree of the key with an optional `b` or `#`. Upper case takes any quality symbol; lower case means minor and takes `7`, `6`, `maj7`, `m7b5`, `dim` or `dim7`. |
+| Scale | `Dm7(dorian)`, `G7(altered):2` | Forces the scale used by the improviser on that chord. |
+
+After expansion a progression holds at most 256 chords. Scale names: `ionian`, `dorian`, `mixolydian`, `lydian`,
+`aeolian`, `melodicMinor`, `locrianNatural2`, `altered`, `wholeTone`, `wholeHalf`, `halfWhole`, `phrygian`, `locrian`,
+`harmonicMinor`, `phrygianDominant`, `lydianDominant`, `lydianAugmented`, `majorPentatonic`, `minorPentatonic`,
+`blues`, `majorBlues`, `bebopDominant`, `bebopMajor`, `bebopDorian`.
 
 | Quality | Symbol | Quality | Symbol |
 |---------|--------|---------|--------|

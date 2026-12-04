@@ -8,6 +8,8 @@
 #include <system_error>
 
 #include "Core/Theory/Note.h"
+#include "Core/Theory/ProgressionScript.h"
+#include "Core/Theory/Scale.h"
 
 namespace arpe
 {
@@ -18,6 +20,8 @@ constexpr char kSharpSign = '#';
 constexpr char kFlatSign = 'b';
 constexpr char kBassSeparator = '/';
 constexpr char kLengthSeparator = ':';
+constexpr char kScaleOpen = '(';
+constexpr char kScaleClose = ')';
 constexpr char kBarSeparator = '|';
 constexpr char kTokenSeparator = ' ';
 constexpr std::size_t kFormattedNumberCapacity = 32;
@@ -120,18 +124,24 @@ bool isSeparator(char character) noexcept
 {
     return character == kBarSeparator || std::isspace(static_cast<unsigned char>(character)) != 0;
 }
+
+std::optional<std::uint8_t> readScale(std::string_view text, std::size_t& cursor) noexcept
+{
+    const auto close = text.find(kScaleClose, cursor + 1);
+    if (close == std::string_view::npos)
+        return std::nullopt;
+    const auto scale = scaleFromName(text.substr(cursor + 1, close - cursor - 1));
+    if (!scale)
+        return std::nullopt;
+    cursor = close + 1;
+    return static_cast<std::uint8_t>(*scale);
+}
 }
 
-std::optional<ChordSlot> ChordParser::parseChordSlot(std::string_view token)
+std::optional<ChordSlot> ChordParser::parseSlotSuffix(std::string_view token, std::size_t cursor, int root,
+                                                      ChordQuality quality)
 {
-    std::size_t cursor = 0;
-
-    const auto root = readNoteName(token, cursor);
-    if (!root)
-        return std::nullopt;
-
-    const ChordQuality quality = readQuality(token, cursor);
-    int bass = *root;
+    int bass = root;
 
     if (isAt(token, cursor, kBassSeparator))
     {
@@ -140,6 +150,16 @@ std::optional<ChordSlot> ChordParser::parseChordSlot(std::string_view token)
         if (!slashBass)
             return std::nullopt;
         bass = *slashBass;
+    }
+
+    std::uint8_t scale = kAutomaticScale;
+
+    if (isAt(token, cursor, kScaleOpen))
+    {
+        const auto parsedScale = readScale(token, cursor);
+        if (!parsedScale)
+            return std::nullopt;
+        scale = *parsedScale;
     }
 
     float length = kDefaultLengthInBeats;
@@ -156,35 +176,59 @@ std::optional<ChordSlot> ChordParser::parseChordSlot(std::string_view token)
     if (cursor != token.size())
         return std::nullopt;
 
-    const Chord chord{static_cast<std::uint8_t>(*root), static_cast<std::uint8_t>(bass), quality};
-    return ChordSlot{chord, length};
+    const Chord chord{static_cast<std::uint8_t>(pitchClassOf(root)), static_cast<std::uint8_t>(bass), quality};
+    return ChordSlot{chord, length, scale};
+}
+
+std::string ChordParser::formatSlotSuffix(const ChordSlot& slot)
+{
+    std::string text;
+
+    if (slot.chord.bass != slot.chord.root)
+    {
+        text += kBassSeparator;
+        text += pitchClassName(slot.chord.bass);
+    }
+
+    if (slot.scale != kAutomaticScale)
+    {
+        text += kScaleOpen;
+        text += scaleName(static_cast<ScaleType>(slot.scale));
+        text += kScaleClose;
+    }
+
+    if (slot.lengthInBeats != kDefaultLengthInBeats)
+    {
+        text += kLengthSeparator;
+        text += formatLength(slot.lengthInBeats);
+    }
+
+    return text;
+}
+
+ChordQuality ChordParser::readQualitySymbol(std::string_view text, std::size_t& cursor) noexcept
+{
+    return readQuality(text, cursor);
+}
+
+std::optional<ChordSlot> ChordParser::parseChordSlot(std::string_view token)
+{
+    std::size_t cursor = 0;
+
+    const auto root = readNoteName(token, cursor);
+    if (!root)
+        return std::nullopt;
+
+    const ChordQuality quality = readQuality(token, cursor);
+    return parseSlotSuffix(token, cursor, *root, quality);
 }
 
 ProgressionParseResult ChordParser::parseProgression(std::string_view text)
 {
-    ProgressionParseResult result{};
-    std::size_t cursor = 0;
-
-    while (cursor < text.size())
-    {
-        if (isSeparator(text[cursor]))
-        {
-            ++cursor;
-            continue;
-        }
-
-        const std::size_t start = cursor;
-        while (cursor < text.size() && !isSeparator(text[cursor]))
-            ++cursor;
-
-        const std::string_view token = text.substr(start, cursor - start);
-        const auto slot = parseChordSlot(token);
-
-        if (!slot || !result.progression.slots.push_back(*slot))
-            return ProgressionParseResult{{}, ChordParseError{std::string(token), start}};
-    }
-
-    return result;
+    const auto parsed = ProgressionScript::parse(text);
+    if (parsed.error)
+        return ProgressionParseResult{{}, parsed.error};
+    return ProgressionScript::expand(parsed.source);
 }
 
 std::string ChordParser::formatChord(const Chord& chord)
@@ -202,15 +246,19 @@ std::string ChordParser::formatChord(const Chord& chord)
 
 std::string ChordParser::formatChordSlot(const ChordSlot& slot)
 {
-    std::string text = formatChord(slot.chord);
+    std::string text(pitchClassName(slot.chord.root));
+    text += definitionOf(slot.chord.quality).symbol;
+    return text + formatSlotSuffix(slot);
+}
 
-    if (slot.lengthInBeats != kDefaultLengthInBeats)
-    {
-        text += kLengthSeparator;
-        text += formatLength(slot.lengthInBeats);
-    }
+std::optional<int> ChordParser::readNote(std::string_view text, std::size_t& cursor) noexcept
+{
+    return readNoteName(text, cursor);
+}
 
-    return text;
+bool ChordParser::isSpace(char character) noexcept
+{
+    return isSeparator(character);
 }
 
 std::string ChordParser::formatProgression(const Progression& progression)

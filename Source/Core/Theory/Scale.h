@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace arpe
 {
@@ -35,4 +37,6 @@ enum class ScaleType : std::uint8_t
 inline constexpr int kScaleTypeCount = 24;
 
 std::uint16_t scaleIntervalMask(ScaleType scale) noexcept;
+std::string_view scaleName(ScaleType scale) noexcept;
+std::optional<ScaleType> scaleFromName(std::string_view name) noexcept;
 }

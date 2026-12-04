@@ -1,12 +1,15 @@
 #include "Ui/ProgressionEditor.h"
 
 #include <algorithm>
+#include <optional>
 
 #include "Core/Theory/ChordParser.h"
+#include "Plugin/Midi/MidiChordImport.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/StateSerializer.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/ParameterControl.h"
+#include "Ui/ProgressionTools.h"
 
 namespace arpe
 {
@@ -18,16 +21,40 @@ constexpr int kErrorHeight = 18;
 constexpr int kTileHeight = 36;
 constexpr int kTileWidth = 84;
 constexpr int kTileGap = 6;
-constexpr int kApplyWidth = 80;
-constexpr int kFactoryWidth = 260;
+constexpr int kApplyWidth = 72;
+constexpr int kFactoryWidth = 200;
 constexpr int kEditButtonWidth = 64;
 constexpr int kDeleteWidth = 84;
+constexpr int kTransposeWidth = 40;
+constexpr int kNumeralWidth = 48;
+constexpr int kFormWidth = 56;
+constexpr int kToolWidth = 64;
 constexpr int kGap = 8;
 constexpr int kTileRadioGroup = 1;
 constexpr int kFirstFactoryId = 1;
 constexpr int kNoSelection = -1;
 constexpr int kScrollBarThickness = 6;
+constexpr int kSemitone = 1;
 constexpr float kErrorFontHeight = 14.0f;
+const juce::String kMidiPattern{"*.mid;*.midi"};
+
+struct ChordAddress
+{
+    std::size_t section;
+    std::size_t group;
+    std::size_t chord;
+};
+
+std::optional<ChordAddress> addressOf(const ProgressionSource& source, int flatIndex)
+{
+    int index = 0;
+    for (std::size_t section = 0; section < source.sections.size(); ++section)
+        for (std::size_t group = 0; group < source.sections[section].groups.size(); ++group)
+            for (std::size_t chord = 0; chord < source.sections[section].groups[group].chords.size(); ++chord)
+                if (index++ == flatIndex)
+                    return ChordAddress{section, group, chord};
+    return std::nullopt;
+}
 }
 
 ProgressionEditor::ProgressionEditor(PluginProcessor& processor, MetalLookAndFeel& theme)
@@ -37,7 +64,8 @@ ProgressionEditor::ProgressionEditor(PluginProcessor& processor, MetalLookAndFee
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
 
     ParameterControl::describe(text, "Progression",
-                               "Chord symbols separated by spaces, with an optional length in beats such as Gm6:8");
+                               "Chords such as Gm6:8, sections [A], repeats x2, a form ; A A B A, "
+                               "key=Bb with Roman numerals ii7 V7 and scales such as Dm7(dorian)");
     text.onReturnKey = [this] { apply(); };
     ParameterControl::describe(applyButton, "Apply progression", "Parse and apply the progression text");
     applyButton.onClick = [this] { apply(); };
@@ -61,6 +89,20 @@ ProgressionEditor::ProgressionEditor(PluginProcessor& processor, MetalLookAndFee
     shorter.onClick = [this] { changeSelectedLength(-kLengthStep); };
     remove.onClick = [this] { deleteSelected(); };
 
+    ParameterControl::describe(transposeDown, "Transpose down", "Transpose the whole progression down one semitone");
+    ParameterControl::describe(transposeUp, "Transpose up", "Transpose the whole progression up one semitone");
+    ParameterControl::describe(numerals, "Roman numerals", "Show the chords as Roman numerals in the analysed key");
+    ParameterControl::describe(formButton, "Form editor", "Arrange sections, form order and repeat counts");
+    ParameterControl::describe(paletteButton, "Chord palette", "Insert a diatonic chord of the analysed key");
+    ParameterControl::describe(importButton, "Import MIDI chords", "Detect the chords of a MIDI file");
+    transposeDown.onClick = [this] { transpose(-kSemitone); };
+    transposeUp.onClick = [this] { transpose(kSemitone); };
+    numerals.setClickingTogglesState(true);
+    numerals.onClick = [this] { setNumeralDisplay(numerals.getToggleState()); };
+    formButton.onClick = [this] { showFormEditor(); };
+    paletteButton.onClick = [this] { showChordPalette(); };
+    importButton.onClick = [this] { chooseMidiFile(); };
+
     tileRow.setTitle("Chord tiles");
     tileView.setViewedComponent(&tileRow, false);
     tileView.setScrollBarsShown(false, true);
@@ -70,7 +112,10 @@ ProgressionEditor::ProgressionEditor(PluginProcessor& processor, MetalLookAndFee
          {static_cast<juce::Component*>(&text), static_cast<juce::Component*>(&applyButton),
           static_cast<juce::Component*>(&factory), static_cast<juce::Component*>(&errorLabel),
           static_cast<juce::Component*>(&tileView), static_cast<juce::Component*>(&longer),
-          static_cast<juce::Component*>(&shorter), static_cast<juce::Component*>(&remove)})
+          static_cast<juce::Component*>(&shorter), static_cast<juce::Component*>(&remove),
+          static_cast<juce::Component*>(&transposeDown), static_cast<juce::Component*>(&transposeUp),
+          static_cast<juce::Component*>(&numerals), static_cast<juce::Component*>(&formButton),
+          static_cast<juce::Component*>(&paletteButton), static_cast<juce::Component*>(&importButton)})
         addAndMakeVisible(component);
 
     refreshFromProcessor();
@@ -84,10 +129,12 @@ void ProgressionEditor::refreshFromProcessor()
 
     shownText = current;
     text.setText(current, false);
-    progression = ChordParser::parseProgression(current.toStdString()).progression;
-    selected = std::min(selected, static_cast<int>(progression.slots.size()) - 1);
+    script = ProgressionScript::parse(current.toStdString()).source;
+    numerals.setToggleState(ProgressionScript::usesNumerals(script), juce::dontSendNotification);
     clearError();
     rebuildTiles();
+    selected = std::min(selected, tileCount() - 1);
+    selectTile(selected);
 }
 
 bool ProgressionEditor::apply()
@@ -99,15 +146,25 @@ bool ProgressionEditor::apply()
         return false;
     }
 
-    commit(parsed.progression);
+    audioProcessor.setProgressionText(text.getText());
+    refreshFromProcessor();
+    clearError();
     return true;
 }
 
-void ProgressionEditor::commit(const Progression& edited)
+bool ProgressionEditor::commit(const ProgressionSource& edited)
 {
-    audioProcessor.setProgressionText(juce::String(ChordParser::formatProgression(edited)));
+    const auto formatted = ProgressionScript::format(edited);
+    const auto expanded = ProgressionScript::expand(edited);
+    if (expanded.error.has_value())
+    {
+        showError(juce::String(expanded.error->token), static_cast<int>(expanded.error->position));
+        return false;
+    }
+    audioProcessor.setProgressionText(juce::String(formatted));
     refreshFromProcessor();
     clearError();
+    return true;
 }
 
 void ProgressionEditor::showError(const juce::String& token, int position)
@@ -130,10 +187,10 @@ void ProgressionEditor::clearError()
 void ProgressionEditor::rebuildTiles()
 {
     tiles.clear();
-    for (std::size_t index = 0; index < progression.slots.size(); ++index)
+    const auto chords = ProgressionScript::chordsOf(script);
+    for (std::size_t index = 0; index < chords.size(); ++index)
     {
-        auto tileButton = std::make_unique<juce::TextButton>(
-            juce::String(ChordParser::formatChordSlot(progression.slots[index])));
+        auto tileButton = std::make_unique<juce::TextButton>(juce::String(ProgressionScript::formatChord(*chords[index])));
         const int position = static_cast<int>(index);
         ParameterControl::describe(*tileButton, "Chord " + juce::String(position + 1),
                                    "Select chord " + juce::String(position + 1) + " to edit its length");
@@ -168,28 +225,125 @@ void ProgressionEditor::updateEditButtons()
 
 void ProgressionEditor::changeSelectedLength(float delta)
 {
-    if (selected < 0 || selected >= tileCount())
+    ProgressionSource edited = script;
+    const auto address = addressOf(edited, selected);
+    if (!address)
         return;
 
-    Progression edited = progression;
-    auto& slot = edited.slots[static_cast<std::size_t>(selected)];
+    auto& slot = edited.sections[address->section].groups[address->group].chords[address->chord].slot;
     slot.lengthInBeats = std::clamp(slot.lengthInBeats + delta, kMinimumLength, kMaximumLength);
     commit(edited);
 }
 
 void ProgressionEditor::deleteSelected()
 {
-    if (selected < 0 || selected >= tileCount() || tileCount() <= 1)
+    ProgressionSource edited = script;
+    const auto address = addressOf(edited, selected);
+    if (!address || tileCount() <= 1)
         return;
 
-    Progression edited{};
-    for (std::size_t index = 0; index < progression.slots.size(); ++index)
-        if (static_cast<int>(index) != selected)
-            edited.slots.push_back(progression.slots[index]);
+    auto& chords = edited.sections[address->section].groups[address->group].chords;
+    chords.erase(chords.begin() + static_cast<std::ptrdiff_t>(address->chord));
+    const int next = std::min(selected, tileCount() - 2);
+    if (commit(edited))
+        selectTile(next);
+}
 
-    selected = std::min(selected, static_cast<int>(edited.slots.size()) - 1);
-    commit(edited);
-    selectTile(selected);
+void ProgressionEditor::transpose(int semitones)
+{
+    commit(ProgressionScript::transposed(script, semitones));
+}
+
+void ProgressionEditor::setNumeralDisplay(bool showNumerals)
+{
+    const auto key = showNumerals ? std::optional<Key>(ProgressionScript::analysedKey(script)) : std::nullopt;
+    commit(ProgressionScript::withNumerals(script, key));
+    numerals.setToggleState(ProgressionScript::usesNumerals(script), juce::dontSendNotification);
+}
+
+void ProgressionEditor::insertChord(const ChordSlot& slot)
+{
+    ProgressionSource edited = script;
+    if (edited.sections.empty())
+        edited.sections.push_back(ScriptSection{{}, {ScriptGroup{}}});
+
+    const auto address = addressOf(edited, selected);
+    auto& section = address ? edited.sections[address->section] : edited.sections.back();
+    if (section.groups.empty())
+        section.groups.push_back(ScriptGroup{});
+    auto& group = address ? section.groups[address->group] : section.groups.back();
+
+    ScriptChord chord;
+    chord.slot = slot;
+    const auto chords = ProgressionScript::chordsOf(script);
+    if (!chords.empty())
+    {
+        const auto* neighbour = address ? chords[static_cast<std::size_t>(selected)] : chords.back();
+        chord.key = neighbour->key;
+        chord.roman = neighbour->roman && neighbour->key.has_value();
+    }
+    const auto at = address ? group.chords.begin() + static_cast<std::ptrdiff_t>(address->chord + 1) : group.chords.end();
+    group.chords.insert(at, chord);
+
+    const int inserted = address ? selected + 1 : static_cast<int>(chords.size());
+    if (commit(edited))
+        selectTile(inserted);
+}
+
+bool ProgressionEditor::importChords(const Progression& imported)
+{
+    if (imported.slots.size() == 0)
+    {
+        errorLabel.setText("No chords found in the MIDI file", juce::dontSendNotification);
+        return false;
+    }
+    if (!audioProcessor.setProgressionText(juce::String(ChordParser::formatProgression(imported))))
+        return false;
+    refreshFromProcessor();
+    clearError();
+    return true;
+}
+
+std::unique_ptr<juce::Component> ProgressionEditor::createFormEditor()
+{
+    juce::Component::SafePointer<ProgressionEditor> safeThis(this);
+    return std::make_unique<FormEditor>(script, [safeThis](const ProgressionSource& edited) {
+        if (safeThis != nullptr)
+            safeThis->commit(edited);
+    });
+}
+
+std::unique_ptr<juce::Component> ProgressionEditor::createChordPalette()
+{
+    juce::Component::SafePointer<ProgressionEditor> safeThis(this);
+    return std::make_unique<ChordPalette>(ProgressionScript::analysedKey(script), ProgressionScript::usesNumerals(script),
+                                          [safeThis](const ChordSlot& slot) {
+                                              if (safeThis != nullptr)
+                                                  safeThis->insertChord(slot);
+                                          });
+}
+
+void ProgressionEditor::showFormEditor()
+{
+    juce::CallOutBox::launchAsynchronously(createFormEditor(), formButton.getScreenBounds(), nullptr);
+}
+
+void ProgressionEditor::showChordPalette()
+{
+    juce::CallOutBox::launchAsynchronously(createChordPalette(), paletteButton.getScreenBounds(), nullptr);
+}
+
+void ProgressionEditor::chooseMidiFile()
+{
+    midiChooser = std::make_unique<juce::FileChooser>("Import MIDI Chords", juce::File(), kMidiPattern);
+    const int chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    juce::Component::SafePointer<ProgressionEditor> safeThis(this);
+    midiChooser->launchAsync(chooserFlags, [safeThis](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (safeThis == nullptr || !file.existsAsFile())
+            return;
+        safeThis->importChords(MidiChordImport::detect(file));
+    });
 }
 
 void ProgressionEditor::paint(juce::Graphics& g)
@@ -204,6 +358,18 @@ void ProgressionEditor::resized()
     factory.setBounds(top.removeFromRight(kFactoryWidth));
     top.removeFromRight(kGap);
     applyButton.setBounds(top.removeFromRight(kApplyWidth));
+    top.removeFromRight(kGap);
+    importButton.setBounds(top.removeFromRight(kToolWidth));
+    top.removeFromRight(kGap);
+    paletteButton.setBounds(top.removeFromRight(kToolWidth));
+    top.removeFromRight(kGap);
+    formButton.setBounds(top.removeFromRight(kFormWidth));
+    top.removeFromRight(kGap);
+    numerals.setBounds(top.removeFromRight(kNumeralWidth));
+    top.removeFromRight(kGap);
+    transposeUp.setBounds(top.removeFromRight(kTransposeWidth));
+    top.removeFromRight(kGap);
+    transposeDown.setBounds(top.removeFromRight(kTransposeWidth));
     top.removeFromRight(kGap);
     text.setBounds(top);
 
