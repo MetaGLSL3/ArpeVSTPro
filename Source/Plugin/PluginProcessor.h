@@ -79,7 +79,7 @@ private:
     void applyState(const PluginState& restored);
     void publishProgression();
     void pullProgression() noexcept;
-    void readMidiInput(const juce::MidiBuffer& input, ChordSource source) noexcept;
+    void readMidiInput(const juce::MidiBuffer& input, const EngineSettings& settings) noexcept;
     void detectLiveChord() noexcept;
     void renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings, const HostTransport& host,
                      int position, int numSamples) noexcept;

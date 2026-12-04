@@ -96,6 +96,11 @@ inline constexpr const char* pitchBendRange = "pitchBendRange";
 inline constexpr const char* improvIntensity = "improvIntensity";
 inline constexpr const char* improvBuild = "improvBuild";
 inline constexpr const char* improvBuildBars = "improvBuildBars";
+inline constexpr const char* improvInteraction = "improvInteraction";
+inline constexpr const char* tradeBars = "tradeBars";
+inline constexpr const char* harmonyInterval = "harmonyInterval";
+inline constexpr const char* leadInputChannel = "leadInputChannel";
+inline constexpr const char* splitNote = "splitNote";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

@@ -2,42 +2,20 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 
 #include "Core/FixedVector.h"
 #include "Core/Improv/ExpressionShaper.h"
+#include "Core/Improv/InteractionStage.h"
 #include "Core/Improv/PhrasePlanner.h"
+#include "Core/Improv/StageTypes.h"
 
 namespace arpe
 {
-enum class ExpressionEventKind : std::uint8_t
-{
-    NoteOn,
-    NoteOff,
-    PitchBend,
-    Controller
-};
-
-struct ExpressionEvent
-{
-    std::int64_t sample = 0;
-    ExpressionEventKind kind = ExpressionEventKind::NoteOn;
-    std::uint8_t data = 0;
-    int value = 0;
-    std::uint8_t rank = 0;
-};
-
-struct StageTiming
-{
-    double samplesPerQuarter = 24000.0;
-    double sampleRate = 48000.0;
-    std::int64_t anchorSample = 0;
-    double anchorPpq = 0.0;
-};
-
 class ExpressionStage
 {
 public:
-    static constexpr int kMaxEvents = 512;
+    static constexpr int kMaxEvents = kMaxStageEvents;
     static constexpr int kPitchBendCentre = 8192;
     static constexpr int kPitchBendMaximum = 16383;
     static constexpr double kScoopMilliseconds = 60.0;
@@ -51,14 +29,15 @@ public:
     static constexpr double kVibratoMarginMilliseconds = 2.0 * ExpressionShaper::kHumanizeMilliseconds;
     static constexpr double kLookbackBeats = 16.0;
     static constexpr int kCachedPlans = 8;
-    static constexpr double kSwingDivisor = 3.0;
-    static constexpr double kOffbeat = 0.5;
 
-    using Events = FixedVector<ExpressionEvent, kMaxEvents>;
+    using Events = StageEvents;
 
     void reset() noexcept;
     void render(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart, int numSamples,
                 Events& output) noexcept;
+    void render(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart, int numSamples,
+                const LeadEvent* leadEvents, int leadCount, Events& output) noexcept;
+    const InteractionStage& interactionStage() const noexcept { return interaction; }
 
     static int bendValue(double semitones, int bendRange) noexcept;
     static double swungPpq(double ppq, double swing) noexcept;
@@ -74,14 +53,25 @@ private:
         friend bool operator==(const PlanKey&, const PlanKey&) = default;
     };
 
+    void resetPlans() noexcept;
     const PhrasePlan& planFor(const PhraseRequest& request, const PhraseSlot& slot) noexcept;
     void addNote(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
-                 std::int64_t blockStart, std::int64_t blockEnd, Events& output) const noexcept;
+                 std::int64_t blockStart, std::int64_t blockEnd, Events& output) noexcept;
+    void switchMode(InteractionMode next, std::int64_t blockStart, Events& output) noexcept;
+    void renderPlans(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                     std::int64_t blockEnd, Events& output) noexcept;
+    void renderTrade(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                     std::int64_t blockEnd) noexcept;
+    void trackSounding(const Events& output, std::size_t first) noexcept;
 
     std::array<PhrasePlan, kCachedPlans> plans{};
     std::array<bool, kCachedPlans> used{};
     int nextSlot = 0;
     PlanKey key;
     bool hasKey = false;
+    InteractionStage interaction;
+    InteractionMode mode = InteractionMode::Off;
+    std::int64_t switchSample = std::numeric_limits<std::int64_t>::min();
+    std::array<std::uint8_t, kMidiNoteCount> sounding{};
 };
 }

@@ -103,6 +103,11 @@ private:
     Value improvIntensity;
     Value improvBuild;
     Value improvBuildBars;
+    Value improvInteraction;
+    Value tradeBars;
+    Value harmonyInterval;
+    Value leadInputChannel;
+    Value splitNote;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

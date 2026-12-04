@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Core/Improv/InteractionListener.h"
 #include "Core/Theory/ChordDetector.h"
 #include "Core/Theory/ChordParser.h"
 #include "Core/Theory/Note.h"
@@ -105,7 +106,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const EngineSettings settings = cache.build();
     outputMidi.clear();
     outputEventCount = 0;
-    readMidiInput(midiMessages, settings.chordSource);
+    readMidiInput(midiMessages, settings);
 
     const HostTransport host = TransportClock::readHost(getPlayHead());
     synth.setEnabled(settings.synthOn);
@@ -190,8 +191,10 @@ HostTransport PluginProcessor::hostForChunk(const HostTransport& host, int posit
     return chunk;
 }
 
-void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, ChordSource source) noexcept
+void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, const EngineSettings& settings) noexcept
 {
+    const ChordSource source = settings.chordSource;
+    const bool liveChords = source == ChordSource::LiveMidi;
     for (const auto metadata : input)
     {
         const bool isNote = metadata.numBytes >= kNoteMessageBytes &&
@@ -206,6 +209,10 @@ void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, ChordSource s
             }
             continue;
         }
+
+        const int channel = (metadata.data[kStatusByte] & kChannelMask) + kFirstChannel;
+        if (InteractionListener::isLeadNote(channel, metadata.data[kNoteByte], settings.improv, liveChords))
+            continue;
 
         const auto note = static_cast<std::size_t>(metadata.data[kNoteByte] % NoteTracker::kNotes);
         const bool isNoteOn = (metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus &&

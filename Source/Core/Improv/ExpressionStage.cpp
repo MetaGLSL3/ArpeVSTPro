@@ -13,21 +13,28 @@ namespace
 constexpr std::uint64_t kTimingStream = 0x54494d;
 constexpr double kMillisecondsPerSecond = 1000.0;
 constexpr double kPickupBeats = 1.5;
-constexpr int kRankNoteOff = 1;
-constexpr int kRankReset = 2;
-constexpr int kRankNoteOn = 3;
-constexpr int kRankExpression = 4;
 constexpr int kTicksPerBeatForKey = 12;
 constexpr int kMaxSlotsPerRender = 16;
+constexpr double kEpsilon = 1.0e-6;
+constexpr int kMaxCount = 255;
 }
 
-void ExpressionStage::reset() noexcept
+void ExpressionStage::resetPlans() noexcept
 {
     for (PhrasePlan& plan : plans)
         plan = PhrasePlan{};
     used.fill(false);
     nextSlot = 0;
     hasKey = false;
+}
+
+void ExpressionStage::reset() noexcept
+{
+    resetPlans();
+    interaction.reset();
+    mode = InteractionMode::Off;
+    switchSample = std::numeric_limits<std::int64_t>::min();
+    sounding.fill(0);
 }
 
 int ExpressionStage::bendValue(double semitones, int bendRange) noexcept
@@ -38,15 +45,7 @@ int ExpressionStage::bendValue(double semitones, int bendRange) noexcept
 
 double ExpressionStage::swungPpq(double ppq, double swing) noexcept
 {
-    const double delay = std::clamp(swing, 0.0, Grid::kMaximumSwing) * kOffbeat / kSwingDivisor;
-    if (delay <= 0.0)
-        return ppq;
-    const double beat = std::floor(ppq);
-    const double within = ppq - beat;
-    const double swungOffbeat = kOffbeat + delay;
-    if (within <= kOffbeat)
-        return beat + within * swungOffbeat / kOffbeat;
-    return beat + swungOffbeat + (within - kOffbeat) * (1.0 - swungOffbeat) / (1.0 - kOffbeat);
+    return swingWarp(ppq, swing);
 }
 
 const PhrasePlan& ExpressionStage::planFor(const PhraseRequest& request, const PhraseSlot& slot) noexcept
@@ -63,7 +62,7 @@ const PhrasePlan& ExpressionStage::planFor(const PhraseRequest& request, const P
 }
 
 void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
-                              std::int64_t blockStart, std::int64_t blockEnd, Events& output) const noexcept
+                              std::int64_t blockStart, std::int64_t blockEnd, Events& output) noexcept
 {
     const ImprovSettings& settings = request.settings;
     const auto sampleOf = [&](double ppq) {
@@ -83,14 +82,22 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
 
     const std::int64_t on = sampleOf(note.ppq) + shift;
     const std::int64_t off = std::max(sampleOf(note.ppq + static_cast<double>(note.length)) + shift, on + 1);
+    if (on < switchSample)
+        return;
+
+    int pitch = note.note;
+    if (settings.interaction == InteractionMode::Listen)
+        pitch = interaction.listenPitch(request, timing, note, on, off, blockStart, blockEnd);
+    if (pitch < 0)
+        return;
 
     FixedVector<ExpressionEvent, 24> events;
     const auto add = [&](std::int64_t sample, ExpressionEventKind kind, int data, int value, int rank) {
         events.push_back({sample, kind, static_cast<std::uint8_t>(data), value, static_cast<std::uint8_t>(rank)});
     };
 
-    add(on, ExpressionEventKind::NoteOn, note.note, note.velocity, kRankNoteOn);
-    add(off, ExpressionEventKind::NoteOff, note.note, 0, kRankNoteOff);
+    add(on, ExpressionEventKind::NoteOn, pitch, note.velocity, kRankNoteOn);
+    add(off, ExpressionEventKind::NoteOff, pitch, 0, kRankNoteOff);
 
     if (settings.expression)
     {
@@ -148,32 +155,56 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
 void ExpressionStage::render(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
                              int numSamples, Events& output) noexcept
 {
-    if (request.source == nullptr || numSamples <= 0)
-        return;
+    render(request, timing, blockStart, numSamples, nullptr, 0, output);
+}
 
-    const PlanKey wanted{request.settings, request.style, request.source->progression.revision,
-                         request.source};
-    if (!hasKey || !(key == wanted))
+void ExpressionStage::switchMode(InteractionMode next, std::int64_t blockStart, Events& output) noexcept
+{
+    interaction.releaseHarmony(blockStart, output);
+    bool flushed = false;
+    for (std::size_t pitch = 0; pitch < sounding.size(); ++pitch)
     {
-        reset();
-        key = wanted;
-        hasKey = true;
+        if (sounding[pitch] == 0)
+            continue;
+        output.push_back({blockStart, ExpressionEventKind::NoteOff, static_cast<std::uint8_t>(pitch), 0, kRankNoteOff});
+        flushed = true;
     }
+    if (flushed)
+    {
+        output.push_back({blockStart, ExpressionEventKind::PitchBend, 0, kPitchBendCentre, kRankReset});
+        output.push_back({blockStart, ExpressionEventKind::Controller, kVibratoController, 0, kRankReset});
+    }
+    sounding.fill(0);
+    interaction.clearPhrases();
+    switchSample = blockStart;
+    mode = next;
+}
 
-    const std::int64_t blockEnd = blockStart + numSamples;
-    const auto ppqAt = [&](std::int64_t sample) {
-        return timing.anchorPpq + static_cast<double>(sample - timing.anchorSample) / timing.samplesPerQuarter;
-    };
+void ExpressionStage::trackSounding(const Events& output, std::size_t first) noexcept
+{
+    for (std::size_t index = first; index < output.size(); ++index)
+    {
+        const ExpressionEvent& event = output[index];
+        auto& count = sounding[static_cast<std::size_t>(event.data % kMidiNoteCount)];
+        if (event.kind == ExpressionEventKind::NoteOn)
+            count = static_cast<std::uint8_t>(std::min(count + 1, static_cast<int>(kMaxCount)));
+        else if (event.kind == ExpressionEventKind::NoteOff && count > 0)
+            --count;
+    }
+}
+
+void ExpressionStage::renderPlans(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                                  std::int64_t blockEnd, Events& output) noexcept
+{
     const auto humanSamples = static_cast<std::int64_t>(std::ceil(
         std::clamp(static_cast<double>(request.settings.humanize), 0.0, 1.0) * ExpressionShaper::kHumanizeMilliseconds *
         timing.sampleRate / kMillisecondsPerSecond)) + 1;
     const auto feelSamples = static_cast<std::int64_t>(std::llround(
         static_cast<double>(request.settings.feelMilliseconds) * timing.sampleRate / kMillisecondsPerSecond));
 
-    const double ppqLow = ppqAt(blockStart - feelSamples - humanSamples) - kLookbackBeats;
-    const double ppqHigh = ppqAt(blockEnd - feelSamples + humanSamples);
+    const double ppqLow = InteractionStage::ppqAt(timing, blockStart - feelSamples - humanSamples) - kLookbackBeats;
+    const double ppqHigh = InteractionStage::ppqAt(timing, blockEnd - feelSamples + humanSamples);
 
-    const std::size_t first = output.size();
     PhraseSlot slot = PhrasePlanner::slotContaining(request.settings, ppqLow);
     for (int guard = 0; guard < kMaxSlotsPerRender; ++guard)
     {
@@ -184,10 +215,87 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
             addNote(request, timing, note, blockStart, blockEnd, output);
         slot = PhrasePlanner::slotAfter(request.settings, slot);
     }
+}
+
+void ExpressionStage::renderTrade(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                                  std::int64_t blockEnd) noexcept
+{
+    std::array<TradeBlock, InteractionStage::kMaxTradeBlocks> due{};
+    const int count = interaction.dueTradeBlocks(request, timing, blockStart, blockEnd, due.data(),
+                                                 InteractionStage::kMaxTradeBlocks);
+    for (int index = 0; index < count; ++index)
+    {
+        const TradeBlock& block = due[static_cast<std::size_t>(index)];
+        ReactivePhrase& phrase = interaction.openPhrase(InteractionStage::sampleAt(timing, block.startPpq),
+                                                        InteractionStage::sampleAt(timing, block.endPpq), -1, false);
+        if (interaction.developTradeMotif(request, timing, block, phrase))
+            continue;
+
+        PhraseSlot slot = PhrasePlanner::slotContaining(request.settings, block.startPpq - kLookbackBeats);
+        for (int guard = 0; guard < kMaxSlotsPerRender; ++guard)
+        {
+            const PhrasePlan& plan = planFor(request, slot);
+            if (!plan.valid || plan.startPpq - kPickupBeats >= block.endPpq)
+                break;
+            for (const PlannedNote& note : plan.notes)
+                if (note.ppq >= block.startPpq - kEpsilon && note.ppq < block.endPpq - kEpsilon)
+                    interaction.addPlannedNote(request, timing, note, phrase);
+            slot = PhrasePlanner::slotAfter(request.settings, slot);
+        }
+    }
+}
+
+void ExpressionStage::render(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                             int numSamples, const LeadEvent* leadEvents, int leadCount, Events& output) noexcept
+{
+    if (numSamples <= 0)
+        return;
+
+    const std::int64_t blockEnd = blockStart + numSamples;
+    const std::size_t first = output.size();
+    const InteractionMode wantedMode = request.settings.interaction;
+    if (wantedMode != mode)
+        switchMode(wantedMode, blockStart, output);
+
+    if (request.source != nullptr)
+    {
+        const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source};
+        if (!hasKey || !(key == wanted))
+        {
+            resetPlans();
+            key = wanted;
+            hasKey = true;
+        }
+    }
+
+    interaction.forgetPending(blockStart);
+    interaction.receive(request, timing, leadEvents, leadCount, blockStart, blockEnd, output);
+
+    if (request.source != nullptr)
+    {
+        switch (wantedMode)
+        {
+        case InteractionMode::Off:
+        case InteractionMode::Listen:
+            renderPlans(request, timing, blockStart, blockEnd, output);
+            break;
+        case InteractionMode::CallAndResponse:
+            interaction.answerCalls(request, timing, blockEnd);
+            break;
+        case InteractionMode::Trade:
+            renderTrade(request, timing, blockStart, blockEnd);
+            break;
+        case InteractionMode::Harmony:
+            break;
+        }
+    }
+    const bool reactive = wantedMode == InteractionMode::CallAndResponse || wantedMode == InteractionMode::Trade;
+    interaction.renderPhrases(blockStart, blockEnd, reactive, output);
 
     std::stable_sort(output.begin() + static_cast<std::ptrdiff_t>(first), output.end(),
                      [](const ExpressionEvent& a, const ExpressionEvent& b) {
                          return a.sample != b.sample ? a.sample < b.sample : a.rank < b.rank;
                      });
+    trackSounding(output, first);
 }
 }

@@ -56,6 +56,11 @@ constexpr float kDefaultIntensityPercent = 50.0f;
 constexpr int kMinimumBuildBars = 8;
 constexpr int kMaximumBuildBars = 128;
 constexpr int kDefaultBuildBars = 32;
+constexpr int kDefaultTradeBarsIndex = 1;
+constexpr int kMidiChannelCount = 16;
+constexpr int kLowestMidiNote = 0;
+constexpr int kHighestMidiNote = 127;
+constexpr int kDefaultSplitNote = 60;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -135,6 +140,19 @@ juce::StringArray velocityPatternNames()
 juce::StringArray improvStyleNames()
 {
     return {"Bebop", "Ballad", "Blues", "Modal", "Latin", "Funk", "Pop", "Rock", "Ambient", "Classical", "Cinematic", "Lo-Fi"};
+}
+
+juce::StringArray interactionNames()
+{
+    return {"Off", "Listen", "Call & Response", "Trade", "Harmony"};
+}
+
+juce::StringArray leadChannelNames()
+{
+    juce::StringArray names{"Any"};
+    for (int channel = 1; channel <= kMidiChannelCount; ++channel)
+        names.add(juce::String(channel));
+    return names;
 }
 
 juce::StringArray meterNames()
@@ -393,6 +411,12 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
                             Ids::kVersionTwo));
     table.push_back(toggle(Ids::improvBuild, "Solo Build", false, Ids::kVersionTwo));
     table.push_back(integer(Ids::improvBuildBars, "Build Bars", kMinimumBuildBars, kMaximumBuildBars, kDefaultBuildBars,
+                            Ids::kVersionTwo));
+    table.push_back(choice(Ids::improvInteraction, "Interaction", interactionNames(), 0, Ids::kVersionTwo));
+    table.push_back(choice(Ids::tradeBars, "Trade Bars", {"2", "4", "8"}, kDefaultTradeBarsIndex, Ids::kVersionTwo));
+    table.push_back(choice(Ids::harmonyInterval, "Harmony", {"Third", "Sixth"}, 0, Ids::kVersionTwo));
+    table.push_back(choice(Ids::leadInputChannel, "Lead Channel", leadChannelNames(), 0, Ids::kVersionTwo));
+    table.push_back(integer(Ids::splitNote, "Split Note", kLowestMidiNote, kHighestMidiNote, kDefaultSplitNote,
                             Ids::kVersionTwo));
     table.push_back(integer(Ids::pitchBendRange, "Bend Range", kMinimumBendRange, kMaximumBendRange, kDefaultBendRange,
                             Ids::kVersionTwo));

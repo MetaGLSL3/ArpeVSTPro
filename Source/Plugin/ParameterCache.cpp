@@ -37,6 +37,12 @@ constexpr int kLeadingModeCount = 3;
 constexpr int kRoutingCount = 3;
 constexpr int kOutputPartCount = 4;
 constexpr int kMidiChannels = 16;
+constexpr std::array<int, 3> kTradeBarChoices{2, 4, 8};
+
+int tradeBarsAt(int index) noexcept
+{
+    return kTradeBarChoices[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(kTradeBarChoices.size()) - 1))];
+}
 
 void muteOutsideOutputPart(PartSettingsSet& parts, OutputPart output) noexcept
 {
@@ -83,7 +89,12 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       pitchBendRange(rawValue(state, ParameterIds::pitchBendRange)),
       improvIntensity(rawValue(state, ParameterIds::improvIntensity)),
       improvBuild(rawValue(state, ParameterIds::improvBuild)),
-      improvBuildBars(rawValue(state, ParameterIds::improvBuildBars))
+      improvBuildBars(rawValue(state, ParameterIds::improvBuildBars)),
+      improvInteraction(rawValue(state, ParameterIds::improvInteraction)),
+      tradeBars(rawValue(state, ParameterIds::tradeBars)),
+      harmonyInterval(rawValue(state, ParameterIds::harmonyInterval)),
+      leadInputChannel(rawValue(state, ParameterIds::leadInputChannel)),
+      splitNote(rawValue(state, ParameterIds::splitNote))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -201,6 +212,11 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.build = readBool(improvBuild);
     settings.improv.buildBars = std::clamp(readInt(improvBuildBars), IntensityArc::kMinimumBuildBars,
                                            IntensityArc::kMaximumBuildBars);
+    settings.improv.interaction = enumOf<InteractionMode>(readInt(improvInteraction), kInteractionModeCount);
+    settings.improv.tradeBars = tradeBarsAt(readInt(tradeBars));
+    settings.improv.harmony = enumOf<HarmonyInterval>(readInt(harmonyInterval), kHarmonyIntervalCount);
+    settings.improv.leadChannel = std::clamp(readInt(leadInputChannel), kAnyLeadChannel, kMidiChannels);
+    settings.improv.splitNote = std::clamp(readInt(splitNote), 0, kHighestMidiNote);
     settings.improv = resolveStyleDefaults(settings.improv, styleProfile(settings.improv.style));
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);
