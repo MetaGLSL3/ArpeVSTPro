@@ -23,7 +23,7 @@
     <PARAM id="arpRatchet" value="1"/>
     <PARAM id="arpVelocity" value="1"/>
     <PARAM id="swing" value="0"/>
-    <PARAM id="improvOn" value="1"/>
+    <PARAM id="improvOn" value="0"/>
     <PARAM id="improvRate" value="2"/>
     <PARAM id="density" value="50"/>
     <PARAM id="tension" value="55"/>

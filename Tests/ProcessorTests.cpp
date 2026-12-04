@@ -771,6 +771,7 @@ TEST_CASE("factory preset files load every parameter and play", "[processor][sta
 
         PluginRig rig;
         REQUIRE(rig.processor->loadPreset(file));
+        CHECK(rig.processor->parameters().getRawParameterValue(Ids::improvOn)->load() < 0.5f);
 
         for (auto* parameter : rig.processor->getParameters())
         {

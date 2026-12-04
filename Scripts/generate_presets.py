@@ -79,7 +79,7 @@ DEFAULTS = {
     "arpRatchet": 1,
     "arpVelocity": "Accent 4",
     "swing": 0.0,
-    "improvOn": True,
+    "improvOn": False,
     "improvRate": "1/16",
     "density": 45.0,
     "tension": 50.0,
@@ -140,7 +140,7 @@ PRESETS = [
     }),
     ("Trance Gate", "Am:8 F:8 C:8 G:8", {
         "bpm": 138.0, "arpMode": "Up", "arpRate": "1/16", "arpGate": 35.0, "arpOctaves": 3,
-        "arpVelocity": "Accent 4", "improvOn": False, "synthTone": 80.0, "seed": 138,
+        "arpVelocity": "Accent 4", "synthTone": 80.0, "seed": 138,
     }),
     ("Ratchet Machine", "Em C G D", {
         "bpm": 124.0, "arpMode": "Pedal", "arpRate": "1/16", "arpRatchet": 2, "arpGate": 40.0,
@@ -185,14 +185,14 @@ PRESETS = [
         "improvRate": "1/8", "density": 30.0, "rest": 40.0, "tension": 55.0, "synthTone": 25.0, "seed": 404,
     }),
     ("Chorale Eight Voices", "C F/C G7/B C Am Dm7 G7sus4 G7 C:8", {
-        "bpm": 72.0, "voiceCount": 8, "lowNote": 36, "highNote": 84, "arpOn": False, "improvOn": False,
+        "bpm": 72.0, "voiceCount": 8, "lowNote": 36, "highNote": 84, "arpOn": False,
         "pathSpan": 0.5, "pathRate": "1/8",
         **voice_styles("Approach", "Scale Walk", "Suspension", "Approach", "Scale Walk", "Suspension",
                        "Enclosure", "Approach"),
     }),
     ("Live Chord Arpeggiator", "Dm7 G7 Cmaj7 A7b9", {
         "chordSource": "Live MIDI", "liveQuantize": "1/4", "arpMode": "Up Down", "arpRate": "1/16",
-        "arpOctaves": 2, "arpGate": 60.0, "voicesOn": False, "improvOn": False, "seed": 1,
+        "arpOctaves": 2, "arpGate": 60.0, "voicesOn": False, "seed": 1,
     }),
     ("Live Jam Companion", "Dm7 G7 Cmaj7 A7b9", {
         "chordSource": "Live MIDI", "liveQuantize": "1 Bar", "arpOn": False, "density": 50.0, "tension": 55.0,
