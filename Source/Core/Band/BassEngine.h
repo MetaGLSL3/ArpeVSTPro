@@ -53,7 +53,7 @@ using BassBar = FixedVector<BassNote, kMaxBassNotesPerBar>;
 
 class BassEngine
 {
-  public:
+public:
     static constexpr int kAccentVelocity = 104;
     static constexpr int kBeatVelocity = 92;
     static constexpr int kGhostVelocity = 44;
@@ -84,4 +84,4 @@ class BassEngine
         }
     }
 };
-} // namespace arpe
+}

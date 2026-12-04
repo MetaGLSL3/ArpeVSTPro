@@ -87,7 +87,7 @@ int fifthIntervalOf(const Chord& chord) noexcept
 
 class BarBuilder
 {
-  public:
+public:
     BarBuilder(const BassSettings& settings, const AnalyzedProgression& analyzed, std::int64_t bar,
                BassBar& notes) noexcept
         : source(analyzed), output(notes),
@@ -129,7 +129,7 @@ class BarBuilder
         }
     }
 
-  private:
+private:
     ChordSpan spanAt(double ppq) const noexcept
     {
         return ProgressionTimeline::at(source.progression, ppq);
@@ -344,7 +344,7 @@ class BarBuilder
     double start = 0.0;
     double end = 0.0;
 };
-} // namespace
+}
 
 BassStyle BassEngine::resolve(BassStyle style, ImprovStyle followed) noexcept
 {
@@ -388,4 +388,4 @@ void BassEngine::planBar(const BassSettings& settings, const AnalyzedProgression
     BarBuilder builder{settings, source, bar, output};
     builder.build(resolve(settings.style, settings.followed));
 }
-} // namespace arpe
+}
