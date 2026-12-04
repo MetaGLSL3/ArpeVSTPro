@@ -126,6 +126,7 @@ bool PluginEditor::keyPressed(const juce::KeyPress& key)
 
 void PluginEditor::timerCallback()
 {
+    audioProcessor.drainCapture();
     refresh();
 }
 

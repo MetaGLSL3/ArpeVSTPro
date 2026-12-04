@@ -1,5 +1,6 @@
 #include "Ui/HeaderBar.h"
 
+#include "Plugin/MidiExport.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/StateSerializer.h"
@@ -12,11 +13,16 @@ constexpr int kMargin = 12;
 constexpr int kLogoSize = 52;
 constexpr int kTitleWidth = 170;
 constexpr int kPlaySize = 48;
-constexpr int kHostSyncWidth = 130;
+constexpr int kHostSyncWidth = 110;
 constexpr int kTempoLabelWidth = 44;
 constexpr int kTempoWidth = 110;
-constexpr int kPresetWidth = 230;
-constexpr int kButtonWidth = 72;
+constexpr int kPresetWidth = 180;
+constexpr int kButtonWidth = 64;
+constexpr int kDragWidth = 44;
+constexpr int kDragThreshold = 4;
+const juce::String kMidiPattern{"*.mid"};
+const juce::String kExportFileName{"ArpeVST Pro Export"};
+const juce::String kCaptureFileName{"ArpeVST Pro Capture"};
 constexpr int kControlHeight = 32;
 constexpr int kAboutSize = 40;
 constexpr int kGap = 10;
@@ -95,6 +101,17 @@ HeaderBar::HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme)
     load.setComponentID("load");
     panic.setComponentID("panic");
     about.setComponentID("about");
+    exportButton.setComponentID("exportMidi");
+    dragHandle.setComponentID("dragMidi");
+    captureButton.setComponentID("capture");
+    ParameterControl::describe(exportButton, "Export MIDI", "Save the progression as a MIDI file");
+    ParameterControl::describe(dragHandle, "Drag MIDI", "Drag the progression as a MIDI file into the host");
+    ParameterControl::describe(captureButton, "Capture",
+                               "Save the last 64 bars that played, or drag them into the host");
+    exportButton.onClick = [this] { exportMidi(); };
+    captureButton.onClick = [this] { exportCapture(); };
+    dragHandle.makeFile = [this] { return exportToTemporaryFile(); };
+    captureButton.makeFile = [this] { return captureToTemporaryFile(); };
 
     save.onClick = [this] { audioProcessor.savePresetAsync(); };
     load.onClick = [this] { audioProcessor.loadPresetAsync(); };
@@ -107,7 +124,10 @@ HeaderBar::HeaderBar(PluginProcessor& processor, MetalLookAndFeel& theme)
     for (juce::Component* component : {static_cast<juce::Component*>(&play), static_cast<juce::Component*>(&hostSync),
                                        static_cast<juce::Component*>(&tempo), static_cast<juce::Component*>(&presets),
                                        static_cast<juce::Component*>(&save), static_cast<juce::Component*>(&load),
-                                       static_cast<juce::Component*>(&panic), static_cast<juce::Component*>(&about)})
+                                       static_cast<juce::Component*>(&panic), static_cast<juce::Component*>(&about),
+                                       static_cast<juce::Component*>(&exportButton),
+                                       static_cast<juce::Component*>(&dragHandle),
+                                       static_cast<juce::Component*>(&captureButton)})
         addAndMakeVisible(component);
 
     auto& state = processor.parameters();
@@ -171,12 +191,76 @@ void HeaderBar::resized()
     x += kPresetWidth + kGap;
 
     for (juce::Button* button : {static_cast<juce::Button*>(&save), static_cast<juce::Button*>(&load),
-                                 static_cast<juce::Button*>(&panic)})
+                                 static_cast<juce::Button*>(&panic), static_cast<juce::Button*>(&exportButton),
+                                 static_cast<juce::Button*>(&captureButton)})
     {
         button->setBounds(x, centreY - kControlHeight / 2, kButtonWidth, kControlHeight);
         x += kButtonWidth + kGap;
     }
+    dragHandle.setBounds(x, centreY - kControlHeight / 2, kDragWidth, kControlHeight);
 
     about.setBounds(getWidth() - kMargin - kAboutSize, centreY - kAboutSize / 2, kAboutSize, kAboutSize);
+}
+
+void MidiDragSource::mouseDrag(const juce::MouseEvent& event)
+{
+    juce::TextButton::mouseDrag(event);
+    if (dragging || event.getDistanceFromDragStart() < kDragThreshold || !makeFile)
+        return;
+    const auto file = makeFile();
+    if (!file.existsAsFile())
+        return;
+    dragging = true;
+    juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, this,
+                                                               [this] { dragging = false; });
+}
+
+juce::File HeaderBar::exportToTemporaryFile()
+{
+    juce::MemoryBlock state;
+    audioProcessor.getStateInformation(state);
+    const auto score = MidiExport::render(state, MidiExport::chorusesOf(audioProcessor.currentSettings(),
+                                                                         audioProcessor.parameters()));
+    const auto file = MidiExport::temporaryFile(kExportFileName);
+    return MidiFileExporter::write(score, file) ? file : juce::File();
+}
+
+juce::File HeaderBar::captureToTemporaryFile()
+{
+    audioProcessor.drainCapture();
+    const auto score = MidiExport::capturedScore(audioProcessor.currentSettings(), audioProcessor.captureRecorder());
+    const auto file = MidiExport::temporaryFile(kCaptureFileName);
+    return MidiFileExporter::write(score, file) ? file : juce::File();
+}
+
+void HeaderBar::exportMidi()
+{
+    midiChooser = std::make_unique<juce::FileChooser>("Export MIDI", juce::File(), kMidiPattern);
+    const int chooserFlags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                             juce::FileBrowserComponent::warnAboutOverwriting;
+    midiChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult().withFileExtension(kMidiPattern.fromLastOccurrenceOf(".", true, false));
+        if (file == juce::File())
+            return;
+        auto state = std::make_shared<juce::MemoryBlock>();
+        audioProcessor.getStateInformation(*state);
+        const int choruses = MidiExport::chorusesOf(audioProcessor.currentSettings(), audioProcessor.parameters());
+        juce::Thread::launch([state, choruses, file] { MidiFileExporter::write(MidiExport::render(*state, choruses), file); });
+    });
+}
+
+void HeaderBar::exportCapture()
+{
+    audioProcessor.drainCapture();
+    auto score = std::make_shared<ExportScore>(
+        MidiExport::capturedScore(audioProcessor.currentSettings(), audioProcessor.captureRecorder()));
+    midiChooser = std::make_unique<juce::FileChooser>("Save Capture", juce::File(), kMidiPattern);
+    const int chooserFlags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                             juce::FileBrowserComponent::warnAboutOverwriting;
+    midiChooser->launchAsync(chooserFlags, [score](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult().withFileExtension(kMidiPattern.fromLastOccurrenceOf(".", true, false));
+        if (file != juce::File())
+            MidiFileExporter::write(*score, file);
+    });
 }
 }

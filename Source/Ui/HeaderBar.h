@@ -34,6 +34,19 @@ public:
     void showPopup() override;
 };
 
+class MidiDragSource final : public juce::TextButton
+{
+public:
+    explicit MidiDragSource(const juce::String& text) : juce::TextButton(text) {}
+
+    std::function<juce::File()> makeFile;
+
+    void mouseDrag(const juce::MouseEvent& event) override;
+
+private:
+    bool dragging = false;
+};
+
 class HeaderBar final : public juce::Component
 {
 public:
@@ -48,6 +61,10 @@ public:
 
 private:
     void loadSelectedPreset();
+    void exportMidi();
+    void exportCapture();
+    juce::File exportToTemporaryFile();
+    juce::File captureToTemporaryFile();
 
     PluginProcessor& audioProcessor;
     MetalLookAndFeel& lookAndFeel;
@@ -59,6 +76,10 @@ private:
     juce::TextButton save{"Save"};
     juce::TextButton load{"Load"};
     juce::TextButton panic{"Panic"};
+    juce::TextButton exportButton{"Export"};
+    MidiDragSource dragHandle{"Drag"};
+    MidiDragSource captureButton{"Capture"};
+    std::unique_ptr<juce::FileChooser> midiChooser;
     IconButton about;
     juce::Array<juce::File> presetFiles;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playAttachment;

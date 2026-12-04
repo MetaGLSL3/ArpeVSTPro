@@ -127,6 +127,7 @@ inline constexpr const char* reverbSize = "reverbSize";
 inline constexpr const char* reverbLevel = "reverbLevel";
 inline constexpr const char* delayTime = "delayTime";
 inline constexpr const char* delayFeedback = "delayFeedback";
+inline constexpr const char* exportChoruses = "exportChoruses";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

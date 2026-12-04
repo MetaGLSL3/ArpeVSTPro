@@ -237,6 +237,7 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
     appendControls(engine.programMessages(), position);
     appendMessages(messages, position);
     appendControls(engine.controlMessages(), position);
+    captureNotes();
 
     synth.configure(settings.sound, settings.parts, engine.lastBlock().samplesPerQuarter);
     juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
@@ -326,6 +327,22 @@ void PluginProcessor::releaseOnGlobal(PartId, const PartMidiRouter::HeldNotes& h
                                                             static_cast<std::uint8_t>(note), 0};
                 outputMidi.addEvent(bytes, kNoteMessageBytes, 0);
             }
+}
+
+void PluginProcessor::captureNotes() noexcept
+{
+    const ClockBlock& clock = engine.lastBlock();
+    if (clock.samplesPerQuarter <= 0.0)
+        return;
+    for (const auto& note : messages)
+        capture.push({clock.ppqStart + static_cast<double>(note.sampleOffset) / clock.samplesPerQuarter,
+                      static_cast<std::uint8_t>(note.source), note.channel, note.note, note.velocity,
+                      note.isNoteOn && note.velocity > 0});
+}
+
+void PluginProcessor::drainCapture()
+{
+    recorder.drain(capture, cache.build().meter.beatsPerBar());
 }
 
 void PluginProcessor::filterInternal() noexcept

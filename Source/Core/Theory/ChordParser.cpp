@@ -187,9 +187,8 @@ ProgressionParseResult ChordParser::parseProgression(std::string_view text)
     return result;
 }
 
-std::string ChordParser::formatChordSlot(const ChordSlot& slot)
+std::string ChordParser::formatChord(const Chord& chord)
 {
-    const Chord& chord = slot.chord;
     std::string text(pitchClassName(chord.root));
     text += definitionOf(chord.quality).symbol;
 
@@ -198,6 +197,12 @@ std::string ChordParser::formatChordSlot(const ChordSlot& slot)
         text += kBassSeparator;
         text += pitchClassName(chord.bass);
     }
+    return text;
+}
+
+std::string ChordParser::formatChordSlot(const ChordSlot& slot)
+{
+    std::string text = formatChord(slot.chord);
 
     if (slot.lengthInBeats != kDefaultLengthInBeats)
     {

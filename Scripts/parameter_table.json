@@ -1051,6 +1051,16 @@
       "choices": []
     },
     {
+      "id": "exportChoruses",
+      "name": "Export Choruses",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 1.0,
+      "maximum": 16.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,

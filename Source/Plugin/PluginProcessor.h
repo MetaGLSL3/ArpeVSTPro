@@ -13,6 +13,8 @@
 #include "Core/Performance/NoteTracker.h"
 #include "Core/Theory/Chord.h"
 #include "Core/TripleBuffer.h"
+#include "Core/Performance/CaptureFifo.h"
+#include "Plugin/Midi/CaptureRecorder.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/Sound/SoundEngine.h"
@@ -80,6 +82,10 @@ public:
 
     const PerformanceEngine& performanceEngine() const noexcept { return engine; }
     PartMidiRouter* partMidiRouter() noexcept { return midiRouter.get(); }
+    EngineSettings currentSettings() const noexcept { return cache.build(); }
+    CaptureFifo& captureFifo() noexcept { return capture; }
+    const CaptureRecorder& captureRecorder() const noexcept { return recorder; }
+    void drainCapture();
     HostedInstrumentRack* hostedInstruments() noexcept { return rack.get(); }
     PluginScanner* pluginScanner() noexcept { return scanner.get(); }
     void setPartMidiDevice(PartId part, const juce::String& identifier);
@@ -110,6 +116,7 @@ private:
     void addMidi(PartId part, const std::uint8_t* bytes, int size, int sampleOffset) noexcept;
     void feedHosted(int numSamples) noexcept;
     void filterInternal() noexcept;
+    void captureNotes() noexcept;
 
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
@@ -146,6 +153,8 @@ private:
     std::unique_ptr<PartMidiRouter> midiRouter;
     std::unique_ptr<HostedInstrumentRack> rack;
     std::unique_ptr<PluginScanner> scanner;
+    CaptureFifo capture;
+    CaptureRecorder recorder;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

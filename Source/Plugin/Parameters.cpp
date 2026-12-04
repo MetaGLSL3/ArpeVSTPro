@@ -143,6 +143,8 @@ constexpr float kDefaultReverbLevelPercent = 30.0f;
 constexpr int kDottedEighthDelay = 1;
 constexpr float kMaximumFeedbackPercent = 90.0f;
 constexpr float kDefaultFeedbackPercent = 35.0f;
+constexpr int kMinimumChoruses = 1;
+constexpr int kMaximumChoruses = 16;
 
 constexpr int kWholeDecimals = 0;
 constexpr int kTenthDecimals = 1;
@@ -583,6 +585,8 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(choice(Ids::delayTime, "Delay Time", {"1/8", "1/8D", "1/4"}, kDottedEighthDelay, Ids::kVersionTwo));
     table.push_back(percent(Ids::delayFeedback, "Delay Feedback", kNoPercent, kMaximumFeedbackPercent,
                             kDefaultFeedbackPercent, Ids::kVersionTwo));
+    table.push_back(integer(Ids::exportChoruses, "Export Choruses", kMinimumChoruses, kMaximumChoruses,
+                            kMinimumChoruses, Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
 

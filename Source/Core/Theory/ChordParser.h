@@ -26,6 +26,7 @@ class ChordParser
 public:
     static ProgressionParseResult parseProgression(std::string_view text);
     static std::optional<ChordSlot> parseChordSlot(std::string_view token);
+    static std::string formatChord(const Chord& chord);
     static std::string formatChordSlot(const ChordSlot& slot);
     static std::string formatProgression(const Progression& progression);
 };
