@@ -94,7 +94,9 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       tradeBars(rawValue(state, ParameterIds::tradeBars)),
       harmonyInterval(rawValue(state, ParameterIds::harmonyInterval)),
       leadInputChannel(rawValue(state, ParameterIds::leadInputChannel)),
-      splitNote(rawValue(state, ParameterIds::splitNote))
+      splitNote(rawValue(state, ParameterIds::splitNote)),
+      bassStyle(rawValue(state, ParameterIds::bassStyle)), bassLow(rawValue(state, ParameterIds::bassLow)),
+      bassHigh(rawValue(state, ParameterIds::bassHigh))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -218,6 +220,16 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.leadChannel = std::clamp(readInt(leadInputChannel), kAnyLeadChannel, kMidiChannels);
     settings.improv.splitNote = std::clamp(readInt(splitNote), 0, kHighestMidiNote);
     settings.improv = resolveStyleDefaults(settings.improv, styleProfile(settings.improv.style));
+    settings.bass.style = enumOf<BassStyle>(readInt(bassStyle), kBassStyleCount);
+    settings.bass.followed = settings.improv.style;
+    settings.bass.low = readInt(bassLow);
+    settings.bass.high = readInt(bassHigh);
+    BassEngine::normalizeRange(settings.bass.low, settings.bass.high);
+    settings.bass.meter = settings.meter;
+    settings.bass.seed = seedValue;
+    if (settings.parts[indexOf(PartId::Bass)].enabled)
+        settings.voicing.low =
+            std::max(settings.voicing.low, std::min(settings.bass.high + 1, settings.voicing.high - kMinimumRangeWidth));
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);
     settings.outputGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);

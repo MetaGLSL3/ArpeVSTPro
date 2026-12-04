@@ -101,6 +101,9 @@ inline constexpr const char* tradeBars = "tradeBars";
 inline constexpr const char* harmonyInterval = "harmonyInterval";
 inline constexpr const char* leadInputChannel = "leadInputChannel";
 inline constexpr const char* splitNote = "splitNote";
+inline constexpr const char* bassStyle = "bassStyle";
+inline constexpr const char* bassLow = "bassLow";
+inline constexpr const char* bassHigh = "bassHigh";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

@@ -851,6 +851,45 @@
       "choices": []
     },
     {
+      "id": "bassStyle",
+      "name": "Bass Style",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 7.0,
+      "default": 7.0,
+      "choices": [
+        "Walking",
+        "Two-Feel",
+        "Root Eighths",
+        "Bossa",
+        "Tumbao",
+        "Funk",
+        "Pedal",
+        "Follow Style"
+      ]
+    },
+    {
+      "id": "bassLow",
+      "name": "Bass Low",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 24.0,
+      "maximum": 48.0,
+      "default": 28.0,
+      "choices": []
+    },
+    {
+      "id": "bassHigh",
+      "name": "Bass High",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 43.0,
+      "maximum": 72.0,
+      "default": 55.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,
@@ -1002,7 +1041,7 @@
     },
     {
       "id": "bassOn",
-      "name": "Bass On",
+      "name": "Bass",
       "version": 2,
       "kind": "toggle",
       "minimum": 0.0,
@@ -1062,7 +1101,7 @@
     },
     {
       "id": "compOn",
-      "name": "Comp On",
+      "name": "Comping",
       "version": 2,
       "kind": "toggle",
       "minimum": 0.0,
@@ -1122,7 +1161,7 @@
     },
     {
       "id": "drumsOn",
-      "name": "Drums On",
+      "name": "Drums",
       "version": 2,
       "kind": "toggle",
       "minimum": 0.0,

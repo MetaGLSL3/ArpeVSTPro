@@ -103,6 +103,8 @@ private:
     void addVoiceActions(const EngineSettings& settings, double start, double end) noexcept;
     ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
     void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
+    void addBassActions(const EngineSettings& settings, double start, double end) noexcept;
+    void syncLiveChord(const EngineSettings& settings) noexcept;
     void renderImprovisation(const EngineSettings& settings, const ClockSegment& segment, double samplesPerQuarter,
                              MidiNoteMessages& output) noexcept;
     void updateAnchor(const ClockSegment& segment, double samplesPerQuarter, std::int64_t blockStart) noexcept;

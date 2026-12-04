@@ -6,6 +6,7 @@
 #include <optional>
 #include <utility>
 
+#include "Core/Band/BassEngine.h"
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/ChordFunction.h"
@@ -204,6 +205,7 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
         releaseVoices(start, timing, output);
 
     addArpeggioActions(settings, start, end);
+    addBassActions(settings, start, end);
     sortActions();
     performActions(timing, output);
 }
@@ -293,14 +295,33 @@ void PerformanceEngine::addArpeggioActions(const EngineSettings& settings, doubl
         });
 }
 
-void PerformanceEngine::renderImprovisation(const EngineSettings& settings, const ClockSegment& segment,
-                                            double samplesPerQuarter, MidiNoteMessages& output) noexcept
+void PerformanceEngine::addBassActions(const EngineSettings& settings, double start, double end) noexcept
 {
-    const std::int64_t blockStart = improvSample;
-    improvSample += segment.numSamples;
-    if (!settings.parts[indexOf(PartId::Improv)].enabled || segment.numSamples <= 0 || samplesPerQuarter <= 0.0)
+    const PartSettings& part = settings.parts[indexOf(PartId::Bass)];
+    if (!part.enabled || !isAudible(settings.parts, PartId::Bass))
+        return;
+    syncLiveChord(settings);
+    const AnalyzedProgression* source = improv.source();
+    if (source == nullptr)
         return;
 
+    BassSettings bass = settings.bass;
+    bass.meter = clockBlock.meter;
+    const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Bass, 0));
+    BassEngine::generate(bass, *source, start, end, [&](const BassNote& note) {
+        const NoteEvent event{note.ppq,
+                              static_cast<std::uint8_t>(transposedNote(part, note.pitch)),
+                              static_cast<std::uint8_t>(scaledVelocity(part, note.velocity)),
+                              channel,
+                              PartId::Bass,
+                              note.length,
+                              0};
+        actions.push_back({ActionKind::Timed, event});
+    });
+}
+
+void PerformanceEngine::syncLiveChord(const EngineSettings& settings) noexcept
+{
     const bool live = settings.chordSource == ChordSource::LiveMidi;
     improv.useLiveChords(live);
     if (live && progressionPlayer.hasChord() && (!hasImprovChord || !(progressionPlayer.currentChord() == improvChord)))
@@ -309,7 +330,17 @@ void PerformanceEngine::renderImprovisation(const EngineSettings& settings, cons
         hasImprovChord = true;
         improv.setLiveChord(improvChord);
     }
+}
 
+void PerformanceEngine::renderImprovisation(const EngineSettings& settings, const ClockSegment& segment,
+                                            double samplesPerQuarter, MidiNoteMessages& output) noexcept
+{
+    const std::int64_t blockStart = improvSample;
+    improvSample += segment.numSamples;
+    if (!settings.parts[indexOf(PartId::Improv)].enabled || segment.numSamples <= 0 || samplesPerQuarter <= 0.0)
+        return;
+
+    syncLiveChord(settings);
     improvEvents.clear();
     updateAnchor(segment, samplesPerQuarter, blockStart);
 

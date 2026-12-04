@@ -3,6 +3,8 @@
 #include <memory>
 #include <utility>
 
+#include "Core/Band/BassEngine.h"
+
 namespace arpe
 {
 namespace
@@ -61,6 +63,11 @@ constexpr int kMidiChannelCount = 16;
 constexpr int kLowestMidiNote = 0;
 constexpr int kHighestMidiNote = 127;
 constexpr int kDefaultSplitNote = 60;
+constexpr int kBassLowMinimum = 24;
+constexpr int kBassLowMaximum = 48;
+constexpr int kBassHighMinimum = 43;
+constexpr int kBassHighMaximum = 72;
+constexpr int kFollowStyleBass = 7;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -142,6 +149,11 @@ juce::StringArray improvStyleNames()
     return {"Bebop", "Ballad", "Blues", "Modal", "Latin", "Funk", "Pop", "Rock", "Ambient", "Classical", "Cinematic", "Lo-Fi"};
 }
 
+juce::StringArray bassStyleNames()
+{
+    return {"Walking", "Two-Feel", "Root Eighths", "Bossa", "Tumbao", "Funk", "Pedal", "Follow Style"};
+}
+
 juce::StringArray interactionNames()
 {
     return {"Off", "Listen", "Call & Response", "Trade", "Harmony"};
@@ -194,6 +206,23 @@ const char* partTitle(PartId partId) noexcept
         return "Bass";
     case PartId::Comp:
         return "Comp";
+    case PartId::Drums:
+        break;
+    }
+    return "Drums";
+}
+
+const char* enabledTitle(PartId partId) noexcept
+{
+    switch (partId)
+    {
+    case PartId::Bass:
+        return "Bass";
+    case PartId::Comp:
+        return "Comping";
+    case PartId::Voices:
+    case PartId::Arp:
+    case PartId::Improv:
     case PartId::Drums:
         break;
     }
@@ -282,7 +311,7 @@ void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
     const auto id = [&](PartField field) { return ParameterIds::part(partId, field); };
 
     if (partId == PartId::Bass || partId == PartId::Comp || partId == PartId::Drums)
-        table.push_back(toggle(id(PartField::Enabled), title + " On", false, ParameterIds::kVersionTwo));
+        table.push_back(toggle(id(PartField::Enabled), enabledTitle(partId), false, ParameterIds::kVersionTwo));
 
     table.push_back(toggle(id(PartField::Mute), title + " Mute", false, ParameterIds::kVersionTwo));
     table.push_back(toggle(id(PartField::Solo), title + " Solo", false, ParameterIds::kVersionTwo));
@@ -419,6 +448,11 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(integer(Ids::splitNote, "Split Note", kLowestMidiNote, kHighestMidiNote, kDefaultSplitNote,
                             Ids::kVersionTwo));
     table.push_back(integer(Ids::pitchBendRange, "Bend Range", kMinimumBendRange, kMaximumBendRange, kDefaultBendRange,
+                            Ids::kVersionTwo));
+    table.push_back(choice(Ids::bassStyle, "Bass Style", bassStyleNames(), kFollowStyleBass, Ids::kVersionTwo));
+    table.push_back(integer(Ids::bassLow, "Bass Low", kBassLowMinimum, kBassLowMaximum, BassSettings::kDefaultLow,
+                            Ids::kVersionTwo));
+    table.push_back(integer(Ids::bassHigh, "Bass High", kBassHighMinimum, kBassHighMaximum, BassSettings::kDefaultHigh,
                             Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
