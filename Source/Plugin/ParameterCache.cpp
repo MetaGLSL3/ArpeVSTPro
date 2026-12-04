@@ -1,6 +1,7 @@
 #include "Plugin/ParameterCache.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +39,12 @@ constexpr int kRoutingCount = 3;
 constexpr int kOutputPartCount = 4;
 constexpr int kMidiChannels = 16;
 constexpr std::array<int, 3> kTradeBarChoices{2, 4, 8};
+
+int fillBarsAt(int index) noexcept
+{
+    constexpr std::array<int, 3> kFillBars{4, 8, 16};
+    return kFillBars[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(kFillBars.size()) - 1))];
+}
 
 int tradeBarsAt(int index) noexcept
 {
@@ -98,7 +105,9 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       bassStyle(rawValue(state, ParameterIds::bassStyle)), bassLow(rawValue(state, ParameterIds::bassLow)),
       bassHigh(rawValue(state, ParameterIds::bassHigh)), compVoicing(rawValue(state, ParameterIds::compVoicing)),
       compPattern(rawValue(state, ParameterIds::compPattern)), compLow(rawValue(state, ParameterIds::compLow)),
-      compHigh(rawValue(state, ParameterIds::compHigh)), compDensity(rawValue(state, ParameterIds::compDensity))
+      compHigh(rawValue(state, ParameterIds::compHigh)), compDensity(rawValue(state, ParameterIds::compDensity)),
+      drumGroove(rawValue(state, ParameterIds::drumGroove)), drumFillBars(rawValue(state, ParameterIds::drumFillBars)),
+      drumComplexity(rawValue(state, ParameterIds::drumComplexity))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -238,6 +247,12 @@ EngineSettings ParameterCache::build() const noexcept
     settings.comp.density = readFraction(compDensity);
     settings.comp.meter = settings.meter;
     settings.comp.seed = seedValue;
+    settings.drums.groove = enumOf<DrumGroove>(readInt(drumGroove), kDrumGrooveCount);
+    settings.drums.followed = settings.improv.style;
+    settings.drums.fillBars = fillBarsAt(readInt(drumFillBars));
+    settings.drums.complexity = readFraction(drumComplexity);
+    settings.drums.meter = settings.meter;
+    settings.drums.seed = seedValue;
     if (settings.parts[indexOf(PartId::Bass)].enabled)
         settings.voicing.low =
             std::max(settings.voicing.low, std::min(settings.bass.high + 1, settings.voicing.high - kMinimumRangeWidth));

@@ -7,6 +7,7 @@
 
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/CompEngine.h"
+#include "Core/Band/DrumEngine.h"
 #include "Core/Constants.h"
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Performance/Arpeggiator.h"
@@ -31,6 +32,7 @@ struct EngineSettings
     Meter meter{};
     BassSettings bass{};
     CompSettings comp{};
+    DrumSettings drums{};
     PartSettingsSet parts{};
     MidiRouting routing = MidiRouting::ByPart;
     bool synthOn = true;
@@ -120,6 +122,9 @@ private:
     Value compLow;
     Value compHigh;
     Value compDensity;
+    Value drumGroove;
+    Value drumFillBars;
+    Value drumComplexity;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

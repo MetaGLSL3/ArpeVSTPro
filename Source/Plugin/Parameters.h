@@ -109,6 +109,9 @@ inline constexpr const char* compPattern = "compPattern";
 inline constexpr const char* compLow = "compLow";
 inline constexpr const char* compHigh = "compHigh";
 inline constexpr const char* compDensity = "compDensity";
+inline constexpr const char* drumGroove = "drumGroove";
+inline constexpr const char* drumFillBars = "drumFillBars";
+inline constexpr const char* drumComplexity = "drumComplexity";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

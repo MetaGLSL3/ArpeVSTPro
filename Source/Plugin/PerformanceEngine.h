@@ -106,6 +106,7 @@ private:
     void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
     void addBassActions(const EngineSettings& settings, double start, double end) noexcept;
     void addCompActions(const EngineSettings& settings, double start, double end) noexcept;
+    void addDrumActions(const EngineSettings& settings, double start, double end) noexcept;
     void syncLiveChord(const EngineSettings& settings) noexcept;
     void renderImprovisation(const EngineSettings& settings, const ClockSegment& segment, double samplesPerQuarter,
                              MidiNoteMessages& output) noexcept;

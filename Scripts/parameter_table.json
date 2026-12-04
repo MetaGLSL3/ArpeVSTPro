@@ -958,6 +958,54 @@
       "choices": []
     },
     {
+      "id": "drumGroove",
+      "name": "Groove",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 12.0,
+      "default": 12.0,
+      "choices": [
+        "Swing",
+        "Jazz Brushes",
+        "Bossa",
+        "Samba",
+        "Funk",
+        "Pop",
+        "Rock",
+        "Half-Time",
+        "Shuffle",
+        "Ballad",
+        "Lo-Fi",
+        "Ambient Pulse",
+        "Follow Style"
+      ]
+    },
+    {
+      "id": "drumFillBars",
+      "name": "Fill Every",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "4 bars",
+        "8 bars",
+        "16 bars"
+      ]
+    },
+    {
+      "id": "drumComplexity",
+      "name": "Complexity",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,

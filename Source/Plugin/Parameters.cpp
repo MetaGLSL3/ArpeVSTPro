@@ -76,6 +76,9 @@ constexpr int kCompHighMaximum = 96;
 constexpr int kRootlessAVoicing = 1;
 constexpr int kFollowStyleComp = 8;
 constexpr float kDefaultCompDensityPercent = 50.0f;
+constexpr int kFollowStyleGroove = 12;
+constexpr int kDefaultFillBarsIndex = 1;
+constexpr float kDefaultComplexityPercent = 50.0f;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -171,6 +174,12 @@ juce::StringArray compPatternNames()
 {
     return {"Sustained", "Charleston", "Swing Comp",      "Bossa",       "Pop Eighths",
             "Stabs",     "Offbeat Skank", "Arpeggiated Pad", "Follow Style"};
+}
+
+juce::StringArray drumGrooveNames()
+{
+    return {"Swing", "Jazz Brushes", "Bossa",  "Samba", "Funk",          "Pop",         "Rock",
+            "Half-Time", "Shuffle", "Ballad", "Lo-Fi", "Ambient Pulse", "Follow Style"};
 }
 
 juce::StringArray interactionNames()
@@ -480,6 +489,11 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(integer(Ids::compHigh, "Comp High", kCompHighMinimum, kCompHighMaximum, CompSettings::kDefaultHigh,
                             Ids::kVersionTwo));
     table.push_back(percent(Ids::compDensity, "Comp Density", kNoPercent, kFullPercent, kDefaultCompDensityPercent,
+                            Ids::kVersionTwo));
+    table.push_back(choice(Ids::drumGroove, "Groove", drumGrooveNames(), kFollowStyleGroove, Ids::kVersionTwo));
+    table.push_back(choice(Ids::drumFillBars, "Fill Every", {"4 bars", "8 bars", "16 bars"}, kDefaultFillBarsIndex,
+                           Ids::kVersionTwo));
+    table.push_back(percent(Ids::drumComplexity, "Complexity", kNoPercent, kFullPercent, kDefaultComplexityPercent,
                             Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "Core/Band/BassEngine.h"
+#include "Core/Band/DrumEngine.h"
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/ChordFunction.h"
@@ -28,6 +29,8 @@ constexpr float kHeldLengthUnknown = 0.0f;
 
 int PerformanceEngine::channelFor(MidiRouting routing, PartId part, int voice) noexcept
 {
+    if (part == PartId::Drums)
+        return kPartChannels[indexOf(PartId::Drums)];
     switch (routing)
     {
     case MidiRouting::ByPart:
@@ -207,6 +210,7 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
     addArpeggioActions(settings, start, end);
     addBassActions(settings, start, end);
     addCompActions(settings, start, end);
+    addDrumActions(settings, start, end);
     sortActions();
     performActions(timing, output);
 }
@@ -341,6 +345,27 @@ void PerformanceEngine::addCompActions(const EngineSettings& settings, double st
                               PartId::Comp,
                               note.length,
                               note.voice};
+        actions.push_back({ActionKind::Timed, event});
+    });
+}
+
+void PerformanceEngine::addDrumActions(const EngineSettings& settings, double start, double end) noexcept
+{
+    const PartSettings& part = settings.parts[indexOf(PartId::Drums)];
+    if (!part.enabled || !isAudible(settings.parts, PartId::Drums))
+        return;
+
+    DrumSettings drums = settings.drums;
+    drums.meter = clockBlock.meter;
+    const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Drums, 0));
+    DrumEngine::generate(drums, start, end, [&](const DrumNote& note) {
+        const NoteEvent event{note.ppq,
+                              static_cast<std::uint8_t>(transposedNote(part, note.pitch)),
+                              static_cast<std::uint8_t>(scaledVelocity(part, note.velocity)),
+                              channel,
+                              PartId::Drums,
+                              note.length,
+                              0};
         actions.push_back({ActionKind::Timed, event});
     });
 }

@@ -34,6 +34,8 @@ TEST_CASE("processBlock never allocates", "[realtime]")
         processor->parameters().getParameter(arpe::ParameterIds::part(arpe::PartId::Bass, arpe::PartField::Enabled));
     auto* comp =
         processor->parameters().getParameter(arpe::ParameterIds::part(arpe::PartId::Comp, arpe::PartField::Enabled));
+    auto* drums =
+        processor->parameters().getParameter(arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Enabled));
     auto* synth = processor->parameters().getParameter(arpe::ParameterIds::synthOn);
     auto* source = processor->parameters().getParameter(arpe::ParameterIds::chordSource);
     play->setValueNotifyingHost(1.0f);
@@ -59,6 +61,7 @@ TEST_CASE("processBlock never allocates", "[realtime]")
         improv->setValueNotifyingHost(1.0f);
         bass->setValueNotifyingHost(1.0f);
         comp->setValueNotifyingHost(1.0f);
+        drums->setValueNotifyingHost(1.0f);
         if (block % 2 == 0)
             source->setValueNotifyingHost(source->convertTo0to1(static_cast<float>(kLiveSourceIndex)));
 

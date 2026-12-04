@@ -13,6 +13,7 @@
 
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/CompEngine.h"
+#include "Core/Band/DrumEngine.h"
 #include "ImprovCorpus.h"
 #include "PluginRig.h"
 
@@ -398,4 +399,206 @@ TEST_CASE("the comp part plays its voicings on its channel", "[band][comp][proce
             CHECK(event.note >= arpe::CompSettings::kDefaultLow);
             CHECK(event.note <= arpe::CompSettings::kDefaultHigh);
         }
+}
+
+namespace
+{
+using HitSet = std::set<std::pair<int, int>>;
+
+void addEvery(HitSet& hits, int note, int step, int count, int offset = 0)
+{
+    for (int index = 0; index < count; ++index)
+        hits.insert({offset + index * step, note});
+}
+
+void addTicks(HitSet& hits, int note, std::initializer_list<int> ticks)
+{
+    for (const int tick : ticks)
+        hits.insert({tick, note});
+}
+
+HitSet swungTicks(int note)
+{
+    HitSet hits;
+    addTicks(hits, note, {0, 8, 12, 20, 24, 32, 36, 44});
+    return hits;
+}
+
+HitSet drumHits(arpe::DrumGroove groove, float complexity, std::int64_t bar = 0)
+{
+    arpe::DrumSettings settings;
+    settings.groove = groove;
+    settings.complexity = complexity;
+    settings.fillBars = 16;
+    arpe::DrumBar notes;
+    arpe::DrumEngine::planBar(settings, bar, notes);
+    HitSet hits;
+    for (const auto& note : notes)
+    {
+        const double ticks = (note.ppq - settings.meter.barStart(bar)) * arpe::GrooveLibrary::kTicksPerQuarter;
+        hits.insert({static_cast<int>(std::lround(ticks)), note.pitch});
+    }
+    return hits;
+}
+}
+
+TEST_CASE("every groove plays its exact core hits in 4/4", "[band][drums]")
+{
+    using namespace arpe::GmDrum;
+    using arpe::DrumGroove;
+    std::map<DrumGroove, HitSet> expected;
+
+    auto& swing = expected[DrumGroove::Swing];
+    addTicks(swing, kRide, {0, 12, 20, 24, 36, 44});
+    addTicks(swing, kPedalHat, {12, 36});
+
+    auto& brushes = expected[DrumGroove::JazzBrushes];
+    addTicks(brushes, kSnare, {0, 12, 20, 24, 36, 44});
+    addTicks(brushes, kPedalHat, {12, 36});
+
+    auto& bossa = expected[DrumGroove::Bossa];
+    addEvery(bossa, kClosedHat, 6, 8);
+    addTicks(bossa, kKick, {0, 18, 24, 42});
+    addTicks(bossa, kSideStick, {0, 9, 18, 30});
+
+    auto& samba = expected[DrumGroove::Samba];
+    addEvery(samba, kShaker, 3, 16);
+    addTicks(samba, kKick, {0, 12, 24, 36});
+    addTicks(samba, kSideStick, {0, 15, 27, 36});
+
+    auto& funk = expected[DrumGroove::Funk];
+    addEvery(funk, kClosedHat, 6, 8);
+    addTicks(funk, kKick, {0, 9, 33});
+    addTicks(funk, kSnare, {12, 36});
+
+    for (const auto groove : {DrumGroove::Pop, DrumGroove::Rock})
+    {
+        auto& hits = expected[groove];
+        addEvery(hits, kClosedHat, 6, 8);
+        addTicks(hits, kKick, {0, 24});
+        addTicks(hits, kSnare, {12, 36});
+    }
+
+    auto& halfTime = expected[DrumGroove::HalfTime];
+    addEvery(halfTime, kClosedHat, 6, 8);
+    addTicks(halfTime, kKick, {0});
+    addTicks(halfTime, kSnare, {24});
+
+    auto& shuffle = expected[DrumGroove::Shuffle];
+    shuffle = swungTicks(kClosedHat);
+    addTicks(shuffle, kKick, {0, 24});
+    addTicks(shuffle, kSnare, {12, 36});
+
+    auto& ballad = expected[DrumGroove::Ballad];
+    addEvery(ballad, kClosedHat, 6, 8);
+    addTicks(ballad, kKick, {0});
+    addTicks(ballad, kSideStick, {12, 36});
+
+    auto& loFi = expected[DrumGroove::LoFi];
+    loFi = swungTicks(kClosedHat);
+    addTicks(loFi, kKick, {0, 30});
+    addTicks(loFi, kSnare, {12, 36});
+
+    auto& ambient = expected[DrumGroove::AmbientPulse];
+    addEvery(ambient, kShaker, 6, 8);
+    addTicks(ambient, kKick, {0});
+
+    REQUIRE(expected.size() == static_cast<std::size_t>(arpe::kDrumGrooveCount - 1));
+    for (const auto& [groove, hits] : expected)
+    {
+        INFO("groove " << static_cast<int>(groove));
+        CHECK(drumHits(groove, 0.0f) == hits);
+        const auto busy = drumHits(groove, 1.0f);
+        CHECK(std::includes(busy.begin(), busy.end(), hits.begin(), hits.end()));
+    }
+    CHECK(drumHits(DrumGroove::Funk, 1.0f).size() > expected[DrumGroove::Funk].size());
+    CHECK(arpe::GrooveLibrary::resolve(DrumGroove::FollowStyle, arpe::ImprovStyle::Latin) == DrumGroove::Bossa);
+    CHECK(arpe::GrooveLibrary::resolve(DrumGroove::FollowStyle, arpe::ImprovStyle::Bebop) == DrumGroove::Swing);
+    CHECK(arpe::GrooveLibrary::resolve(DrumGroove::Samba, arpe::ImprovStyle::Bebop) == DrumGroove::Samba);
+}
+
+TEST_CASE("every groove has a bar for every meter", "[band][drums]")
+{
+    for (int groove = 0; groove < arpe::kDrumGrooveCount; ++groove)
+        for (int kind = 0; kind < arpe::kMeterCount; ++kind)
+        {
+            const arpe::Meter meter{static_cast<arpe::MeterKind>(kind)};
+            arpe::GrooveBar bar;
+            arpe::GrooveLibrary::bar(static_cast<arpe::DrumGroove>(groove), meter, bar);
+            INFO("groove " << groove << " meter " << kind);
+            REQUIRE(bar.size() > 0);
+            CHECK(arpe::GrooveLibrary::ticksPerBar(meter) ==
+                  static_cast<int>(std::lround(meter.beatsPerBar() * arpe::GrooveLibrary::kTicksPerQuarter)));
+            bool kickOnDownbeat = false;
+            for (const auto& hit : bar)
+            {
+                CHECK(hit.tick >= 0);
+                CHECK(hit.tick < arpe::GrooveLibrary::ticksPerBar(meter));
+                CHECK(hit.velocity > 0);
+                kickOnDownbeat = kickOnDownbeat || (hit.tick == 0 && hit.note == arpe::GmDrum::kKick);
+            }
+            CHECK(kickOnDownbeat);
+        }
+}
+
+TEST_CASE("fills play only on fill bars and a crash follows each fill", "[band][drums]")
+{
+    const std::set<int> toms{arpe::GmDrum::kHighFloorTom, arpe::GmDrum::kLowTom, arpe::GmDrum::kLowMidTom,
+                             arpe::GmDrum::kHighTom};
+    for (const int fillBars : {4, 8, 16})
+        for (const float complexity : {0.0f, 0.5f, 1.0f})
+        {
+            arpe::DrumSettings settings;
+            settings.groove = arpe::DrumGroove::Swing;
+            settings.fillBars = fillBars;
+            settings.complexity = complexity;
+            for (std::int64_t bar = 0; bar < 64; ++bar)
+            {
+                arpe::DrumBar notes;
+                arpe::DrumEngine::planBar(settings, bar, notes);
+                const double start = settings.meter.barStart(bar);
+                bool tom = false;
+                bool crash = false;
+                int fillNotes = 0;
+                for (const auto& note : notes)
+                {
+                    tom = tom || toms.contains(note.pitch);
+                    crash = crash || (note.pitch == arpe::GmDrum::kCrash && note.ppq == start);
+                    if (note.ppq >= start + arpe::DrumEngine::fillStart(settings) &&
+                        (toms.contains(note.pitch) || note.pitch == arpe::GmDrum::kSnare))
+                        ++fillNotes;
+                }
+                const bool fill = (bar + 1) % fillBars == 0;
+                INFO("fill every " << fillBars << " complexity " << complexity << " bar " << bar);
+                CHECK(arpe::DrumEngine::isFillBar(settings, bar) == fill);
+                if (!fill)
+                    CHECK_FALSE(tom);
+                else
+                    CHECK(fillNotes >= 2);
+                CHECK(crash == (bar > 0 && bar % fillBars == 0));
+            }
+        }
+}
+
+TEST_CASE("drum notes play on channel 10 unless the part channel is changed", "[band][drums][processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    constexpr int kDrumChannel = 10;
+    constexpr int kForcedChannel = 7;
+    for (const int routing : {0, 1, 2, -1})
+    {
+        arpetest::PluginRig rig;
+        rig.onlyPart("");
+        rig.set(arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Enabled), 1.0f);
+        rig.set(arpe::ParameterIds::drumGroove, static_cast<float>(arpe::DrumGroove::Rock));
+        if (routing >= 0)
+            rig.set(arpe::ParameterIds::routing, static_cast<float>(routing));
+        else
+            rig.set(arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Channel),
+                    static_cast<float>(kForcedChannel));
+        rig.runSeconds(4.0);
+        INFO("routing " << routing);
+        REQUIRE(rig.noteOnCount() >= 16);
+        CHECK(rig.noteOnChannels() == std::set<int>{routing >= 0 ? kDrumChannel : kForcedChannel});
+    }
 }
