@@ -85,8 +85,10 @@ public:
     static constexpr int kRhythmNoteLimit = 112;
     static constexpr double kMinimumFinalBeats = 1.0;
     static constexpr double kApproachWindowBeats = 1.0;
+    static constexpr double kMaximumRest = 0.75;
 
     static PhraseSlot slotAt(const ImprovSettings& settings, std::int64_t bar) noexcept;
+    static double gapBeats(const ImprovSettings& settings, int lengthBars) noexcept;
     static PhraseSlot slotContaining(const ImprovSettings& settings, double ppq) noexcept;
     static PhraseSlot slotAfter(const ImprovSettings& settings, const PhraseSlot& slot) noexcept;
     static void plan(const PhraseRequest& request, const PhraseSlot& slot, PhrasePlan& output) noexcept;

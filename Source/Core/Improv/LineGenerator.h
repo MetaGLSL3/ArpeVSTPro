@@ -54,7 +54,8 @@ public:
     static constexpr int kFourthInterval = 5;
     static constexpr int kStepLimitWithoutLeaps = 7;
     static constexpr double kRepeatCost = 0.8;
-    static constexpr double kRecoveryCost = 2.0;
+    static constexpr double kRecoveryCost = 4.0;
+    static constexpr double kChainedLeapCost = 6.0;
     static constexpr double kContourCost = 0.15;
     static constexpr double kTemperatureBase = 0.2;
     static constexpr double kTemperatureRange = 1.3;

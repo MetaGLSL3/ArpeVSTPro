@@ -65,6 +65,7 @@ constexpr int kHighestVelocity = 127;
 constexpr float kMinimumLength = 1.0f / 24.0f;
 constexpr double kBeatsPerTick = 1.0 / kTicksPerBeat;
 constexpr int kLeapRepairPasses = 8;
+constexpr int kComfortableReach = 5;
 constexpr int kFallbackTierWeight = 100;
 
 std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
@@ -229,6 +230,7 @@ private:
     FixedVector<Onset, kMaxPhraseNotes> onsets;
     const StyleProfile& style;
     std::uint64_t seed;
+    double releaseEnd = 0.0;
     LineGenerator line;
     Motif base{};
     FixedVector<Motif, kMaximumCopies> copyMotifs;
@@ -412,6 +414,16 @@ void Builder::setup() noexcept
     barBeats = meter.beatsPerBar();
     start = meter.barStart(slot.startBar);
     end = start + static_cast<double>(slot.lengthBars) * barBeats;
+    releaseEnd = end;
+    if (slot.nextStartBar > slot.startBar + slot.lengthBars)
+    {
+        const double slotBeats = meter.barStart(slot.nextStartBar) - start;
+        const double rest = std::clamp(static_cast<double>(settings.rest), 0.0, PhrasePlanner::kMaximumRest);
+        const double gap = std::max(PhrasePlanner::kMinimumGapBeats, std::round(rest * slotBeats));
+        const double nextPickup =
+            static_cast<double>(pickupOf(request, PhrasePlanner::slotAfter(settings, slot))) * PhrasePlanner::kEighthBeats;
+        releaseEnd = std::max(end, meter.barStart(slot.nextStartBar) - std::max(gap, nextPickup));
+    }
     rng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kPhraseStream)};
     velocityRng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kVelocityStream)};
 
@@ -1215,8 +1227,14 @@ bool Builder::refitClimax(std::size_t index) noexcept
                                     LineGenerator::kStepLimitWithoutLeaps * (freeBetween + 1);
     };
 
+    int highestOther = low;
+    if (settings.leaps > 0.0f)
+        for (const Onset& onset : onsets)
+            if (onset.kind != Kind::Free && &onset != &climax)
+                highestOther = std::max(highestOther, onset.pitch);
+
     const PitchClassClasses& classes = classesAt(climax.ppq);
-    for (int pitch = climax.pitch; pitch >= low; --pitch)
+    for (int pitch = climax.pitch; pitch >= highestOther; --pitch)
     {
         const NoteClass noteClass = ChordScaleSelector::classOf(classes, pitch);
         const bool acceptable = noteClass == NoteClass::ChordTone || noteClass == NoteClass::GuideTone ||
@@ -1238,9 +1256,7 @@ bool Builder::refitClimax(std::size_t index) noexcept
 
 void Builder::limitFixedLeaps() noexcept
 {
-    if (settings.leaps > 0.0f)
-        return;
-
+    const int reach = settings.leaps > 0.0f ? kComfortableReach : LineGenerator::kStepLimitWithoutLeaps;
     for (int pass = 0; pass < kLeapRepairPasses; ++pass)
     {
         bool changed = false;
@@ -1255,7 +1271,7 @@ void Builder::limitFixedLeaps() noexcept
 
             const auto earlier = static_cast<std::size_t>(previous);
             const int move = onsets[index].pitch - onsets[earlier].pitch;
-            if (std::abs(move) <= LineGenerator::kStepLimitWithoutLeaps * (freeBetween + 1))
+            if (std::abs(move) <= reach * (freeBetween + 1))
                 continue;
 
             const int toward = move > 0 ? -1 : 1;
@@ -1391,7 +1407,10 @@ void Builder::writeNotes() noexcept
         PlannedNote note;
         note.ppq = onset.ppq;
         note.note = static_cast<std::uint8_t>(std::clamp(onset.pitch, 0, kHighestNote));
-        note.structural = onset.kind == Kind::Target;
+        const bool finalOnChange =
+            onset.kind == Kind::Final &&
+            std::abs(ProgressionTimeline::at(progression, onset.ppq).start - onset.ppq) < kEpsilon;
+        note.structural = onset.kind == Kind::Target || finalOnChange;
         note.finalNote = onset.kind == Kind::Final;
         note.line = onset.line;
 
@@ -1404,10 +1423,9 @@ void Builder::writeNotes() noexcept
         double length = onset.duration;
         if (onset.kind == Kind::Final)
         {
-            length = soundingEnd - onset.ppq;
+            length = (anticipated ? soundingEnd : std::max(soundingEnd, releaseEnd)) - onset.ppq;
             if (anticipated)
-                length += std::min(PhrasePlanner::kMinimumGapBeats,
-                                   static_cast<double>(slot.nextStartBar - slot.startBar - slot.lengthBars) * barBeats);
+                length += std::min(PhrasePlanner::kMinimumGapBeats, meter.barStart(slot.nextStartBar) - end);
         }
         else if (index + 1 < onsets.size())
         {
@@ -1545,15 +1563,13 @@ PhraseSlot PhrasePlanner::slotAt(const ImprovSettings& settings, std::int64_t ba
     const std::int64_t frame = floorDivide(bar, kFrameBars);
     const std::int64_t anchor = frame * kFrameBars;
     const std::int64_t frameEnd = anchor + kFrameBars;
-    const double rest = std::clamp(static_cast<double>(settings.rest), 0.0, 0.75);
-
     std::int64_t start = anchor;
     PhraseSlot slot;
     for (std::int64_t position = 0; position < kPhrasesPerFrame; ++position)
     {
         int length = lengthFor(settings, frame, position, start);
         length = static_cast<int>(std::min<std::int64_t>(length, frameEnd - start));
-        const double gap = rest > 0.0 ? std::max(kMinimumGapBeats, rest * static_cast<double>(length) * barBeats) : 0.0;
+        const double gap = gapBeats(settings, length);
         const auto gapBars = static_cast<std::int64_t>(std::ceil(gap / barBeats - kEpsilon));
         const std::int64_t next = std::min(start + length + gapBars, frameEnd);
 
@@ -1565,6 +1581,15 @@ PhraseSlot PhrasePlanner::slotAt(const ImprovSettings& settings, std::int64_t ba
             break;
     }
     return slot;
+}
+
+double PhrasePlanner::gapBeats(const ImprovSettings& settings, int lengthBars) noexcept
+{
+    const double rest = std::clamp(static_cast<double>(settings.rest), 0.0, kMaximumRest);
+    if (rest <= 0.0)
+        return 0.0;
+    const double phraseBeats = static_cast<double>(lengthBars) * settings.meter.beatsPerBar();
+    return std::max(kMinimumGapBeats, rest / (1.0 - rest) * phraseBeats);
 }
 
 PhraseSlot PhrasePlanner::slotContaining(const ImprovSettings& settings, double ppq) noexcept

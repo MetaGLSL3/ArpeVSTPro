@@ -88,6 +88,7 @@ if(ARPE_BUILD_TESTS)
     target_compile_definitions(ArpeTests PRIVATE $<TARGET_PROPERTY:ArpeVSTPro,COMPILE_DEFINITIONS>
                                          ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets"
                                          ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
+                                         ARPE_IMPROV_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus.txt"
                                          ARPE_SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Scripts")
     if(ARPE_SANITIZE_ADDRESS)
         get_filename_component(ARPE_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)

@@ -20,6 +20,11 @@ int signOf(int value) noexcept
     return (value > 0) - (value < 0);
 }
 
+bool continuesLeap(int previousInterval, int move) noexcept
+{
+    return std::abs(move) > kLeapThreshold && signOf(move) == signOf(previousInterval);
+}
+
 bool recovers(int previousInterval, int move) noexcept
 {
     const int size = std::abs(move);
@@ -183,7 +188,7 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
 
                 cost += parentCost + moveCost(distance);
                 if (afterLeap && !recovers(parent.interval, move))
-                    cost += kRecoveryCost;
+                    cost += kRecoveryCost + (continuesLeap(parent.interval, move) ? kChainedLeapCost : 0.0);
 
                 const auto slot = static_cast<std::size_t>(pitch);
                 if (bestCost[slot] >= kUnreached)
@@ -245,7 +250,7 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                 continue;
             cost += moveCost(std::abs(move));
             if (std::abs(node.interval) > kLeapThreshold && !recovers(node.interval, move))
-                cost += kRecoveryCost;
+                cost += kRecoveryCost + (continuesLeap(node.interval, move) ? kChainedLeapCost : 0.0);
         }
 
         int position = bestCount < kBestPaths ? bestCount : kBestPaths - 1;
