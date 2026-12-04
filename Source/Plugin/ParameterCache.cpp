@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "Core/Improv/IntensityArc.h"
+#include "Plugin/Midi/GeneralMidi.h"
 #include "Core/Improv/PhraseStyle.h"
 
 namespace arpe
@@ -35,10 +36,22 @@ Enum enumOf(int index, int count) noexcept
 constexpr int kChordSourceCount = 2;
 constexpr int kLiveQuantizeCount = 4;
 constexpr int kLeadingModeCount = 3;
-constexpr int kRoutingCount = 3;
+constexpr int kRoutingCount = 4;
 constexpr int kOutputPartCount = 4;
 constexpr int kMidiChannels = 16;
 constexpr std::array<int, 3> kTradeBarChoices{2, 4, 8};
+
+int programOf(PartId part, int index) noexcept
+{
+    if (index <= 0)
+        return kNoProgramChange;
+    if (part == PartId::Drums)
+    {
+        const auto& kits = GeneralMidi::drumKitPrograms();
+        return kits[static_cast<std::size_t>(std::min(index, static_cast<int>(kits.size())) - 1)];
+    }
+    return std::min(index, GeneralMidi::kProgramCount) - 1;
+}
 
 int fillBarsAt(int index) noexcept
 {
@@ -123,13 +136,24 @@ PartSettingsSet ParameterCache::readParts() const noexcept
     PartSettingsSet parts{};
     for (std::size_t part = 0; part < parts.size(); ++part)
     {
-        const auto& values = partValues[part];
-        parts[part].enabled = readBool(values[static_cast<std::size_t>(PartField::Enabled)]);
-        parts[part].mute = readBool(values[static_cast<std::size_t>(PartField::Mute)]);
-        parts[part].solo = readBool(values[static_cast<std::size_t>(PartField::Solo)]);
-        parts[part].channel = std::clamp(readInt(values[static_cast<std::size_t>(PartField::Channel)]), 0, kMidiChannels);
-        parts[part].transpose = readInt(values[static_cast<std::size_t>(PartField::Transpose)]);
-        parts[part].velocityScale = readFraction(values[static_cast<std::size_t>(PartField::Velocity)]);
+        const auto value = [&](PartField field) { return partValues[part][static_cast<std::size_t>(field)]; };
+        const auto midiData = [&](PartField field) { return std::clamp(readInt(value(field)), 0, kHighestMidiNote); };
+        PartSettings& settings = parts[part];
+        settings.enabled = readBool(value(PartField::Enabled));
+        settings.mute = readBool(value(PartField::Mute));
+        settings.solo = readBool(value(PartField::Solo));
+        settings.channel = std::clamp(readInt(value(PartField::Channel)), kFirstPartChannel, kMidiChannels);
+        settings.transpose = readInt(value(PartField::Transpose));
+        settings.velocityScale = readFraction(value(PartField::Velocity));
+        settings.program = programOf(static_cast<PartId>(part), readInt(value(PartField::Program)));
+        settings.bankMsb = midiData(PartField::BankMsb);
+        settings.bankLsb = midiData(PartField::BankLsb);
+        settings.volume = midiData(PartField::Volume);
+        settings.pan = readInt(value(PartField::Pan));
+        settings.instrument = readInt(value(PartField::Instrument));
+        settings.levelDb = read(value(PartField::Level));
+        settings.panInternal = readFraction(value(PartField::PanInternal));
+        settings.reverb = readFraction(value(PartField::Reverb));
     }
     return parts;
 }

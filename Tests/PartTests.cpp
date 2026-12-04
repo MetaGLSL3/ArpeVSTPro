@@ -97,7 +97,7 @@ TEST_CASE("the part parameters fill the part settings", "[parts]")
     {
         CHECK_FALSE(part.mute);
         CHECK_FALSE(part.solo);
-        CHECK(part.channel == arpe::kAutomaticChannel);
+        CHECK(part.program == arpe::kNoProgramChange);
         CHECK(part.transpose == 0);
         CHECK(part.velocityScale == 1.0f);
     }
@@ -150,9 +150,10 @@ TEST_CASE("outputPart maps to part mutes", "[parts]")
     CHECK(audible(PartId::Improv));
 }
 
-TEST_CASE("a part channel overrides the routing", "[parts]")
+TEST_CASE("custom routing uses the part channels", "[parts]")
 {
     constexpr float kForcedChannel = 7.0f;
+    constexpr float kCustomRouting = 3.0f;
 
     arpetest::PluginRig automatic;
     automatic.onlyPart(arpetest::Ids::arpOn);
@@ -161,12 +162,14 @@ TEST_CASE("a part channel overrides the routing", "[parts]")
 
     arpetest::PluginRig forced;
     forced.onlyPart(arpetest::Ids::arpOn);
+    forced.set(arpetest::Ids::routing, kCustomRouting);
     forced.set(partId(PartId::Arp, PartField::Channel), kForcedChannel);
     forced.runSeconds(kPlaySeconds);
     CHECK(forced.noteOnChannels() == std::set<int>{7});
 
     arpetest::PluginRig voices;
     voices.onlyPart(arpetest::Ids::voicesOn);
+    voices.set(arpetest::Ids::routing, kCustomRouting);
     voices.set(partId(PartId::Voices, PartField::Channel), kForcedChannel);
     voices.runSeconds(kPlaySeconds);
     CHECK(voices.noteOnChannels() == std::set<int>{7});

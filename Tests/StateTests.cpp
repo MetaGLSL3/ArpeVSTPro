@@ -18,7 +18,7 @@
 namespace
 {
 constexpr int kVersionOneCount = 46;
-constexpr int kVersionTwoCount = 64;
+constexpr int kVersionTwoCount = 118;
 constexpr int kRandomTreeCount = 10000;
 constexpr std::uint64_t kFuzzSeed = 20260;
 constexpr int kMaximumDepth = 3;
@@ -241,7 +241,7 @@ TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[sta
     load(*rig.processor, binaryOf(*xml));
     CHECK(valueOf(*rig.processor, arpetest::Ids::improvOn) == 1.0f);
     CHECK(valueOf(*rig.processor, arpetest::Ids::meter) == static_cast<float>(arpe::MeterKind::FourFour));
-    CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel)) == 0.0f);
+    CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel)) == 1.0f);
     CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Bass, arpe::PartField::Enabled)) == 0.0f);
     CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Velocity)) == 100.0f);
 

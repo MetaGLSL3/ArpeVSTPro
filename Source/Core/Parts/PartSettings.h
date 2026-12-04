@@ -7,7 +7,9 @@
 
 namespace arpe
 {
-inline constexpr int kAutomaticChannel = 0;
+inline constexpr int kFirstPartChannel = 1;
+inline constexpr int kNoProgramChange = -1;
+inline constexpr int kDefaultPartVolume = 100;
 inline constexpr int kLowestMidiNote = 0;
 inline constexpr int kHighestMidiNoteNumber = 127;
 inline constexpr int kLowestMidiVelocity = 1;
@@ -19,9 +21,18 @@ struct PartSettings
     bool enabled = false;
     bool mute = false;
     bool solo = false;
-    int channel = kAutomaticChannel;
+    int channel = kFirstPartChannel;
     int transpose = 0;
     float velocityScale = 1.0f;
+    int program = kNoProgramChange;
+    int bankMsb = 0;
+    int bankLsb = 0;
+    int volume = kDefaultPartVolume;
+    int pan = 0;
+    int instrument = 0;
+    float levelDb = 0.0f;
+    float panInternal = 0.0f;
+    float reverb = 0.0f;
 
     friend bool operator==(const PartSettings&, const PartSettings&) = default;
 };
@@ -31,7 +42,7 @@ using PartSettingsSet = std::array<PartSettings, kPartCount>;
 struct PartRoute
 {
     bool audible = false;
-    int channel = kAutomaticChannel;
+    int channel = kFirstPartChannel;
     int transpose = 0;
 
     friend bool operator==(const PartRoute&, const PartRoute&) = default;

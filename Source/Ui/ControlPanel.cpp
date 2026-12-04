@@ -4,6 +4,7 @@
 #include "Plugin/PluginProcessor.h"
 #include "Ui/ImprovPanel.h"
 #include "Ui/MetalLookAndFeel.h"
+#include "Ui/MixerPanel.h"
 
 namespace arpe
 {
@@ -95,6 +96,7 @@ ControlPanel::ControlPanel(PluginProcessor& processor, MetalLookAndFeel& theme) 
     tabs.addTab("Harmony", tabColour, new ParameterSection(state, harmonyParameters(), theme), true);
     tabs.addTab("Arp", tabColour, new ParameterSection(state, arpParameters(), theme), true);
     tabs.addTab("Improv", tabColour, new ImprovTab(processor, theme), true);
+    tabs.addTab("Mixer", tabColour, new MixerTab(state, theme), true);
     tabs.addTab("Output", tabColour, new ParameterSection(state, outputParameters(), theme), true);
     for (int index = 0; index < tabs.getNumTabs(); ++index)
     {

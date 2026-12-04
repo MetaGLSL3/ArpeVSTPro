@@ -594,8 +594,11 @@ TEST_CASE("drum notes play on channel 10 unless the part channel is changed", "[
         if (routing >= 0)
             rig.set(arpe::ParameterIds::routing, static_cast<float>(routing));
         else
+        {
+            rig.set(arpe::ParameterIds::routing, static_cast<float>(arpe::MidiRouting::Custom));
             rig.set(arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Channel),
                     static_cast<float>(kForcedChannel));
+        }
         rig.runSeconds(4.0);
         INFO("routing " << routing);
         REQUIRE(rig.noteOnCount() >= 16);

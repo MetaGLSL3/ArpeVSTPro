@@ -18,6 +18,9 @@ inline const juce::Colour accentAmber{0xffffb347};
 inline const juce::Colour arpCyan{0xff38d9ff};
 inline const juce::Colour improvMagenta{0xffff4fa3};
 inline const juce::Colour targetGreen{0xff7cffb2};
+inline const std::array<juce::Colour, 6> parts{juce::Colour{0xffffb347}, juce::Colour{0xff38d9ff},
+                                              juce::Colour{0xffff4fa3}, juce::Colour{0xff7cffb2},
+                                              juce::Colour{0xffc58bff}, juce::Colour{0xffff7a5c}};
 inline const std::array<juce::Colour, 8> voices{juce::Colour{0xffffb347}, juce::Colour{0xffffd966},
                                                juce::Colour{0xffb8f26b}, juce::Colour{0xff5fe3c0},
                                                juce::Colour{0xff5bc8ff}, juce::Colour{0xff8f9bff},

@@ -26,6 +26,8 @@ constexpr std::uint8_t kNoteOffStatus = 0x80;
 constexpr std::uint8_t kNoteOnStatus = 0x90;
 constexpr std::uint8_t kControllerStatus = 0xB0;
 constexpr std::uint8_t kPitchBendStatus = 0xE0;
+constexpr std::uint8_t kProgramChangeStatus = 0xC0;
+constexpr int kProgramMessageBytes = 2;
 constexpr int kDataMask = 0x7F;
 constexpr int kDataBits = 7;
 constexpr int kNoteMessageBytes = 3;
@@ -106,6 +108,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     pullProgression();
     if (releaseRequested.exchange(false))
         engine.requestRelease();
+    if (programResendRequested.exchange(false))
+        engine.requestProgramResend();
 
     const EngineSettings settings = cache.build();
     outputMidi.clear();
@@ -165,6 +169,7 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
     engine.setLeadInput(chunkLeads.begin(), static_cast<int>(chunkLeads.size()));
     const auto budget = static_cast<std::size_t>(std::max(0, kMaxOutputEvents - outputEventCount));
     engine.process(settings, host, numSamples, budget, messages);
+    appendControls(engine.programMessages(), position);
     appendMessages(messages, position);
     appendControls(engine.controlMessages(), position);
 
@@ -195,6 +200,15 @@ void PluginProcessor::appendControls(const MidiControlMessages& controls, int po
             return;
         const auto channelBits = static_cast<std::uint8_t>((control.channel - kFirstChannel) & kChannelMask);
         std::uint8_t bytes[kNoteMessageBytes]{};
+        if (control.kind == ControlKind::ProgramChange)
+        {
+            const std::uint8_t program[kProgramMessageBytes]{
+                static_cast<std::uint8_t>(kProgramChangeStatus | channelBits),
+                static_cast<std::uint8_t>(control.number & kDataMask)};
+            outputMidi.addEvent(program, kProgramMessageBytes, position + control.sampleOffset);
+            ++outputEventCount;
+            continue;
+        }
         if (control.kind == ControlKind::PitchBend)
         {
             bytes[kStatusByte] = static_cast<std::uint8_t>(kPitchBendStatus | channelBits);
@@ -346,6 +360,7 @@ PluginState PluginProcessor::currentState()
 void PluginProcessor::applyState(const PluginState& restored)
 {
     state.replaceState(restored.parameters);
+    programResendRequested.store(true);
     progressionModelText = restored.progressionText;
     sections = restored.sections;
     if (restored.uiScale.has_value())

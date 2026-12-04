@@ -15,29 +15,12 @@
 #include "Core/Snapshot/ChordVoiceSnapshot.h"
 #include "Core/Snapshot/NoteVisualEvent.h"
 #include "Core/Theory/KeyAnalyzer.h"
+#include "Plugin/Midi/ProgramChangeSender.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/TransportClock.h"
 
 namespace arpe
 {
-enum class ControlKind : std::uint8_t
-{
-    PitchBend,
-    Controller
-};
-
-struct MidiControlMessage
-{
-    int sampleOffset;
-    std::uint8_t channel;
-    ControlKind kind;
-    std::uint8_t number;
-    int value;
-};
-
-inline constexpr int kMaxControlMessages = 512;
-using MidiControlMessages = FixedVector<MidiControlMessage, kMaxControlMessages>;
-
 class PerformanceEngine
 {
 public:
@@ -58,6 +41,9 @@ public:
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
     void setLeadInput(const LeadEvent* events, int count) noexcept;
     const MidiControlMessages& controlMessages() const noexcept { return controls; }
+    const MidiControlMessages& programMessages() const noexcept { return programs; }
+    void requestProgramResend() noexcept { programSender.requestResend(); }
+    static PartPrograms programsOf(const EngineSettings& settings) noexcept;
     const ImprovEngine& improvEngine() const noexcept { return improv; }
 
     void beginBlock() noexcept { visuals.clear(); }
@@ -130,6 +116,8 @@ private:
     StageEvents improvEvents;
     FixedVector<LeadEvent, kMaxLeadEvents> leadInput;
     MidiControlMessages controls;
+    MidiControlMessages programs;
+    ProgramChangeSender programSender;
     Chord improvChord{};
     bool hasImprovChord = false;
     std::int64_t improvSample = 0;

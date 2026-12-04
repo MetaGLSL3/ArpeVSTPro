@@ -124,6 +124,7 @@ private:
     float scale = 1.0f;
     std::unique_ptr<juce::FileChooser> presetChooser;
     std::atomic<bool> releaseRequested{false};
+    std::atomic<bool> programResendRequested{false};
     ReleaseSink releaseSink;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)

@@ -1,10 +1,13 @@
 #include "Plugin/Parameters.h"
 
+#include <array>
 #include <memory>
 #include <utility>
 
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/CompEngine.h"
+#include "Plugin/Midi/GeneralMidi.h"
+#include "Plugin/Sound/InstrumentId.h"
 
 namespace arpe
 {
@@ -119,11 +122,22 @@ constexpr int kByPartRouting = 0;
 constexpr int kAllParts = 0;
 constexpr int kFourFourMeter = static_cast<int>(MeterKind::FourFour);
 
-constexpr int kMinimumPartChannel = 0;
+constexpr int kMinimumPartChannel = 1;
 constexpr int kMaximumPartChannel = 16;
+constexpr std::array<int, kPartCount> kDefaultPartChannels{3, 1, 2, 4, 5, 10};
 constexpr int kMaximumTranspose = 24;
-constexpr float kMaximumVelocityScalePercent = 200.0f;
+constexpr float kMinimumVelocityScalePercent = 25.0f;
+constexpr float kMaximumVelocityScalePercent = 150.0f;
 constexpr float kDefaultVelocityScalePercent = 100.0f;
+constexpr int kMaximumMidiData = 127;
+constexpr int kDefaultMidiVolume = 100;
+constexpr int kMinimumMidiPan = -64;
+constexpr int kMaximumMidiPan = 63;
+constexpr float kMinimumLevelDb = -60.0f;
+constexpr float kMaximumLevelDb = 6.0f;
+constexpr float kLevelStepDb = 0.1f;
+constexpr float kInternalPanLimit = 100.0f;
+constexpr float kDefaultReverbPercent = 15.0f;
 
 constexpr int kWholeDecimals = 0;
 constexpr int kTenthDecimals = 1;
@@ -180,6 +194,28 @@ juce::StringArray drumGrooveNames()
 {
     return {"Swing", "Jazz Brushes", "Bossa",  "Samba", "Funk",          "Pop",         "Rock",
             "Half-Time", "Shuffle", "Ballad", "Lo-Fi", "Ambient Pulse", "Follow Style"};
+}
+
+juce::StringArray programNames(PartId partId)
+{
+    juce::StringArray names{"None"};
+    if (partId == PartId::Drums)
+    {
+        for (const auto name : GeneralMidi::drumKitNames())
+            names.add(juce::String(name.data(), name.size()));
+        return names;
+    }
+    for (const auto name : GeneralMidi::programNames())
+        names.add(juce::String(name.data(), name.size()));
+    return names;
+}
+
+juce::StringArray instrumentNames()
+{
+    juce::StringArray names;
+    for (const auto name : kInstrumentNames)
+        names.add(juce::String(name.data(), name.size()));
+    return names;
 }
 
 juce::StringArray interactionNames()
@@ -272,9 +308,27 @@ const char* fieldSuffix(PartField field) noexcept
     case PartField::Transpose:
         return "Transpose";
     case PartField::Velocity:
+        return "VelocityScale";
+    case PartField::Program:
+        return "Program";
+    case PartField::BankMsb:
+        return "BankMsb";
+    case PartField::BankLsb:
+        return "BankLsb";
+    case PartField::Volume:
+        return "Volume";
+    case PartField::Pan:
+        return "Pan";
+    case PartField::Instrument:
+        return "Instrument";
+    case PartField::Level:
+        return "Level";
+    case PartField::PanInternal:
+        return "PanInternal";
+    case PartField::Reverb:
         break;
     }
-    return "VelocityScale";
+    return "Reverb";
 }
 
 ParameterSpec toggle(const juce::String& id, const juce::String& name, bool defaultValue,
@@ -344,11 +398,29 @@ void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
     table.push_back(toggle(id(PartField::Mute), title + " Mute", false, ParameterIds::kVersionTwo));
     table.push_back(toggle(id(PartField::Solo), title + " Solo", false, ParameterIds::kVersionTwo));
     table.push_back(integer(id(PartField::Channel), title + " Channel", kMinimumPartChannel, kMaximumPartChannel,
-                            kMinimumPartChannel, ParameterIds::kVersionTwo));
+                            kDefaultPartChannels[indexOf(partId)], ParameterIds::kVersionTwo));
     table.push_back(integer(id(PartField::Transpose), title + " Transpose", -kMaximumTranspose, kMaximumTranspose, 0,
                             ParameterIds::kVersionTwo));
-    table.push_back(percent(id(PartField::Velocity), title + " Velocity Scale", kNoPercent,
+    table.push_back(percent(id(PartField::Velocity), title + " Velocity Scale", kMinimumVelocityScalePercent,
                             kMaximumVelocityScalePercent, kDefaultVelocityScalePercent, ParameterIds::kVersionTwo));
+    table.push_back(choice(id(PartField::Program), title + " Program", programNames(partId), 0,
+                           ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::BankMsb), title + " Bank MSB", 0, kMaximumMidiData, 0,
+                            ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::BankLsb), title + " Bank LSB", 0, kMaximumMidiData, 0,
+                            ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::Volume), title + " MIDI Volume", 0, kMaximumMidiData, kDefaultMidiVolume,
+                            ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::Pan), title + " MIDI Pan", kMinimumMidiPan, kMaximumMidiPan, 0,
+                            ParameterIds::kVersionTwo));
+    table.push_back(choice(id(PartField::Instrument), title + " Instrument", instrumentNames(),
+                           static_cast<int>(kDefaultInstruments[indexOf(partId)]), ParameterIds::kVersionTwo));
+    table.push_back(number(id(PartField::Level), title + " Level", kMinimumLevelDb, kMaximumLevelDb, 0.0f,
+                           kLevelStepDb, kLinearSkew, kTenthDecimals, kDecibelLabel, ParameterIds::kVersionTwo));
+    table.push_back(percent(id(PartField::PanInternal), title + " Pan", -kInternalPanLimit, kInternalPanLimit, 0.0f,
+                            ParameterIds::kVersionTwo));
+    table.push_back(percent(id(PartField::Reverb), title + " Reverb", kNoPercent, kFullPercent, kDefaultReverbPercent,
+                            ParameterIds::kVersionTwo));
 }
 
 std::unique_ptr<juce::RangedAudioParameter> parameterFor(const ParameterSpec& spec)
@@ -440,7 +512,7 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(integer(Ids::seed, "Seed", kMinimumSeed, kMaximumSeed, kDefaultSeed));
     table.push_back(toggle(Ids::seedLock, "Lock Seed", true));
 
-    table.push_back(choice(Ids::routing, "MIDI Routing", {"By Part", "By Voice", "Single Channel"}, kByPartRouting));
+    table.push_back(choice(Ids::routing, "MIDI Routing", {"By Part", "By Voice", "Single Channel", "Custom"}, kByPartRouting));
     table.push_back(choice(Ids::outputPart, "Output Parts", {"All", "Voices", "Arp", "Improv"}, kAllParts));
     table.push_back(toggle(Ids::synthOn, "Preview Synth", synthOnByDefault));
     table.push_back(percent(Ids::synthTone, "Tone", kNoPercent, kFullPercent, kDefaultTonePercent));

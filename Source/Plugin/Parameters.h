@@ -15,7 +15,8 @@ enum class MidiRouting : std::uint8_t
 {
     ByPart,
     ByVoice,
-    SingleChannel
+    SingleChannel,
+    Custom
 };
 
 enum class OutputPart : std::uint8_t
@@ -33,10 +34,19 @@ enum class PartField : std::uint8_t
     Solo,
     Channel,
     Transpose,
-    Velocity
+    Velocity,
+    Program,
+    BankMsb,
+    BankLsb,
+    Volume,
+    Pan,
+    Instrument,
+    Level,
+    PanInternal,
+    Reverb
 };
 
-inline constexpr int kPartFieldCount = 6;
+inline constexpr int kPartFieldCount = 15;
 
 namespace ParameterIds
 {

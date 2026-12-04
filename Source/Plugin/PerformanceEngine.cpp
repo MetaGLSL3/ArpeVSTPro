@@ -17,7 +17,7 @@ namespace arpe
 namespace
 {
 constexpr std::array<int, kPartCount> kPartChannels{3, 1, 2, 4, 5, 10};
-constexpr std::array<int, kPartCount> kVoiceRoutingChannels{1, 9, 10, 11, 12, 13};
+constexpr std::array<int, kPartCount> kVoiceRoutingChannels{1, 9, 10, 4, 5, 10};
 constexpr int kSingleChannel = 1;
 constexpr int kFirstChannel = 1;
 constexpr int kReleaseFirst = 0;
@@ -38,6 +38,7 @@ int PerformanceEngine::channelFor(MidiRouting routing, PartId part, int voice) n
     case MidiRouting::ByVoice:
         return part == PartId::Voices ? kFirstChannel + voice : kVoiceRoutingChannels[indexOf(part)];
     case MidiRouting::SingleChannel:
+    case MidiRouting::Custom:
         break;
     }
     return kSingleChannel;
@@ -45,9 +46,32 @@ int PerformanceEngine::channelFor(MidiRouting routing, PartId part, int voice) n
 
 int PerformanceEngine::channelOf(const EngineSettings& settings, PartId part, int voice) noexcept
 {
-    const int forced = settings.parts[indexOf(part)].channel;
-    return forced != kAutomaticChannel ? forced : channelFor(settings.routing, part, voice);
+    if (settings.routing == MidiRouting::Custom)
+        return settings.parts[indexOf(part)].channel;
+    return channelFor(settings.routing, part, voice);
 }
+PartPrograms PerformanceEngine::programsOf(const EngineSettings& settings) noexcept
+{
+    PartPrograms result{};
+    for (int index = 0; index < kPartCount; ++index)
+    {
+        const auto part = static_cast<PartId>(index);
+        const PartSettings& source = settings.parts[indexOf(part)];
+        PartProgram& program = result[indexOf(part)];
+        program.active = source.enabled;
+        program.program = source.program;
+        program.bankMsb = source.bankMsb;
+        program.bankLsb = source.bankLsb;
+        program.volume = source.volume;
+        program.pan = source.pan;
+        const bool perVoice = part == PartId::Voices && settings.routing == MidiRouting::ByVoice;
+        const int channelCount = perVoice ? std::clamp(settings.voicing.voiceCount, 1, kMaxVoices) : 1;
+        for (int voice = 0; voice < channelCount; ++voice)
+            program.channels.push_back(channelOf(settings, part, voice));
+    }
+    return result;
+}
+
 void PerformanceEngine::prepare(double newSampleRate) noexcept
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : sampleRate;
@@ -122,6 +146,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
 {
     scheduler.setMessageBudget(messageBudget);
     controls.clear();
+    programs.clear();
     settingsBpm = settings.bpm;
 
     const PartRouteSet newRoutes = routesOf(settings.parts);
@@ -140,6 +165,10 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
 
     applySettings(settings);
     clockBlock = clock.advance(host, settings.hostSync, settings.bpm, settings.play, numSamples, settings.meter);
+
+    if (clockBlock.isPlaying && !wasPlaying)
+        programSender.requestResend();
+    programSender.send(programsOf(settings), programs);
 
     const bool stopped = wasPlaying && !clockBlock.isPlaying;
     if (clockBlock.didJump || stopped)
