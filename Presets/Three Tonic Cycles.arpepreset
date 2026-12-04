@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ArpeVSTProState schema="1">
+  <Parameters>
+    <PARAM id="play" value="0"/>
+    <PARAM id="hostSync" value="1"/>
+    <PARAM id="bpm" value="160"/>
+    <PARAM id="chordSource" value="0"/>
+    <PARAM id="liveQuantize" value="1"/>
+    <PARAM id="voiceCount" value="4"/>
+    <PARAM id="lowNote" value="48"/>
+    <PARAM id="highNote" value="84"/>
+    <PARAM id="leadingMode" value="1"/>
+    <PARAM id="temperature" value="1"/>
+    <PARAM id="pathSpan" value="0.5"/>
+    <PARAM id="pathRate" value="5"/>
+    <PARAM id="voicesOn" value="1"/>
+    <PARAM id="arpOn" value="1"/>
+    <PARAM id="arpMode" value="9"/>
+    <PARAM id="arpRate" value="2"/>
+    <PARAM id="arpOctaves" value="1"/>
+    <PARAM id="arpGate" value="70"/>
+    <PARAM id="arpRatchet" value="1"/>
+    <PARAM id="arpVelocity" value="1"/>
+    <PARAM id="swing" value="0"/>
+    <PARAM id="improvOn" value="1"/>
+    <PARAM id="improvRate" value="2"/>
+    <PARAM id="density" value="60"/>
+    <PARAM id="tension" value="55"/>
+    <PARAM id="chromatic" value="25"/>
+    <PARAM id="approach" value="1"/>
+    <PARAM id="phraseBars" value="2"/>
+    <PARAM id="rest" value="25"/>
+    <PARAM id="improvLow" value="60"/>
+    <PARAM id="improvHigh" value="96"/>
+    <PARAM id="seed" value="1959"/>
+    <PARAM id="seedLock" value="1"/>
+    <PARAM id="routing" value="0"/>
+    <PARAM id="outputPart" value="0"/>
+    <PARAM id="synthOn" value="1"/>
+    <PARAM id="synthTone" value="60"/>
+    <PARAM id="volume" value="-12"/>
+    <PARAM id="voice1Style" value="0"/>
+    <PARAM id="voice2Style" value="0"/>
+    <PARAM id="voice3Style" value="0"/>
+    <PARAM id="voice4Style" value="0"/>
+    <PARAM id="voice5Style" value="0"/>
+    <PARAM id="voice6Style" value="0"/>
+    <PARAM id="voice7Style" value="0"/>
+    <PARAM id="voice8Style" value="0"/>
+  </Parameters>
+  <Progression text="Bmaj7:2 D7:2 Gmaj7:2 Bb7:2 Ebmaj7 Am7:2 D7:2 Gmaj7:2 Bb7:2 Ebmaj7:2 F#7:2 Bmaj7 Fm7:2 Bb7:2 Ebmaj7 Am7:2 D7:2 Gmaj7 C#m7:2 F#7:2 Bmaj7 Fm7:2 Bb7:2 Ebmaj7 C#m7:2 F#7:2"/>
+</ArpeVSTProState>

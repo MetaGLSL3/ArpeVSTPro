@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ArpeVSTProState schema="1">
+  <Parameters>
+    <PARAM id="play" value="0"/>
+    <PARAM id="hostSync" value="1"/>
+    <PARAM id="bpm" value="90"/>
+    <PARAM id="chordSource" value="0"/>
+    <PARAM id="liveQuantize" value="1"/>
+    <PARAM id="voiceCount" value="6"/>
+    <PARAM id="lowNote" value="40"/>
+    <PARAM id="highNote" value="88"/>
+    <PARAM id="leadingMode" value="1"/>
+    <PARAM id="temperature" value="1"/>
+    <PARAM id="pathSpan" value="0.5"/>
+    <PARAM id="pathRate" value="5"/>
+    <PARAM id="voicesOn" value="1"/>
+    <PARAM id="arpOn" value="1"/>
+    <PARAM id="arpMode" value="5"/>
+    <PARAM id="arpRate" value="5"/>
+    <PARAM id="arpOctaves" value="3"/>
+    <PARAM id="arpGate" value="70"/>
+    <PARAM id="arpRatchet" value="1"/>
+    <PARAM id="arpVelocity" value="3"/>
+    <PARAM id="swing" value="0"/>
+    <PARAM id="improvOn" value="1"/>
+    <PARAM id="improvRate" value="5"/>
+    <PARAM id="density" value="30"/>
+    <PARAM id="tension" value="35"/>
+    <PARAM id="chromatic" value="10"/>
+    <PARAM id="approach" value="1"/>
+    <PARAM id="phraseBars" value="4"/>
+    <PARAM id="rest" value="25"/>
+    <PARAM id="improvLow" value="60"/>
+    <PARAM id="improvHigh" value="96"/>
+    <PARAM id="seed" value="314"/>
+    <PARAM id="seedLock" value="1"/>
+    <PARAM id="routing" value="0"/>
+    <PARAM id="outputPart" value="0"/>
+    <PARAM id="synthOn" value="1"/>
+    <PARAM id="synthTone" value="60"/>
+    <PARAM id="volume" value="-12"/>
+    <PARAM id="voice1Style" value="2"/>
+    <PARAM id="voice2Style" value="2"/>
+    <PARAM id="voice3Style" value="2"/>
+    <PARAM id="voice4Style" value="2"/>
+    <PARAM id="voice5Style" value="2"/>
+    <PARAM id="voice6Style" value="2"/>
+    <PARAM id="voice7Style" value="0"/>
+    <PARAM id="voice8Style" value="0"/>
+  </Parameters>
+  <Progression text="Dm Bb F C/E Dm Bb C:8"/>
+</ArpeVSTProState>

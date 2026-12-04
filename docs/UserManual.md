@@ -37,7 +37,8 @@ Every control shows a tooltip when the mouse rests on it, has an accessible titl
 | Panic | Releases every sounding note at once. |
 | About (i) | Shows the version, the copyright, the license summary and the third-party notices. |
 
-Presets store every parameter and the progression. They do not store the window size.
+Presets store every parameter and the progression. They do not store the window size. The installer adds 20 factory
+presets to the same folder and never overwrites a file that already exists there.
 
 ## Chord strip
 

@@ -20,6 +20,7 @@ WizardBackImageFile=Art\back.png
 WizardImageFile=Art\side.png
 WizardSmallImageFile=Art\small.png
 DisableWelcomePage=no
+UsedUserAreasWarning=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -37,6 +38,7 @@ Source: "..\build\release\ArpeVSTPro_artefacts\Release\VST3\ArpeVST Pro.vst3\*";
 Source: "..\build\release\ArpeVSTPro_artefacts\Release\Standalone\ArpeVST Pro.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Presets\*.arpepreset"; DestDir: "{userdocs}\ArpeVST Pro\Presets"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "Art\button_*.bmp"; Flags: dontcopy
 
 [Icons]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 20 factory presets, installed in `Documents/ArpeVST Pro/Presets`.
+
 ## 1.0.0
 
 First release, as an unsigned Windows installer `ArpeVSTPro-1.0.0-Setup.exe` that installs the VST3 plug-in and the

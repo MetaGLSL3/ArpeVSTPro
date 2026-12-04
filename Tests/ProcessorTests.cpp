@@ -747,6 +747,56 @@ TEST_CASE("user presets round trip through an arpepreset file", "[processor][sta
     CHECK(file.deleteFile());
 }
 
+TEST_CASE("factory preset files load every parameter and play", "[processor][state]")
+{
+    constexpr int kMinimumPresetCount = 20;
+    constexpr double kPlaySeconds = 4.0;
+    constexpr float kTolerance = 0.001f;
+
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const juce::File folder{ARPE_PRESET_DIR};
+    const auto files = folder.findChildFiles(juce::File::findFiles, false,
+                                             "*" + arpe::StateSerializer::presetExtension);
+    REQUIRE(files.size() >= kMinimumPresetCount);
+
+    for (const auto& file : files)
+    {
+        INFO(file.getFileName());
+        const auto xml = juce::XmlDocument::parse(file);
+        REQUIRE(xml != nullptr);
+        const auto* stored = xml->getChildByName("Parameters");
+        REQUIRE(stored != nullptr);
+
+        PluginRig rig;
+        REQUIRE(rig.processor->loadPreset(file));
+
+        for (auto* parameter : rig.processor->getParameters())
+        {
+            const auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+            REQUIRE(ranged != nullptr);
+            INFO(ranged->getParameterID());
+            const auto* element = stored->getChildByAttribute("id", ranged->getParameterID());
+            REQUIRE(element != nullptr);
+            const auto expected = static_cast<float>(element->getDoubleAttribute("value"));
+            CHECK(std::abs(ranged->convertFrom0to1(ranged->getValue()) - expected) < kTolerance);
+        }
+
+        CHECK(rig.processor->progressionText() ==
+              arpe::StateSerializer::canonicalProgression(
+                  xml->getChildByName("Progression")->getStringAttribute("text")));
+
+        const bool followsProgression =
+            rig.processor->parameters().getRawParameterValue(Ids::chordSource)->load() == 0.0f;
+        if (followsProgression)
+        {
+            rig.set(Ids::hostSync, 0.0f);
+            rig.set(Ids::play, 1.0f);
+            rig.runSeconds(kPlaySeconds);
+            CHECK(rig.noteOnCount() > 0);
+        }
+    }
+}
+
 namespace
 {
 constexpr std::uint32_t kNoteMask = 0x7F;

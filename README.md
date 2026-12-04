@@ -38,7 +38,7 @@ moving voices and an improvised melody. Everything is drawn in motion on a real-
 - Real-time canvas with the harmonic grid, voice trails, planned voice paths, arpeggio arcs, improvisation comets and
   playhead glows.
 - Brushed metal editor, resizable from 75 % to 200 %, with full keyboard navigation and tooltips.
-- Presets saved in `Documents/ArpeVST Pro/Presets`.
+- 20 factory presets, from jazz ii-V-I to ambient, trance and live chord arpeggiation, installed with your own presets in `Documents/ArpeVST Pro/Presets`.
 
 ## Screenshots
 
