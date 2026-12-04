@@ -41,6 +41,8 @@ constexpr float kDefaultTensionPercent = 50.0f;
 constexpr float kDefaultChromaticPercent = 20.0f;
 constexpr float kDefaultRestPercent = 25.0f;
 constexpr float kDefaultTonePercent = 60.0f;
+constexpr float kDefaultSyncopationPercent = 35.0f;
+constexpr float kDefaultRhythmVarietyPercent = 50.0f;
 
 constexpr int kMinimumOctaves = 1;
 constexpr int kMaximumOctaves = 4;
@@ -352,6 +354,10 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
                            kLinearSkew, kTenthDecimals, kDecibelLabel));
 
     table.push_back(choice(Ids::meter, "Meter", meterNames(), kFourFourMeter, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvSyncopation, "Syncopation", kNoPercent, kFullPercent,
+                            kDefaultSyncopationPercent, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvRhythmVariety, "Rhythm Variety", kNoPercent, kFullPercent,
+                            kDefaultRhythmVarietyPercent, Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
 

@@ -613,6 +613,26 @@
       ]
     },
     {
+      "id": "improvSyncopation",
+      "name": "Syncopation",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 35.0,
+      "choices": []
+    },
+    {
+      "id": "improvRhythmVariety",
+      "name": "Rhythm Variety",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,

@@ -82,6 +82,8 @@ inline constexpr const char* synthOn = "synthOn";
 inline constexpr const char* synthTone = "synthTone";
 inline constexpr const char* volume = "volume";
 inline constexpr const char* meter = "meter";
+inline constexpr const char* improvSyncopation = "improvSyncopation";
+inline constexpr const char* improvRhythmVariety = "improvRhythmVariety";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

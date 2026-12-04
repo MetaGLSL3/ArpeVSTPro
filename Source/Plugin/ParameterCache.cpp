@@ -67,7 +67,9 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       seed(rawValue(state, ParameterIds::seed)), seedLock(rawValue(state, ParameterIds::seedLock)),
       routing(rawValue(state, ParameterIds::routing)), outputPart(rawValue(state, ParameterIds::outputPart)),
       synthOn(rawValue(state, ParameterIds::synthOn)), synthTone(rawValue(state, ParameterIds::synthTone)),
-      volume(rawValue(state, ParameterIds::volume)), meter(rawValue(state, ParameterIds::meter))
+      volume(rawValue(state, ParameterIds::volume)), meter(rawValue(state, ParameterIds::meter)),
+      improvSyncopation(rawValue(state, ParameterIds::improvSyncopation)),
+      improvRhythmVariety(rawValue(state, ParameterIds::improvRhythmVariety))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -170,6 +172,8 @@ EngineSettings ParameterCache::build() const noexcept
     muteOutsideOutputPart(settings.parts, enumOf<OutputPart>(readInt(outputPart), kOutputPartCount));
     settings.meter = Meter{enumOf<MeterKind>(readInt(meter), kMeterCount)};
     settings.improv.meter = settings.meter;
+    settings.improv.syncopation = readFraction(improvSyncopation);
+    settings.improv.rhythmVariety = readFraction(improvRhythmVariety);
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);
     settings.outputGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);

@@ -18,7 +18,7 @@
 namespace
 {
 constexpr int kVersionOneCount = 46;
-constexpr int kVersionTwoCount = 34;
+constexpr int kVersionTwoCount = 36;
 constexpr int kRandomTreeCount = 10000;
 constexpr std::uint64_t kFuzzSeed = 20260;
 constexpr int kMaximumDepth = 3;

@@ -89,6 +89,8 @@ private:
     Value synthTone;
     Value volume;
     Value meter;
+    Value improvSyncopation;
+    Value improvRhythmVariety;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }
