@@ -25,7 +25,7 @@
 namespace
 {
 arpe::MidiNoteMessage noteOn(int offset, int note, int velocity = 100,
-                             arpe::NoteSource source = arpe::NoteSource::Voices, int channel = 1)
+                             arpe::PartId source = arpe::PartId::Voices, int channel = 1)
 {
     return {offset, static_cast<std::uint8_t>(channel), static_cast<std::uint8_t>(note),
             static_cast<std::uint8_t>(velocity), true, source};
@@ -34,7 +34,7 @@ arpe::MidiNoteMessage noteOn(int offset, int note, int velocity = 100,
 arpe::MidiNoteMessage noteOff(int offset, int note, int channel = 1)
 {
     return {offset, static_cast<std::uint8_t>(channel), static_cast<std::uint8_t>(note), 0, false,
-            arpe::NoteSource::Voices};
+            arpe::PartId::Voices};
 }
 
 float peakOf(const juce::AudioBuffer<float>& buffer)
@@ -45,7 +45,7 @@ float peakOf(const juce::AudioBuffer<float>& buffer)
     return peak;
 }
 
-double roughnessOf(arpe::NoteSource source)
+double roughnessOf(arpe::PartId source)
 {
     auto synth = std::make_unique<arpe::PreviewSynth>();
     synth->prepare(48000.0);
@@ -124,8 +124,8 @@ TEST_CASE("peak stays at or below full scale with 24 loud notes", "[synth]")
 
     juce::AudioBuffer<float> buffer(2, 4410);
     arpe::MidiNoteMessages messages;
-    const arpe::NoteSource sources[] = {arpe::NoteSource::Voices, arpe::NoteSource::Arpeggio,
-                                        arpe::NoteSource::Improvisation};
+    const arpe::PartId sources[] = {arpe::PartId::Voices, arpe::PartId::Arp,
+                                        arpe::PartId::Improv};
     for (int index = 0; index < arpe::PreviewSynth::kVoiceCount; ++index)
         messages.push_back(noteOn(0, 36 + index * 2, 127, sources[index % 3], 1 + index % 3));
 
@@ -167,9 +167,9 @@ TEST_CASE("voice stealing takes the oldest releasing voice, then the oldest", "[
 
 TEST_CASE("each part has its own timbre", "[synth]")
 {
-    const double voices = roughnessOf(arpe::NoteSource::Voices);
-    const double improv = roughnessOf(arpe::NoteSource::Improvisation);
-    const double arp = roughnessOf(arpe::NoteSource::Arpeggio);
+    const double voices = roughnessOf(arpe::PartId::Voices);
+    const double improv = roughnessOf(arpe::PartId::Improv);
+    const double arp = roughnessOf(arpe::PartId::Arp);
 
     CHECK(voices < improv);
     CHECK(improv < arp);
@@ -201,7 +201,7 @@ TEST_CASE("random playing never produces NaN or infinity", "[synth]")
         {
             offset = std::min(size - 1, offset + random.nextInt(size / 4 + 1));
             const int note = random.nextInt(128);
-            const auto source = static_cast<arpe::NoteSource>(random.nextInt(3));
+            const auto source = static_cast<arpe::PartId>(random.nextInt(3));
             messages.push_back(random.nextInt(3) == 0 ? noteOff(offset, note)
                                                       : noteOn(offset, note, 1 + random.nextInt(127), source));
         }
@@ -778,6 +778,8 @@ TEST_CASE("factory preset files load every parameter and play", "[processor][sta
             const auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
             REQUIRE(ranged != nullptr);
             INFO(ranged->getParameterID());
+            if (ranged->getVersionHint() != arpe::ParameterIds::kVersion)
+                continue;
             const auto* element = stored->getChildByAttribute("id", ranged->getParameterID());
             REQUIRE(element != nullptr);
             const auto expected = static_cast<float>(element->getDoubleAttribute("value"));

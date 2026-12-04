@@ -291,13 +291,14 @@ void PluginProcessor::setUiScale(float newScale) noexcept
 
 PluginState PluginProcessor::currentState()
 {
-    return {state.copyState(), progressionModelText, scale};
+    return {state.copyState(), progressionModelText, scale, sections};
 }
 
 void PluginProcessor::applyState(const PluginState& restored)
 {
     state.replaceState(restored.parameters);
     progressionModelText = restored.progressionText;
+    sections = restored.sections;
     if (restored.uiScale.has_value())
         scale = *restored.uiScale;
     publishProgression();

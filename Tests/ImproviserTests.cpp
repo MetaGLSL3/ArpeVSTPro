@@ -89,14 +89,10 @@ bool sameChordSpan(const PlayedNote& a, const PlayedNote& b)
 
 TEST_CASE("metric weights and phrase rests", "[improv]")
 {
-    CHECK(arpe::Improviser::metricWeight(0.0) == 1.0);
-    CHECK(arpe::Improviser::metricWeight(8.0) == 1.0);
-    CHECK(arpe::Improviser::metricWeight(3.0) == 0.9);
-    CHECK(arpe::Improviser::metricWeight(2.5) == 0.7);
-    CHECK(arpe::Improviser::metricWeight(2.25) == 0.5);
-    CHECK(arpe::Improviser::metricWeight(-4.0) == 1.0);
-    CHECK(arpe::Improviser::isStrong(1.0));
-    CHECK_FALSE(arpe::Improviser::isStrong(1.5));
+    const arpe::Meter fourFour;
+    CHECK(arpe::Improviser::isStrong(0.0, fourFour));
+    CHECK(arpe::Improviser::isStrong(1.0, fourFour));
+    CHECK_FALSE(arpe::Improviser::isStrong(1.5, fourFour));
 
     arpe::ImprovSettings settings;
     settings.phraseBars = 2;
@@ -312,7 +308,7 @@ TEST_CASE("chord tones dominate strong slots", "[improv]")
     for (std::size_t index = 0; index < 10000; ++index)
     {
         const auto& note = played[index];
-        REQUIRE(arpe::Improviser::isStrong(note.ppq));
+        REQUIRE(arpe::Improviser::isStrong(note.ppq, arpe::Meter{}));
         chordTones += inMask(arpe::pitchClassMask(note.context.current), note.note) ? 1 : 0;
     }
 
@@ -331,7 +327,7 @@ TEST_CASE("velocity follows the metric weight within eight steps", "[improv]")
     int outside = 0;
     for (const auto& note : played)
     {
-        const double expected = 40.0 + 80.0 * arpe::Improviser::metricWeight(note.ppq);
+        const double expected = 40.0 + 80.0 * arpe::Meter{}.metricWeight(note.ppq);
         outside += std::abs(note.velocity - expected) <= 8.0 ? 0 : 1;
     }
     CHECK(outside == 0);

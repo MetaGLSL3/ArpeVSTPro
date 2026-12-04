@@ -3,18 +3,31 @@
 #include <cmath>
 
 #include "Core/Theory/ChordParser.h"
+#include "Plugin/StateMigration.h"
 
 namespace arpe
 {
 namespace
 {
-const juce::Identifier kRootType{"ArpeVSTProState"};
-const juce::Identifier kSchemaProperty{"schema"};
 const juce::Identifier kProgressionType{"Progression"};
 const juce::Identifier kTextProperty{"text"};
 const juce::Identifier kUiType{"Ui"};
 const juce::Identifier kScaleProperty{"scale"};
-const juce::String kSchemaVersion{"1"};
+const juce::Identifier kPartsType{"Parts"};
+const juce::Identifier kFormType{"Form"};
+const juce::Identifier kMidiLearnType{"MidiLearn"};
+const juce::Identifier kHostedInstrumentsType{"HostedInstruments"};
+const juce::Identifier kFavoritesType{"Favorites"};
+
+juce::ValueTree sectionOrEmpty(const juce::ValueTree& section, const juce::Identifier& type)
+{
+    return section.isValid() ? section.createCopy() : juce::ValueTree{type};
+}
+
+juce::ValueTree readSection(const juce::ValueTree& root, const juce::Identifier& type)
+{
+    return sectionOrEmpty(root.getChildWithName(type), type);
+}
 
 std::optional<float> readScale(const juce::ValueTree& ui)
 {
@@ -52,13 +65,19 @@ juce::String StateSerializer::canonicalProgression(const juce::String& text)
 
 juce::ValueTree StateSerializer::toTree(const PluginState& state)
 {
-    juce::ValueTree root{kRootType};
-    root.setProperty(kSchemaProperty, kSchemaVersion, nullptr);
+    juce::ValueTree root{StateMigration::rootType};
+    root.setProperty(StateMigration::schemaProperty, juce::String(StateMigration::kCurrentSchema), nullptr);
     root.appendChild(state.parameters.createCopy(), nullptr);
 
     juce::ValueTree progression{kProgressionType};
     progression.setProperty(kTextProperty, state.progressionText, nullptr);
     root.appendChild(progression, nullptr);
+
+    root.appendChild(sectionOrEmpty(state.sections.parts, kPartsType), nullptr);
+    root.appendChild(sectionOrEmpty(state.sections.form, kFormType), nullptr);
+    root.appendChild(sectionOrEmpty(state.sections.midiLearn, kMidiLearnType), nullptr);
+    root.appendChild(sectionOrEmpty(state.sections.hostedInstruments, kHostedInstrumentsType), nullptr);
+    root.appendChild(sectionOrEmpty(state.sections.favorites, kFavoritesType), nullptr);
 
     if (state.uiScale.has_value())
     {
@@ -72,9 +91,13 @@ juce::ValueTree StateSerializer::toTree(const PluginState& state)
 
 std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml, const juce::Identifier& parameterType)
 {
-    const auto root = juce::ValueTree::fromXml(xml);
-    if (!root.hasType(kRootType) || root.getProperty(kSchemaProperty).toString() != kSchemaVersion)
+    auto root = juce::ValueTree::fromXml(xml);
+    const auto schema = StateMigration::schemaOf(root);
+    if (!schema.has_value() || *schema < StateMigration::kFirstSchema || *schema > StateMigration::kCurrentSchema)
         return std::nullopt;
+
+    if (*schema == StateMigration::kFirstSchema)
+        root = StateMigration::fromSchema1(root, parameterType);
 
     const auto parameters = root.getChildWithName(parameterType);
     const auto progression = root.getChildWithName(kProgressionType);
@@ -85,7 +108,13 @@ std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml,
     if (!isValidProgression(text))
         return std::nullopt;
 
-    return PluginState{parameters.createCopy(), canonicalProgression(text), readScale(root.getChildWithName(kUiType))};
+    auto completed = parameters.createCopy();
+    StateMigration::removeInvalidParameters(completed);
+    StateMigration::fillMissingParameters(completed);
+    const StateSections sections{readSection(root, kPartsType), readSection(root, kFormType),
+                                 readSection(root, kMidiLearnType), readSection(root, kHostedInstrumentsType),
+                                 readSection(root, kFavoritesType)};
+    return PluginState{completed, canonicalProgression(text), readScale(root.getChildWithName(kUiType)), sections};
 }
 
 void StateSerializer::writeBinary(const PluginState& state, juce::MemoryBlock& destination)

@@ -14,11 +14,21 @@ inline constexpr std::array<const char*, 4> kFactoryProgressions{
     "Fmaj7#11 Em7 Dm7 Cmaj7",
 };
 
+struct StateSections
+{
+    juce::ValueTree parts;
+    juce::ValueTree form;
+    juce::ValueTree midiLearn;
+    juce::ValueTree hostedInstruments;
+    juce::ValueTree favorites;
+};
+
 struct PluginState
 {
     juce::ValueTree parameters;
     juce::String progressionText;
     std::optional<float> uiScale;
+    StateSections sections;
 };
 
 class StateSerializer

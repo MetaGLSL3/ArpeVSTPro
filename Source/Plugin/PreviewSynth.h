@@ -43,7 +43,7 @@ private:
         Stage stage = Stage::Idle;
         int channel = 0;
         int note = 0;
-        NoteSource source = NoteSource::Voices;
+        PartId source = PartId::Voices;
         float velocity = 0.0f;
         double sawPhase = 0.0;
         double sinePhase = 0.0;
@@ -65,7 +65,7 @@ private:
     void renderSpan(float* output, int start, int end) noexcept;
     float nextSample(Voice& voice) noexcept;
     void advanceEnvelope(Voice& voice) noexcept;
-    float cutoffCoefficient(NoteSource source) const noexcept;
+    float cutoffCoefficient(PartId source) const noexcept;
 
     std::array<Voice, kVoiceCount> voices{};
     double sampleRate = 44100.0;

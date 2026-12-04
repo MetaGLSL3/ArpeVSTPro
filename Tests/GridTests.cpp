@@ -68,7 +68,7 @@ public:
                                                 static_cast<std::uint8_t>(note),
                                                 100,
                                                 static_cast<std::uint8_t>(channel),
-                                                arpe::NoteSource::Arpeggio,
+                                                arpe::PartId::Arp,
                                                 length,
                                                 0};
                     dropped += scheduler.playNote(event, timing, output) ? 0 : 1;

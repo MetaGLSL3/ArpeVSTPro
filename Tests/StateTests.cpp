@@ -1,0 +1,330 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <set>
+#include <vector>
+
+#include <juce_events/juce_events.h>
+
+#include "Plugin/Parameters.h"
+#include "Plugin/PluginProcessor.h"
+#include "Plugin/StateMigration.h"
+#include "Plugin/StateSerializer.h"
+#include "PluginRig.h"
+
+namespace
+{
+constexpr int kVersionOneCount = 46;
+constexpr int kVersionTwoCount = 34;
+constexpr int kRandomTreeCount = 10000;
+constexpr std::uint64_t kFuzzSeed = 20260;
+constexpr int kMaximumDepth = 3;
+constexpr int kMaximumChildren = 5;
+constexpr int kRandomByteCount = 64;
+constexpr float kSwingValue = 33.0f;
+constexpr float kMeterValue = 5.0f;
+constexpr float kChannelValue = 9.0f;
+constexpr double kPlaySeconds = 1.0;
+
+const juce::Identifier kParametersType{"Parameters"};
+
+juce::File firstPreset()
+{
+    auto files = juce::File{ARPE_PRESET_DIR}.findChildFiles(juce::File::findFiles, false,
+                                                            "*" + arpe::StateSerializer::presetExtension);
+    files.sort();
+    REQUIRE(!files.isEmpty());
+    return files.getFirst();
+}
+
+float valueOf(arpe::PluginProcessor& processor, const juce::String& identifier)
+{
+    return processor.parameters().getRawParameterValue(identifier)->load();
+}
+
+juce::MemoryBlock binaryOf(const juce::XmlElement& xml)
+{
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(xml, block);
+    return block;
+}
+
+juce::MemoryBlock stateBlock(juce::AudioProcessor& processor)
+{
+    juce::MemoryBlock block;
+    processor.getStateInformation(block);
+    return block;
+}
+
+void load(juce::AudioProcessor& processor, const juce::MemoryBlock& block)
+{
+    processor.setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+}
+
+const std::vector<juce::String>& elementNames()
+{
+    static const std::vector<juce::String> names{"ArpeVSTProState", "Parameters", "Progression", "Parts",
+                                                 "Form",            "MidiLearn",  "HostedInstruments", "Favorites",
+                                                 "Ui",              "PARAM",      "Other"};
+    return names;
+}
+
+const std::vector<juce::String>& attributeNames()
+{
+    static const std::vector<juce::String> names{"schema", "id", "value", "text", "scale", "other"};
+    return names;
+}
+
+const std::vector<juce::String>& attributeValues()
+{
+    static const std::vector<juce::String> values{
+        "", "0", "1", "2", "3", "-1", "nan", "inf", "1e999", "-1e999", "abc", "0.5", "999999999999", "Cmaj7",
+        "C G Am F", "Dm7 G7 Cmaj7 A7b9", "bpm", "swing", "meter", "arpChannel", "outputPart", "9999", "-9999"};
+    return values;
+}
+
+template <typename T>
+const T& pick(const std::vector<T>& values, juce::Random& random)
+{
+    return values[static_cast<std::size_t>(random.nextInt(static_cast<int>(values.size())))];
+}
+
+std::unique_ptr<juce::XmlElement> randomElement(juce::Random& random, int depth)
+{
+    auto element = std::make_unique<juce::XmlElement>(pick(elementNames(), random));
+    const int attributes = random.nextInt(4);
+    for (int index = 0; index < attributes; ++index)
+        element->setAttribute(pick(attributeNames(), random), pick(attributeValues(), random));
+
+    if (depth < kMaximumDepth)
+    {
+        const int children = random.nextInt(kMaximumChildren + 1);
+        for (int index = 0; index < children; ++index)
+            element->addChildElement(randomElement(random, depth + 1).release());
+    }
+    return element;
+}
+
+void collect(juce::XmlElement& element, std::vector<juce::XmlElement*>& found)
+{
+    found.push_back(&element);
+    for (auto* child : element.getChildIterator())
+        collect(*child, found);
+}
+
+std::unique_ptr<juce::XmlElement> mutated(const juce::XmlElement& baseline, juce::Random& random)
+{
+    auto copy = std::make_unique<juce::XmlElement>(baseline);
+    const int mutations = 1 + random.nextInt(4);
+    for (int index = 0; index < mutations; ++index)
+    {
+        std::vector<juce::XmlElement*> elements;
+        collect(*copy, elements);
+        auto* target = elements[static_cast<std::size_t>(random.nextInt(static_cast<int>(elements.size())))];
+        switch (random.nextInt(4))
+        {
+        case 0:
+            target->setAttribute(pick(attributeNames(), random), pick(attributeValues(), random));
+            break;
+        case 1:
+            target->removeAttribute(pick(attributeNames(), random));
+            break;
+        case 2:
+            target->addChildElement(randomElement(random, kMaximumDepth - 1).release());
+            break;
+        default:
+            if (auto* child = target->getFirstChildElement())
+                target->removeChildElement(child, true);
+            break;
+        }
+    }
+    return copy;
+}
+}
+
+TEST_CASE("parameter versions: 1.x ids stay version 1 and new ids are version 2", "[state][parameters]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig rig;
+
+    int versionOne = 0;
+    int versionTwo = 0;
+    std::set<juce::String> identifiers;
+    for (auto* base : rig.processor->getParameters())
+    {
+        const auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(base);
+        REQUIRE(parameter != nullptr);
+        CHECK(identifiers.insert(parameter->getParameterID()).second);
+        if (parameter->getVersionHint() == arpe::ParameterIds::kVersion)
+            ++versionOne;
+        else if (parameter->getVersionHint() == arpe::ParameterIds::kVersionTwo)
+            ++versionTwo;
+    }
+    CHECK(versionOne == kVersionOneCount);
+    CHECK(versionTwo == kVersionTwoCount);
+
+    const auto xml = juce::XmlDocument::parse(firstPreset());
+    REQUIRE(xml != nullptr);
+    const auto* stored = xml->getChildByName("Parameters");
+    REQUIRE(stored != nullptr);
+    for (const auto* element : stored->getChildIterator())
+    {
+        const auto* parameter = rig.processor->parameters().getParameter(element->getStringAttribute("id"));
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->getVersionHint() == arpe::ParameterIds::kVersion);
+    }
+}
+
+TEST_CASE("the parameter table is written to Scripts/parameter_table.json", "[state][parameters]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig rig;
+    const auto table = arpe::parameterTable(true, true);
+    REQUIRE(table.size() == static_cast<std::size_t>(rig.processor->getParameters().size()));
+
+    const char* kinds[] = {"toggle", "integer", "choice", "number"};
+    juce::Array<juce::var> entries;
+    for (const auto& spec : table)
+    {
+        auto* entry = new juce::DynamicObject();
+        entry->setProperty("id", spec.id);
+        entry->setProperty("name", spec.name);
+        entry->setProperty("version", spec.version);
+        entry->setProperty("kind", juce::String(kinds[static_cast<int>(spec.kind)]));
+        entry->setProperty("minimum", juce::String(spec.minimum, 4).getDoubleValue());
+        entry->setProperty("maximum", juce::String(spec.maximum, 4).getDoubleValue());
+        entry->setProperty("default", juce::String(spec.defaultValue, 4).getDoubleValue());
+        juce::Array<juce::var> choices;
+        for (const auto& choice : spec.choices)
+            choices.add(choice);
+        entry->setProperty("choices", choices);
+        entries.add(juce::var(entry));
+    }
+
+    auto* root = new juce::DynamicObject();
+    root->setProperty("parameters", entries);
+    const auto text = juce::JSON::toString(juce::var(root), false) + "\n";
+
+    const auto file = juce::File{ARPE_SCRIPTS_DIR}.getChildFile("parameter_table.json");
+    if (!file.existsAsFile() || file.loadFileAsString().replace("\r\n", "\n") != text)
+        REQUIRE(file.replaceWithText(text));
+
+    const auto parsed = juce::JSON::parse(file);
+    REQUIRE(parsed.isObject());
+    CHECK(parsed["parameters"].size() == static_cast<int>(table.size()));
+}
+
+TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[state][migration]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto xml = juce::XmlDocument::parse(firstPreset());
+    REQUIRE(xml != nullptr);
+    REQUIRE(xml->getStringAttribute("schema") == "1");
+
+    auto* improv = xml->getChildByName("Parameters")->getChildByAttribute("id", arpetest::Ids::improvOn);
+    REQUIRE(improv != nullptr);
+    improv->setAttribute("value", 1);
+
+    const auto migrated = arpe::StateSerializer::fromXml(*xml, kParametersType);
+    REQUIRE(migrated.has_value());
+    CHECK(migrated->parameters.getNumChildren() == kVersionOneCount + kVersionTwoCount);
+    CHECK(migrated->sections.parts.hasType("Parts"));
+    CHECK(migrated->sections.form.hasType("Form"));
+    CHECK(migrated->sections.midiLearn.hasType("MidiLearn"));
+    CHECK(migrated->sections.hostedInstruments.hasType("HostedInstruments"));
+    CHECK(migrated->sections.favorites.hasType("Favorites"));
+
+    arpetest::PluginRig rig;
+    load(*rig.processor, binaryOf(*xml));
+    CHECK(valueOf(*rig.processor, arpetest::Ids::improvOn) == 1.0f);
+    CHECK(valueOf(*rig.processor, arpetest::Ids::meter) == static_cast<float>(arpe::MeterKind::FourFour));
+    CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel)) == 0.0f);
+    CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Bass, arpe::PartField::Enabled)) == 0.0f);
+    CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Velocity)) == 100.0f);
+
+    const auto saved = stateBlock(*rig.processor);
+    const auto resaved = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+    REQUIRE(resaved != nullptr);
+    CHECK(resaved->getStringAttribute("schema") == "2");
+}
+
+TEST_CASE("an unknown future schema leaves the current state untouched", "[state][migration]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto xml = juce::XmlDocument::parse(firstPreset());
+    REQUIRE(xml != nullptr);
+    xml->setAttribute("schema", "3");
+    CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
+
+    arpetest::PluginRig rig;
+    rig.set(arpetest::Ids::swing, kSwingValue);
+    const auto before = stateBlock(*rig.processor);
+    load(*rig.processor, binaryOf(*xml));
+    CHECK(stateBlock(*rig.processor) == before);
+
+    xml->setAttribute("schema", "0");
+    CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
+    xml->removeAttribute("schema");
+    CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
+}
+
+TEST_CASE("schema 2 state save, load and save is byte identical", "[state]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig source;
+    source.set(arpetest::Ids::swing, kSwingValue);
+    source.set(arpetest::Ids::meter, kMeterValue);
+    source.set(arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel), kChannelValue);
+    REQUIRE(source.processor->setProgressionText("Fmaj7#11 Em7 Dm7 Cmaj7"));
+
+    const auto first = stateBlock(*source.processor);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(first.getData(), static_cast<int>(first.getSize()));
+    REQUIRE(xml != nullptr);
+    CHECK(xml->getStringAttribute("schema") == "2");
+    for (const char* section : {"Parameters", "Progression", "Parts", "Form", "MidiLearn", "HostedInstruments",
+                                "Favorites"})
+        CHECK(xml->getChildByName(section) != nullptr);
+
+    arpetest::PluginRig restored;
+    load(*restored.processor, first);
+    const auto second = stateBlock(*restored.processor);
+    CHECK(second == first);
+
+    arpetest::PluginRig again;
+    load(*again.processor, second);
+    CHECK(stateBlock(*again.processor) == first);
+    CHECK(valueOf(*again.processor, arpetest::Ids::meter) == kMeterValue);
+}
+
+TEST_CASE("ten thousand random xml trees never crash setStateInformation", "[state][fuzz]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig rig;
+    const auto baseline = stateBlock(*rig.processor);
+    const auto baselineXml = juce::AudioProcessor::getXmlFromBinary(baseline.getData(),
+                                                                    static_cast<int>(baseline.getSize()));
+    REQUIRE(baselineXml != nullptr);
+
+    juce::Random random{static_cast<juce::int64>(kFuzzSeed)};
+    for (int iteration = 0; iteration < kRandomTreeCount; ++iteration)
+    {
+        const int kind = random.nextInt(10);
+        if (kind == 0)
+        {
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(random.nextInt(kRandomByteCount)));
+            for (auto& byte : bytes)
+                byte = static_cast<std::uint8_t>(random.nextInt(256));
+            rig.processor->setStateInformation(bytes.data(), static_cast<int>(bytes.size()));
+            continue;
+        }
+
+        const auto tree = kind < 5 ? mutated(*baselineXml, random) : randomElement(random, 0);
+        load(*rig.processor, binaryOf(*tree));
+    }
+
+    rig.runSeconds(kPlaySeconds);
+    CHECK_NOTHROW(stateBlock(*rig.processor));
+}

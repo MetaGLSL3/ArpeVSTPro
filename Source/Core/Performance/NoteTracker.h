@@ -5,16 +5,10 @@
 #include <cstdint>
 
 #include "Core/FixedVector.h"
+#include "Core/Parts/PartId.h"
 
 namespace arpe
 {
-enum class NoteSource : std::uint8_t
-{
-    Voices,
-    Arpeggio,
-    Improvisation
-};
-
 struct MidiNoteMessage
 {
     int sampleOffset;
@@ -22,7 +16,7 @@ struct MidiNoteMessage
     std::uint8_t note;
     std::uint8_t velocity;
     bool isNoteOn;
-    NoteSource source;
+    PartId source;
 };
 
 inline constexpr int kMaxBlockMessages = 2048;
@@ -35,7 +29,7 @@ public:
     static constexpr int kNotes = 128;
     static constexpr int kRetriggerMessages = 2;
 
-    bool noteOn(int sampleOffset, int channel, int note, int velocity, NoteSource source,
+    bool noteOn(int sampleOffset, int channel, int note, int velocity, PartId source,
                 MidiNoteMessages& output) noexcept;
     void noteOff(int sampleOffset, int channel, int note, MidiNoteMessages& output) noexcept;
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
@@ -47,6 +41,6 @@ private:
     static std::size_t slotOf(int channel, int note) noexcept;
 
     std::array<std::uint16_t, kChannels * kNotes> counts{};
-    std::array<NoteSource, kChannels * kNotes> sources{};
+    std::array<PartId, kChannels * kNotes> sources{};
 };
 }

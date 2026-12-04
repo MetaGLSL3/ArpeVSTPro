@@ -36,15 +36,15 @@ constexpr Timbre kSoftTimbre{0.25f, 0.75f, 0.6};
 constexpr Timbre kBrightTimbre{0.8f, 0.2f, 1.5};
 constexpr Timbre kMediumTimbre{0.55f, 0.45f, 1.0};
 
-const Timbre& timbreOf(NoteSource source) noexcept
+const Timbre& timbreOf(PartId source) noexcept
 {
     switch (source)
     {
-    case NoteSource::Arpeggio:
+    case PartId::Arp:
         return kBrightTimbre;
-    case NoteSource::Improvisation:
+    case PartId::Improv:
         return kMediumTimbre;
-    case NoteSource::Voices:
+    case PartId::Voices:
         break;
     }
     return kSoftTimbre;
@@ -134,7 +134,7 @@ bool PreviewSynth::isSounding(int channel, int note) const noexcept
     });
 }
 
-float PreviewSynth::cutoffCoefficient(NoteSource source) const noexcept
+float PreviewSynth::cutoffCoefficient(PartId source) const noexcept
 {
     const double cutoff = std::min(kLowestCutoff * std::pow(kCutoffRange, static_cast<double>(tone)) *
                                        timbreOf(source).brightness,

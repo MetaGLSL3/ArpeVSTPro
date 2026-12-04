@@ -91,7 +91,7 @@ public:
                 if (time < ppqStart || time >= ppqEnd)
                     continue;
 
-                emit(NoteEvent{time, static_cast<std::uint8_t>(note), velocity, 1, NoteSource::Arpeggio,
+                emit(NoteEvent{time, static_cast<std::uint8_t>(note), velocity, 1, PartId::Arp,
                                static_cast<float>(length), voiceOf(settings.mode, pool, step.index)});
             }
         });

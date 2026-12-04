@@ -1,10 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "Core/Constants.h"
+#include "Core/Parts/PartId.h"
+#include "Core/Theory/Meter.h"
 
 namespace arpe
 {
@@ -23,9 +26,22 @@ enum class OutputPart : std::uint8_t
     Improvisation
 };
 
+enum class PartField : std::uint8_t
+{
+    Enabled,
+    Mute,
+    Solo,
+    Channel,
+    Transpose,
+    Velocity
+};
+
+inline constexpr int kPartFieldCount = 6;
+
 namespace ParameterIds
 {
 inline constexpr int kVersion = 1;
+inline constexpr int kVersionTwo = 2;
 
 inline constexpr const char* play = "play";
 inline constexpr const char* hostSync = "hostSync";
@@ -65,9 +81,37 @@ inline constexpr const char* outputPart = "outputPart";
 inline constexpr const char* synthOn = "synthOn";
 inline constexpr const char* synthTone = "synthTone";
 inline constexpr const char* volume = "volume";
+inline constexpr const char* meter = "meter";
 
 juce::String voiceStyle(int voiceIndex);
+juce::String part(PartId partId, PartField field);
 }
+
+enum class ParameterKind : std::uint8_t
+{
+    Toggle,
+    Integer,
+    Choice,
+    Number
+};
+
+struct ParameterSpec
+{
+    juce::String id;
+    juce::String name;
+    ParameterKind kind;
+    int version;
+    float minimum;
+    float maximum;
+    float defaultValue;
+    float interval;
+    float skew;
+    int decimals;
+    juce::String label;
+    juce::StringArray choices;
+};
+
+std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncByDefault);
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault,
                                                                           bool hostSyncByDefault);

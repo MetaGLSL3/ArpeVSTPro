@@ -57,8 +57,10 @@ void main()
     float beat = uBeatOffset + (pixel.x - uPlayheadX) / uPixelsPerBeat;
     float nearestBeat = floor(beat + 0.5);
     float beatDistance = abs(beat - nearestBeat) * uPixelsPerBeat;
-    bool barLine = mod(nearestBeat, uBeatsPerBar) == 0.0;
-    colour = mix(colour, uLine, lineStrength(beatDistance) * (barLine ? 0.8 : 0.4));
+    float barPosition = beat / uBeatsPerBar;
+    float barDistance = abs(barPosition - floor(barPosition + 0.5)) * uBeatsPerBar * uPixelsPerBeat;
+    float lineAmount = max(lineStrength(beatDistance) * 0.4, lineStrength(barDistance) * 0.8);
+    colour = mix(colour, uLine, lineAmount);
 
     fragColour = vec4(colour, 1.0);
 }

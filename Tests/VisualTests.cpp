@@ -190,7 +190,7 @@ TEST_CASE("visual histories keep a fixed capacity and reset on a backward jump",
         snapshot.beatInChord = ppq - static_cast<double>(static_cast<int>(ppq / 4.0) * 4);
         for (int voice = 0; voice < 3; ++voice)
             snapshot.voices[static_cast<std::size_t>(voice)].currentNote = static_cast<std::uint8_t>(60 + voice + frame % 2);
-        scene->addNote({ppq, 0.25f, 72, 100, static_cast<std::uint8_t>(arpe::NoteSource::Improvisation), 0});
+        scene->addNote({ppq, 0.25f, 72, 100, static_cast<std::uint8_t>(arpe::PartId::Improv), 0});
         scene->build(snapshot, standardView(ppq), 1.0f);
     }
 

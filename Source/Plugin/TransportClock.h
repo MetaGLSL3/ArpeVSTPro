@@ -5,6 +5,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "Core/Theory/Meter.h"
+
 namespace arpe
 {
 struct HostTransport
@@ -16,6 +18,8 @@ struct HostTransport
     bool looping = false;
     double loopStart = 0.0;
     double loopEnd = 0.0;
+    int timeSignatureNumerator = 0;
+    int timeSignatureDenominator = 0;
 };
 
 struct ClockSegment
@@ -33,6 +37,7 @@ struct ClockBlock
     double samplesPerQuarter;
     bool isPlaying;
     bool didJump;
+    Meter meter;
     std::array<ClockSegment, 2> segments;
     int segmentCount;
 };
@@ -44,7 +49,7 @@ public:
 
     void prepare(double newSampleRate) noexcept;
     ClockBlock advance(const HostTransport& host, bool hostSync, double internalBpm, bool internalPlay,
-                       int numSamples) noexcept;
+                       int numSamples, const Meter& parameterMeter = Meter{}) noexcept;
 
     static HostTransport readHost(juce::AudioPlayHead* playHead);
 

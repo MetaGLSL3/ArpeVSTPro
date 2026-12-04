@@ -33,6 +33,19 @@ constexpr int kLiveQuantizeCount = 4;
 constexpr int kLeadingModeCount = 3;
 constexpr int kRoutingCount = 3;
 constexpr int kOutputPartCount = 4;
+constexpr int kMidiChannels = 16;
+
+void muteOutsideOutputPart(PartSettingsSet& parts, OutputPart output) noexcept
+{
+    if (output == OutputPart::All)
+        return;
+
+    constexpr std::array<PartId, 3> kSelectable{PartId::Voices, PartId::Arp, PartId::Improv};
+    const PartId audible = kSelectable[static_cast<std::size_t>(output) - 1];
+    for (std::size_t part = 0; part < parts.size(); ++part)
+        if (part != indexOf(audible))
+            parts[part].mute = true;
+}
 }
 
 ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
@@ -42,12 +55,11 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       lowNote(rawValue(state, ParameterIds::lowNote)), highNote(rawValue(state, ParameterIds::highNote)),
       leadingMode(rawValue(state, ParameterIds::leadingMode)),
       temperature(rawValue(state, ParameterIds::temperature)), pathSpan(rawValue(state, ParameterIds::pathSpan)),
-      pathRate(rawValue(state, ParameterIds::pathRate)), voicesOn(rawValue(state, ParameterIds::voicesOn)),
-      arpOn(rawValue(state, ParameterIds::arpOn)), arpMode(rawValue(state, ParameterIds::arpMode)),
+      pathRate(rawValue(state, ParameterIds::pathRate)), arpMode(rawValue(state, ParameterIds::arpMode)),
       arpRate(rawValue(state, ParameterIds::arpRate)), arpOctaves(rawValue(state, ParameterIds::arpOctaves)),
       arpGate(rawValue(state, ParameterIds::arpGate)), arpRatchet(rawValue(state, ParameterIds::arpRatchet)),
       arpVelocity(rawValue(state, ParameterIds::arpVelocity)), swing(rawValue(state, ParameterIds::swing)),
-      improvOn(rawValue(state, ParameterIds::improvOn)), improvRate(rawValue(state, ParameterIds::improvRate)),
+      improvRate(rawValue(state, ParameterIds::improvRate)),
       density(rawValue(state, ParameterIds::density)), tension(rawValue(state, ParameterIds::tension)),
       chromatic(rawValue(state, ParameterIds::chromatic)), approach(rawValue(state, ParameterIds::approach)),
       phraseBars(rawValue(state, ParameterIds::phraseBars)), rest(rawValue(state, ParameterIds::rest)),
@@ -55,10 +67,31 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       seed(rawValue(state, ParameterIds::seed)), seedLock(rawValue(state, ParameterIds::seedLock)),
       routing(rawValue(state, ParameterIds::routing)), outputPart(rawValue(state, ParameterIds::outputPart)),
       synthOn(rawValue(state, ParameterIds::synthOn)), synthTone(rawValue(state, ParameterIds::synthTone)),
-      volume(rawValue(state, ParameterIds::volume))
+      volume(rawValue(state, ParameterIds::volume)), meter(rawValue(state, ParameterIds::meter))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
+
+    for (int part = 0; part < kPartCount; ++part)
+        for (int field = 0; field < kPartFieldCount; ++field)
+            partValues[static_cast<std::size_t>(part)][static_cast<std::size_t>(field)] =
+                rawValue(state, ParameterIds::part(static_cast<PartId>(part), static_cast<PartField>(field)));
+}
+
+PartSettingsSet ParameterCache::readParts() const noexcept
+{
+    PartSettingsSet parts{};
+    for (std::size_t part = 0; part < parts.size(); ++part)
+    {
+        const auto& values = partValues[part];
+        parts[part].enabled = readBool(values[static_cast<std::size_t>(PartField::Enabled)]);
+        parts[part].mute = readBool(values[static_cast<std::size_t>(PartField::Mute)]);
+        parts[part].solo = readBool(values[static_cast<std::size_t>(PartField::Solo)]);
+        parts[part].channel = std::clamp(readInt(values[static_cast<std::size_t>(PartField::Channel)]), 0, kMidiChannels);
+        parts[part].transpose = readInt(values[static_cast<std::size_t>(PartField::Transpose)]);
+        parts[part].velocityScale = readFraction(values[static_cast<std::size_t>(PartField::Velocity)]);
+    }
+    return parts;
 }
 
 float ParameterCache::read(Value value) const noexcept
@@ -107,8 +140,6 @@ EngineSettings ParameterCache::build() const noexcept
     for (std::size_t voice = 0; voice < voiceStyles.size(); ++voice)
         settings.paths.styles[voice] = enumOf<PathStyle>(readInt(voiceStyles[voice]), kPathStyleCount);
 
-    settings.voicesOn = readBool(voicesOn);
-    settings.arpOn = readBool(arpOn);
     settings.arp.mode = enumOf<ArpMode>(readInt(arpMode), kArpModeCount);
     settings.arp.rate = enumOf<GridRate>(readInt(arpRate), kGridRateCount);
     settings.arp.octaves = readInt(arpOctaves);
@@ -119,7 +150,6 @@ EngineSettings ParameterCache::build() const noexcept
     settings.arp.seed = seedValue;
 
     const int melodyLow = std::clamp(readInt(improvLow), 0, kHighestMidiNote);
-    settings.improvOn = readBool(improvOn);
     settings.improv.rate = enumOf<GridRate>(readInt(improvRate), kGridRateCount);
     settings.improv.swing = swingAmount;
     settings.improv.density = readFraction(density);
@@ -136,7 +166,10 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.gate = gate;
 
     settings.routing = enumOf<MidiRouting>(readInt(routing), kRoutingCount);
-    settings.outputPart = enumOf<OutputPart>(readInt(outputPart), kOutputPartCount);
+    settings.parts = readParts();
+    muteOutsideOutputPart(settings.parts, enumOf<OutputPart>(readInt(outputPart), kOutputPartCount));
+    settings.meter = Meter{enumOf<MeterKind>(readInt(meter), kMeterCount)};
+    settings.improv.meter = settings.meter;
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);
     settings.outputGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);

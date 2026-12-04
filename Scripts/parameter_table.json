@@ -1,0 +1,946 @@
+{
+  "parameters": [
+    {
+      "id": "play",
+      "name": "Play",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "hostSync",
+      "name": "Host Sync",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "bpm",
+      "name": "Tempo",
+      "version": 1,
+      "kind": "number",
+      "minimum": 40.0,
+      "maximum": 240.0,
+      "default": 120.0,
+      "choices": []
+    },
+    {
+      "id": "chordSource",
+      "name": "Chord Source",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": [
+        "Progression",
+        "Live MIDI"
+      ]
+    },
+    {
+      "id": "liveQuantize",
+      "name": "Live Quantize",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "default": 1.0,
+      "choices": [
+        "Off",
+        "1/4",
+        "1/2",
+        "1 Bar"
+      ]
+    },
+    {
+      "id": "voiceCount",
+      "name": "Voices",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 3.0,
+      "maximum": 8.0,
+      "default": 4.0,
+      "choices": []
+    },
+    {
+      "id": "lowNote",
+      "name": "Low Note",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 24.0,
+      "maximum": 72.0,
+      "default": 48.0,
+      "choices": []
+    },
+    {
+      "id": "highNote",
+      "name": "High Note",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 60.0,
+      "maximum": 108.0,
+      "default": 84.0,
+      "choices": []
+    },
+    {
+      "id": "leadingMode",
+      "name": "Voice Leading",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "Proximity",
+        "Resolution Rules",
+        "Probabilistic"
+      ]
+    },
+    {
+      "id": "temperature",
+      "name": "Temperature",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.1,
+      "maximum": 8.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "pathSpan",
+      "name": "Path Span",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.125,
+      "maximum": 1.0,
+      "default": 0.25,
+      "choices": []
+    },
+    {
+      "id": "pathRate",
+      "name": "Path Rate",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 5.0,
+      "choices": [
+        "1/4",
+        "1/4T",
+        "1/8",
+        "1/8D",
+        "1/8T",
+        "1/16",
+        "1/16D",
+        "1/16T",
+        "1/32"
+      ]
+    },
+    {
+      "id": "voice1Style",
+      "name": "Voice 1 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice2Style",
+      "name": "Voice 2 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice3Style",
+      "name": "Voice 3 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice4Style",
+      "name": "Voice 4 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice5Style",
+      "name": "Voice 5 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice6Style",
+      "name": "Voice 6 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice7Style",
+      "name": "Voice 7 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voice8Style",
+      "name": "Voice 8 Path",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Direct",
+        "Scale Walk",
+        "Chromatic",
+        "Approach",
+        "Enclosure",
+        "Suspension"
+      ]
+    },
+    {
+      "id": "voicesOn",
+      "name": "Sustain Voices",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "arpOn",
+      "name": "Arpeggiator",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "arpMode",
+      "name": "Arp Mode",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 9.0,
+      "default": 0.0,
+      "choices": [
+        "Up",
+        "Down",
+        "Up Down",
+        "Down Up",
+        "Converge",
+        "Diverge",
+        "As Played",
+        "Random",
+        "Pedal",
+        "Voice Path"
+      ]
+    },
+    {
+      "id": "arpRate",
+      "name": "Arp Rate",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 2.0,
+      "choices": [
+        "1/4",
+        "1/4T",
+        "1/8",
+        "1/8D",
+        "1/8T",
+        "1/16",
+        "1/16D",
+        "1/16T",
+        "1/32"
+      ]
+    },
+    {
+      "id": "arpOctaves",
+      "name": "Octaves",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 1.0,
+      "maximum": 4.0,
+      "default": 2.0,
+      "choices": []
+    },
+    {
+      "id": "arpGate",
+      "name": "Gate",
+      "version": 1,
+      "kind": "number",
+      "minimum": 5.0,
+      "maximum": 100.0,
+      "default": 70.0,
+      "choices": []
+    },
+    {
+      "id": "arpRatchet",
+      "name": "Ratchet",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 1.0,
+      "maximum": 4.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "arpVelocity",
+      "name": "Velocity Pattern",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 5.0,
+      "default": 1.0,
+      "choices": [
+        "Flat",
+        "Accent 4",
+        "Accent 3",
+        "Ramp Up",
+        "Ramp Down",
+        "Human"
+      ]
+    },
+    {
+      "id": "swing",
+      "name": "Swing",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 75.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvOn",
+      "name": "Improviser",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvRate",
+      "name": "Improv Rate",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 5.0,
+      "choices": [
+        "1/4",
+        "1/4T",
+        "1/8",
+        "1/8D",
+        "1/8T",
+        "1/16",
+        "1/16D",
+        "1/16T",
+        "1/32"
+      ]
+    },
+    {
+      "id": "density",
+      "name": "Density",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 45.0,
+      "choices": []
+    },
+    {
+      "id": "tension",
+      "name": "Tension",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
+      "id": "chromatic",
+      "name": "Chromaticism",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 20.0,
+      "choices": []
+    },
+    {
+      "id": "approach",
+      "name": "Target Next Chord",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "phraseBars",
+      "name": "Phrase Length",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 1.0,
+      "maximum": 8.0,
+      "default": 2.0,
+      "choices": []
+    },
+    {
+      "id": "rest",
+      "name": "Rest",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 75.0,
+      "default": 25.0,
+      "choices": []
+    },
+    {
+      "id": "improvLow",
+      "name": "Improv Low",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 36.0,
+      "maximum": 84.0,
+      "default": 60.0,
+      "choices": []
+    },
+    {
+      "id": "improvHigh",
+      "name": "Improv High",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 60.0,
+      "maximum": 108.0,
+      "default": 96.0,
+      "choices": []
+    },
+    {
+      "id": "seed",
+      "name": "Seed",
+      "version": 1,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 9999.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "seedLock",
+      "name": "Lock Seed",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "routing",
+      "name": "MIDI Routing",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 0.0,
+      "choices": [
+        "By Part",
+        "By Voice",
+        "Single Channel"
+      ]
+    },
+    {
+      "id": "outputPart",
+      "name": "Output Parts",
+      "version": 1,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "default": 0.0,
+      "choices": [
+        "All",
+        "Voices",
+        "Arp",
+        "Improv"
+      ]
+    },
+    {
+      "id": "synthOn",
+      "name": "Preview Synth",
+      "version": 1,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "synthTone",
+      "name": "Tone",
+      "version": 1,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 60.0,
+      "choices": []
+    },
+    {
+      "id": "volume",
+      "name": "Volume",
+      "version": 1,
+      "kind": "number",
+      "minimum": -60.0,
+      "maximum": 6.0,
+      "default": -12.0,
+      "choices": []
+    },
+    {
+      "id": "meter",
+      "name": "Meter",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 7.0,
+      "default": 2.0,
+      "choices": [
+        "2/4",
+        "3/4",
+        "4/4",
+        "5/4",
+        "6/8",
+        "7/8",
+        "9/8",
+        "12/8"
+      ]
+    },
+    {
+      "id": "voicesMute",
+      "name": "Voices Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "voicesSolo",
+      "name": "Voices Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "voicesChannel",
+      "name": "Voices Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "voicesTranspose",
+      "name": "Voices Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "voicesVelocityScale",
+      "name": "Voices Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    },
+    {
+      "id": "arpMute",
+      "name": "Arp Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "arpSolo",
+      "name": "Arp Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "arpChannel",
+      "name": "Arp Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "arpTranspose",
+      "name": "Arp Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "arpVelocityScale",
+      "name": "Arp Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    },
+    {
+      "id": "improvMute",
+      "name": "Improv Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvSolo",
+      "name": "Improv Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvChannel",
+      "name": "Improv Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvTranspose",
+      "name": "Improv Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvVelocityScale",
+      "name": "Improv Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    },
+    {
+      "id": "bassOn",
+      "name": "Bass On",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "bassMute",
+      "name": "Bass Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "bassSolo",
+      "name": "Bass Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "bassChannel",
+      "name": "Bass Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "bassTranspose",
+      "name": "Bass Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "bassVelocityScale",
+      "name": "Bass Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    },
+    {
+      "id": "compOn",
+      "name": "Comp On",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "compMute",
+      "name": "Comp Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "compSolo",
+      "name": "Comp Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "compChannel",
+      "name": "Comp Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "compTranspose",
+      "name": "Comp Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "compVelocityScale",
+      "name": "Comp Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    },
+    {
+      "id": "drumsOn",
+      "name": "Drums On",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumsMute",
+      "name": "Drums Mute",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumsSolo",
+      "name": "Drums Solo",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumsChannel",
+      "name": "Drums Channel",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 16.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumsTranspose",
+      "name": "Drums Transpose",
+      "version": 2,
+      "kind": "integer",
+      "minimum": -24.0,
+      "maximum": 24.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumsVelocityScale",
+      "name": "Drums Velocity Scale",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "default": 100.0,
+      "choices": []
+    }
+  ]
+}

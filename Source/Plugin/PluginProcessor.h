@@ -108,6 +108,7 @@ private:
     int preparedBlockSize = 512;
 
     juce::String progressionModelText;
+    StateSections sections;
     std::uint32_t progressionRevision = 0;
     float scale = 1.0f;
     std::unique_ptr<juce::FileChooser> presetChooser;

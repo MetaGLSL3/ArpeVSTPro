@@ -53,7 +53,7 @@ private:
     void fail(const juce::String& log);
     void showFallback();
     void ingestNotes() noexcept;
-    void drawGrid(const GridState& grid, float width, float height) noexcept;
+    void drawGrid(const GridState& grid, float width, float height, float beatsPerBar) noexcept;
     void drawPaths(const DrawCommand& command, float width, float height) noexcept;
     void drawNodes(const DrawCommand& command, float width, float height) noexcept;
 

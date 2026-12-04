@@ -56,11 +56,14 @@ struct ProgressionPosition
 class ProgressionPlayer
 {
 public:
+    static constexpr double kDefaultBarBeats = 4.0;
+
     using VoicePaths = std::array<VoicePath, kMaxVoices>;
 
     void setProgression(const Progression& newProgression) noexcept;
     void setVoicingSettings(const VoicingSettings& settings) noexcept;
     void setPathSettings(const PathSettings& settings) noexcept;
+    void setBarBeats(double beats) noexcept;
     void setChordSource(ChordSource newSource) noexcept;
     void setLiveQuantize(LiveQuantize newQuantize) noexcept;
     void receiveLiveChord(const Chord& chord, double ppq) noexcept;
@@ -107,6 +110,7 @@ private:
     PathSettings pathSettings{};
     ChordSource source = ChordSource::Progression;
     LiveQuantize quantize = LiveQuantize::Quarter;
+    double barBeats = kDefaultBarBeats;
 
     std::array<double, kMaxChords + 1> chordStarts{};
     double loopLength = 0.0;

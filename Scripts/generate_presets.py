@@ -1,3 +1,4 @@
+import json
 import pathlib
 import sys
 from xml.sax.saxutils import quoteattr
@@ -8,96 +9,31 @@ SCHEMA_VERSION = "1"
 VOICE_COUNT_MAXIMUM = 8
 MINIMUM_RANGE_WIDTH = 24
 
-RATES = ["1/4", "1/4T", "1/8", "1/8D", "1/8T", "1/16", "1/16D", "1/16T", "1/32"]
-PATH_STYLES = ["Auto", "Direct", "Scale Walk", "Chromatic", "Approach", "Enclosure", "Suspension"]
-ARP_MODES = ["Up", "Down", "Up Down", "Down Up", "Converge", "Diverge", "As Played", "Random", "Pedal", "Voice Path"]
-VELOCITY_PATTERNS = ["Flat", "Accent 4", "Accent 3", "Ramp Up", "Ramp Down", "Human"]
-LEADING_MODES = ["Proximity", "Resolution Rules", "Probabilistic"]
-CHORD_SOURCES = ["Progression", "Live MIDI"]
-LIVE_QUANTIZE = ["Off", "1/4", "1/2", "1 Bar"]
-ROUTINGS = ["By Part", "By Voice", "Single Channel"]
-OUTPUT_PARTS = ["All", "Voices", "Arp", "Improv"]
+PARAMETER_TABLE = pathlib.Path(__file__).resolve().parent / "parameter_table.json"
+FIRST_VERSION = 1
 
-CHOICES = {
-    "chordSource": CHORD_SOURCES,
-    "liveQuantize": LIVE_QUANTIZE,
-    "leadingMode": LEADING_MODES,
-    "pathRate": RATES,
-    "arpMode": ARP_MODES,
-    "arpRate": RATES,
-    "arpVelocity": VELOCITY_PATTERNS,
-    "improvRate": RATES,
-    "routing": ROUTINGS,
-    "outputPart": OUTPUT_PARTS,
-}
-CHOICES.update({f"voice{voice}Style": PATH_STYLES for voice in range(1, VOICE_COUNT_MAXIMUM + 1)})
 
-RANGES = {
-    "bpm": (40.0, 240.0),
-    "voiceCount": (3, 8),
-    "lowNote": (24, 72),
-    "highNote": (60, 108),
-    "temperature": (0.1, 8.0),
-    "pathSpan": (0.125, 1.0),
-    "arpOctaves": (1, 4),
-    "arpGate": (5.0, 100.0),
-    "arpRatchet": (1, 4),
-    "swing": (0.0, 75.0),
-    "density": (0.0, 100.0),
-    "tension": (0.0, 100.0),
-    "chromatic": (0.0, 100.0),
-    "phraseBars": (1, 8),
-    "rest": (0.0, 75.0),
-    "improvLow": (36, 84),
-    "improvHigh": (60, 108),
-    "seed": (0, 9999),
-    "synthTone": (0.0, 100.0),
-    "volume": (-60.0, 6.0),
-}
+def load_table():
+    entries = json.loads(PARAMETER_TABLE.read_text(encoding="utf-8"))["parameters"]
+    return [entry for entry in entries if entry["version"] == FIRST_VERSION]
 
-SWITCHES = {"play", "hostSync", "voicesOn", "arpOn", "improvOn", "approach", "seedLock", "synthOn"}
 
-DEFAULTS = {
-    "play": False,
-    "hostSync": True,
-    "bpm": 120.0,
-    "chordSource": "Progression",
-    "liveQuantize": "1/4",
-    "voiceCount": 4,
-    "lowNote": 48,
-    "highNote": 84,
-    "leadingMode": "Resolution Rules",
-    "temperature": 1.0,
-    "pathSpan": 0.25,
-    "pathRate": "1/16",
-    "voicesOn": True,
-    "arpOn": True,
-    "arpMode": "Up",
-    "arpRate": "1/8",
-    "arpOctaves": 2,
-    "arpGate": 70.0,
-    "arpRatchet": 1,
-    "arpVelocity": "Accent 4",
-    "swing": 0.0,
-    "improvOn": False,
-    "improvRate": "1/16",
-    "density": 45.0,
-    "tension": 50.0,
-    "chromatic": 20.0,
-    "approach": True,
-    "phraseBars": 2,
-    "rest": 25.0,
-    "improvLow": 60,
-    "improvHigh": 96,
-    "seed": 1,
-    "seedLock": True,
-    "routing": "By Part",
-    "outputPart": "All",
-    "synthOn": True,
-    "synthTone": 60.0,
-    "volume": -12.0,
-}
-DEFAULTS.update({f"voice{voice}Style": "Auto" for voice in range(1, VOICE_COUNT_MAXIMUM + 1)})
+def default_value(entry):
+    if entry["kind"] == "choice":
+        return entry["choices"][int(entry["default"])]
+    if entry["kind"] == "toggle":
+        return bool(entry["default"])
+    if entry["kind"] == "integer":
+        return int(entry["default"])
+    return float(entry["default"])
+
+
+TABLE = load_table()
+CHOICES = {entry["id"]: entry["choices"] for entry in TABLE if entry["kind"] == "choice"}
+RANGES = {entry["id"]: (entry["minimum"], entry["maximum"]) for entry in TABLE if entry["kind"] in ("integer", "number")}
+SWITCHES = {entry["id"] for entry in TABLE if entry["kind"] == "toggle"}
+DEFAULTS = {entry["id"]: default_value(entry) for entry in TABLE if not entry["id"].endswith("Style")}
+DEFAULTS.update({entry["id"]: default_value(entry) for entry in TABLE if entry["id"].endswith("Style")})
 
 
 def voice_styles(*styles):

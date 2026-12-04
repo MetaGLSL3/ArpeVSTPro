@@ -13,8 +13,6 @@ namespace
 {
 constexpr double kQuarterBeats = 1.0;
 constexpr double kHalfBeats = 2.0;
-constexpr double kBarBeats = 4.0;
-constexpr float kLiveChordLength = 4.0f;
 constexpr std::uint64_t kProgressionVoicingStream = 0;
 constexpr std::uint64_t kLiveVoicingStream = 1;
 }
@@ -51,6 +49,11 @@ void ProgressionPlayer::setPathSettings(const PathSettings& settings) noexcept
 
     pathSettings = settings;
     pathsDirty = true;
+}
+
+void ProgressionPlayer::setBarBeats(double beats) noexcept
+{
+    barBeats = beats > 0.0 ? beats : kDefaultBarBeats;
 }
 
 void ProgressionPlayer::setChordSource(ChordSource newSource) noexcept
@@ -219,7 +222,7 @@ double ProgressionPlayer::quantum() const noexcept
     case LiveQuantize::Half:
         return kHalfBeats;
     case LiveQuantize::Bar:
-        return kBarBeats;
+        return barBeats;
     case LiveQuantize::Off:
         break;
     }
@@ -279,7 +282,7 @@ void ProgressionPlayer::takePendingChord(double start) noexcept
     pendingWaiting = false;
     active = true;
 
-    const auto liveLength = quantum() > 0.0 ? static_cast<float>(quantum()) : kLiveChordLength;
+    const auto liveLength = static_cast<float>(quantum() > 0.0 ? quantum() : barBeats);
     currentChordLength = liveLength;
     nextChordLength = liveLength;
     currentPosition = {0, 0.0, 0, start};

@@ -16,7 +16,7 @@ constexpr int kQuadVertices = 4;
 constexpr std::array<float, kQuadVertices * VisualCanvas::kParameterComponents> kQuadCorners{-1.0f, -1.0f, 1.0f, -1.0f,
                                                                                             -1.0f, 1.0f,  1.0f, 1.0f};
 constexpr double kMillisecondsPerSecond = 1000.0;
-constexpr float kBeatsPerBar = 4.0f;
+constexpr float kDefaultBeatsPerBar = 4.0f;
 constexpr float kBlackRowDarkness = 0.35f;
 constexpr float kFallbackFontHeight = 15.0f;
 constexpr int kFallbackPadding = 16;
@@ -347,7 +347,7 @@ void VisualCanvas::renderOpenGL()
     glViewport(0, 0, juce::roundToInt(width), juce::roundToInt(height));
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    drawGrid(scene.grid(), width, height);
+    drawGrid(scene.grid(), width, height, snapshot.beatsPerBar > 0.0f ? snapshot.beatsPerBar : kDefaultBeatsPerBar);
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
@@ -366,7 +366,7 @@ void VisualCanvas::renderOpenGL()
     frames.fetch_add(1);
 }
 
-void VisualCanvas::drawGrid(const GridState& grid, float width, float height) noexcept
+void VisualCanvas::drawGrid(const GridState& grid, float width, float height, float beatsPerBar) noexcept
 {
     using namespace juce::gl;
     const auto& uniforms = gpu->gridUniforms;
@@ -381,7 +381,7 @@ void VisualCanvas::drawGrid(const GridState& grid, float width, float height) no
     glUniform1f(uniforms.pixelsPerBeat, grid.pixelsPerBeat);
     glUniform1f(uniforms.playheadX, grid.playheadX);
     glUniform1f(uniforms.changeX, grid.changeX);
-    glUniform1f(uniforms.beatsPerBar, kBeatsPerBar);
+    glUniform1f(uniforms.beatsPerBar, beatsPerBar);
     setColourUniform(uniforms.background, Palette::well);
     setColourUniform(uniforms.blackRow, Palette::well.darker(kBlackRowDarkness));
     setColourUniform(uniforms.scaleTint, Palette::steelMid);

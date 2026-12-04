@@ -11,11 +11,6 @@ namespace arpe
 {
 namespace
 {
-constexpr double kDownbeatWeight = 1.0;
-constexpr double kBeatWeight = 0.9;
-constexpr double kOffbeatWeight = 0.7;
-constexpr double kOtherWeight = 0.5;
-constexpr double kHalfBeat = 0.5;
 constexpr double kPositionEpsilon = 1.0e-6;
 
 constexpr double kChordToneStrong = 1.0;
@@ -47,12 +42,6 @@ constexpr int kNoNote = -1;
 constexpr int kMaximumLookahead = 4096;
 constexpr float kMaximumRest = 0.75f;
 
-bool isMultipleOf(double value, double unit) noexcept
-{
-    const double ratio = value / unit;
-    return std::abs(ratio - std::round(ratio)) < kPositionEpsilon;
-}
-
 bool inMask(unsigned mask, int note) noexcept
 {
     return (mask >> pitchClassOf(note) & 1u) != 0;
@@ -77,20 +66,9 @@ void Improviser::reset() noexcept
     hasCycle = false;
 }
 
-double Improviser::metricWeight(double beat) noexcept
+bool Improviser::isStrong(double beat, const Meter& meter) noexcept
 {
-    if (isMultipleOf(beat, kBeatsPerBar))
-        return kDownbeatWeight;
-    if (isMultipleOf(beat, 1.0))
-        return kBeatWeight;
-    if (isMultipleOf(beat - kHalfBeat, 1.0))
-        return kOffbeatWeight;
-    return kOtherWeight;
-}
-
-bool Improviser::isStrong(double beat) noexcept
-{
-    return metricWeight(beat) >= kBeatWeight;
+    return meter.metricWeight(beat) >= Meter::kGroupWeight;
 }
 
 bool Improviser::isResting(const ImprovSettings& settings, double beat) noexcept
@@ -99,7 +77,7 @@ bool Improviser::isResting(const ImprovSettings& settings, double beat) noexcept
     if (rest <= 0.0f)
         return false;
 
-    const double phraseLength = static_cast<double>(std::max(1, settings.phraseBars)) * kBeatsPerBar;
+    const double phraseLength = static_cast<double>(std::max(1, settings.phraseBars)) * settings.meter.beatsPerBar();
     const double position = beat - std::floor(beat / phraseLength) * phraseLength;
     return position >= (1.0 - static_cast<double>(rest)) * phraseLength - kPositionEpsilon;
 }
@@ -167,7 +145,7 @@ bool Improviser::decides(const ImprovSettings& settings, const Grid& grid, std::
 
     const double density = std::clamp(static_cast<double>(settings.density), 0.0, 1.0);
     Random random{slotKey(settings, grid, index, context)};
-    return static_cast<double>(random.nextFloat()) < density * metricWeight(beat);
+    return static_cast<double>(random.nextFloat()) < density * settings.meter.metricWeight(beat);
 }
 
 bool Improviser::isLastPlayedBeforeChange(const ImprovSettings& settings, const Grid& grid, std::int64_t index,
@@ -203,14 +181,15 @@ Improviser::SlotNote Improviser::playSlot(const ImprovSettings& settings, const 
     random.nextFloat();
 
     const double beat = static_cast<double>(step.index) * grid.stepLength();
-    const bool strong = isStrong(beat);
+    const bool strong = isStrong(beat, settings.meter);
     const bool lastBeforeChange = settings.approach && isLastPlayedBeforeChange(settings, grid, step.index, context);
     const int note = chooseNote(settings, context, strong, lastBeforeChange, random);
     if (note == kNoNote)
         return {kNoNote, 0};
 
     const int variation = random.nextInt(2 * kVelocitySpread + 1) - kVelocitySpread;
-    const auto velocity = static_cast<int>(std::lround(kVelocityFloor + kVelocityRange * metricWeight(beat))) + variation;
+    const double weight = settings.meter.metricWeight(beat);
+    const auto velocity = static_cast<int>(std::lround(kVelocityFloor + kVelocityRange * weight)) + variation;
 
     resolutionPending = !lastBeforeChange && !inMask(scaleMask(context.current), note);
     remember(note, context.current);

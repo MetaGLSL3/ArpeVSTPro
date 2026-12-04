@@ -13,7 +13,7 @@ constexpr arpe::BlockTiming kOneBeatBlock{0.0, 1.0, 1000.0, 0, 1000};
 arpe::NoteEvent eventAt(double ppq, int note, float length, int channel = 1)
 {
     return {ppq, static_cast<std::uint8_t>(note), 100, static_cast<std::uint8_t>(channel),
-            arpe::NoteSource::Voices, length, 0};
+            arpe::PartId::Voices, length, 0};
 }
 }
 
@@ -22,8 +22,8 @@ TEST_CASE("retrigger emits note-off then note-on at the same offset", "[tracker]
     arpe::NoteTracker tracker;
     arpe::MidiNoteMessages output;
 
-    REQUIRE(tracker.noteOn(10, 3, 60, 90, arpe::NoteSource::Voices, output));
-    REQUIRE(tracker.noteOn(25, 3, 60, 80, arpe::NoteSource::Arpeggio, output));
+    REQUIRE(tracker.noteOn(10, 3, 60, 90, arpe::PartId::Voices, output));
+    REQUIRE(tracker.noteOn(25, 3, 60, 80, arpe::PartId::Arp, output));
 
     REQUIRE(output.size() == 3);
     CHECK(output[1].sampleOffset == 25);
@@ -48,9 +48,9 @@ TEST_CASE("release all silences every channel", "[tracker]")
 {
     arpe::NoteTracker tracker;
     arpe::MidiNoteMessages output;
-    tracker.noteOn(0, 1, 60, 100, arpe::NoteSource::Voices, output);
-    tracker.noteOn(0, 16, 127, 100, arpe::NoteSource::Improvisation, output);
-    tracker.noteOn(0, 9, 0, 100, arpe::NoteSource::Arpeggio, output);
+    tracker.noteOn(0, 1, 60, 100, arpe::PartId::Voices, output);
+    tracker.noteOn(0, 16, 127, 100, arpe::PartId::Improv, output);
+    tracker.noteOn(0, 9, 0, 100, arpe::PartId::Arp, output);
     output.clear();
 
     tracker.releaseAll(7, output);

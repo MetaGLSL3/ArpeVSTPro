@@ -60,9 +60,9 @@ Rgba rgba(juce::Colour colour, float alpha) noexcept
 
 juce::Colour sourceColour(const NoteVisualEvent& event) noexcept
 {
-    if (event.source == static_cast<std::uint8_t>(NoteSource::Arpeggio))
+    if (event.source == static_cast<std::uint8_t>(PartId::Arp))
         return Palette::arpCyan;
-    if (event.source == static_cast<std::uint8_t>(NoteSource::Improvisation))
+    if (event.source == static_cast<std::uint8_t>(PartId::Improv))
         return Palette::improvMagenta;
     return Palette::voices[static_cast<std::size_t>(event.voice % kMaxVoices)];
 }
@@ -77,7 +77,7 @@ float fadeWithAge(double age, double span) noexcept
     return static_cast<float>(std::clamp(1.0 - age / span, 0.0, 1.0));
 }
 
-bool isSource(const NoteVisualEvent& event, NoteSource source) noexcept
+bool isSource(const NoteVisualEvent& event, PartId source) noexcept
 {
     return event.source == static_cast<std::uint8_t>(source);
 }
@@ -248,7 +248,7 @@ void VisualScene::addArpeggio(const ViewTransform& transform, float pixelScale) 
     for (int index = 0; index < glows.size(); ++index)
     {
         const auto& event = glows.at(index);
-        if (!isSource(event, NoteSource::Arpeggio))
+        if (!isSource(event, PartId::Arp))
             continue;
         if (previous != nullptr && isVisible(event.ppq, transform) && event.ppq - previous->ppq <= kArcMaximumGapBeats)
             addPath(PathGeometry::arc(transform.point(previous->ppq, previous->note),
@@ -262,7 +262,7 @@ void VisualScene::addArpeggio(const ViewTransform& transform, float pixelScale) 
     for (int index = 0; index < glows.size(); ++index)
     {
         const auto& event = glows.at(index);
-        if (isSource(event, NoteSource::Arpeggio) && isVisible(event.ppq, transform))
+        if (isSource(event, PartId::Arp) && isVisible(event.ppq, transform))
             addNode(transform.point(event.ppq, event.note), kArpNodeRadius * pixelScale, false,
                     rgba(Palette::arpCyan, kOpaque));
     }
@@ -275,7 +275,7 @@ void VisualScene::addImprovisation(const ViewTransform& transform, float pixelSc
     for (int index = 0; index < glows.size(); ++index)
     {
         const auto& event = glows.at(index);
-        if (!isSource(event, NoteSource::Improvisation) || !isVisible(event.ppq, transform))
+        if (!isSource(event, PartId::Improv) || !isVisible(event.ppq, transform))
             continue;
 
         const double length = std::max(static_cast<double>(event.lengthBeats), kMinimumTailBeats);
@@ -293,7 +293,7 @@ void VisualScene::addImprovisation(const ViewTransform& transform, float pixelSc
     for (int index = 0; index < glows.size(); ++index)
     {
         const auto& event = glows.at(index);
-        if (isSource(event, NoteSource::Improvisation) && isVisible(event.ppq, transform))
+        if (isSource(event, PartId::Improv) && isVisible(event.ppq, transform))
             addNode(transform.point(event.ppq, event.note),
                     (kCometMinimumRadius + kCometVelocityRadius * velocityAmount(event)) * pixelScale, false,
                     rgba(Palette::improvMagenta, kOpaque));

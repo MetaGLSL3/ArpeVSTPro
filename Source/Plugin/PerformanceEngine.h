@@ -42,8 +42,8 @@ public:
     const ClockBlock& lastBlock() const noexcept { return clockBlock; }
     std::size_t heldVoiceCount() const noexcept;
 
-    static int channelFor(MidiRouting routing, NoteSource source, int voice) noexcept;
-    static bool partPasses(OutputPart part, NoteSource source) noexcept;
+    static int channelFor(MidiRouting routing, PartId part, int voice) noexcept;
+    static int channelOf(const EngineSettings& settings, PartId part, int voice) noexcept;
 
 private:
     enum class ActionKind : std::uint8_t
@@ -101,6 +101,6 @@ private:
     bool wasPlaying = false;
     bool hasRouting = false;
     MidiRouting routing = MidiRouting::ByPart;
-    OutputPart outputPart = OutputPart::All;
+    PartRouteSet routes{};
 };
 }

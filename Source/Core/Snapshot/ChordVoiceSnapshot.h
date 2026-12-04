@@ -30,6 +30,7 @@ struct ChordVoiceSnapshot
     double beatInChord;
     float chordLength;
     float beatsPerMinute;
+    float beatsPerBar;
     std::uint32_t chordIndex;
     std::uint32_t progressionRevision;
     std::uint16_t currentChordMask;

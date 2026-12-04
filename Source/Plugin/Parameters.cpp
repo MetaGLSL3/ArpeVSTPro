@@ -1,6 +1,7 @@
 #include "Plugin/Parameters.h"
 
 #include <memory>
+#include <utility>
 
 namespace arpe
 {
@@ -22,6 +23,7 @@ constexpr float kMaximumTemperature = 8.0f;
 constexpr float kTemperatureSkew = 0.4f;
 constexpr float kDefaultTemperature = 1.0f;
 constexpr float kContinuous = 0.0f;
+constexpr float kLinearSkew = 1.0f;
 
 constexpr float kMinimumPathSpan = 0.125f;
 constexpr float kMaximumPathSpan = 1.0f;
@@ -76,6 +78,13 @@ constexpr int kUpMode = 0;
 constexpr int kAccent4Pattern = 1;
 constexpr int kByPartRouting = 0;
 constexpr int kAllParts = 0;
+constexpr int kFourFourMeter = static_cast<int>(MeterKind::FourFour);
+
+constexpr int kMinimumPartChannel = 0;
+constexpr int kMaximumPartChannel = 16;
+constexpr int kMaximumTranspose = 24;
+constexpr float kMaximumVelocityScalePercent = 200.0f;
+constexpr float kDefaultVelocityScalePercent = 100.0f;
 
 constexpr int kWholeDecimals = 0;
 constexpr int kTenthDecimals = 1;
@@ -85,6 +94,7 @@ constexpr int kThousandthDecimals = 3;
 const juce::String kPercentLabel = "%";
 const juce::String kDecibelLabel = "dB";
 const juce::String kBpmLabel = "BPM";
+const juce::String kNoLabel;
 
 juce::StringArray gridRateNames()
 {
@@ -106,43 +116,169 @@ juce::StringArray velocityPatternNames()
     return {"Flat", "Accent 4", "Accent 3", "Ramp Up", "Ramp Down", "Human"};
 }
 
-juce::ParameterID idOf(const juce::String& identifier)
+juce::StringArray meterNames()
 {
-    return {identifier, ParameterIds::kVersion};
+    return {"2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"};
 }
 
-std::unique_ptr<juce::AudioParameterBool> boolParameter(const juce::String& identifier, const juce::String& name,
-                                                         bool defaultValue)
+const char* partPrefix(PartId partId) noexcept
 {
-    return std::make_unique<juce::AudioParameterBool>(idOf(identifier), name, defaultValue);
+    switch (partId)
+    {
+    case PartId::Voices:
+        return "voices";
+    case PartId::Arp:
+        return "arp";
+    case PartId::Improv:
+        return "improv";
+    case PartId::Bass:
+        return "bass";
+    case PartId::Comp:
+        return "comp";
+    case PartId::Drums:
+        break;
+    }
+    return "drums";
 }
 
-std::unique_ptr<juce::AudioParameterInt> intParameter(const juce::String& identifier, const juce::String& name,
-                                                       int minimum, int maximum, int defaultValue)
+const char* partTitle(PartId partId) noexcept
 {
-    return std::make_unique<juce::AudioParameterInt>(idOf(identifier), name, minimum, maximum, defaultValue);
+    switch (partId)
+    {
+    case PartId::Voices:
+        return "Voices";
+    case PartId::Arp:
+        return "Arp";
+    case PartId::Improv:
+        return "Improv";
+    case PartId::Bass:
+        return "Bass";
+    case PartId::Comp:
+        return "Comp";
+    case PartId::Drums:
+        break;
+    }
+    return "Drums";
 }
 
-std::unique_ptr<juce::AudioParameterChoice> choiceParameter(const juce::String& identifier, const juce::String& name,
-                                                             const juce::StringArray& choices, int defaultIndex)
+const char* fieldSuffix(PartField field) noexcept
 {
-    return std::make_unique<juce::AudioParameterChoice>(idOf(identifier), name, choices, defaultIndex);
+    switch (field)
+    {
+    case PartField::Enabled:
+        return "On";
+    case PartField::Mute:
+        return "Mute";
+    case PartField::Solo:
+        return "Solo";
+    case PartField::Channel:
+        return "Channel";
+    case PartField::Transpose:
+        return "Transpose";
+    case PartField::Velocity:
+        break;
+    }
+    return "VelocityScale";
 }
 
-std::unique_ptr<juce::AudioParameterFloat> floatParameter(const juce::String& identifier, const juce::String& name,
-                                                           juce::NormalisableRange<float> range, float defaultValue,
-                                                           int decimals, const juce::String& label = {})
+ParameterSpec toggle(const juce::String& id, const juce::String& name, bool defaultValue,
+                     int version = ParameterIds::kVersion)
 {
+    return {id, name, ParameterKind::Toggle, version, 0.0f, 1.0f, defaultValue ? 1.0f : 0.0f, 1.0f, kLinearSkew,
+            kWholeDecimals, kNoLabel, {}};
+}
+
+ParameterSpec integer(const juce::String& id, const juce::String& name, int minimum, int maximum, int defaultValue,
+                      int version = ParameterIds::kVersion)
+{
+    return {id,
+            name,
+            ParameterKind::Integer,
+            version,
+            static_cast<float>(minimum),
+            static_cast<float>(maximum),
+            static_cast<float>(defaultValue),
+            1.0f,
+            kLinearSkew,
+            kWholeDecimals,
+            kNoLabel,
+            {}};
+}
+
+ParameterSpec choice(const juce::String& id, const juce::String& name, const juce::StringArray& choices,
+                     int defaultIndex, int version = ParameterIds::kVersion)
+{
+    return {id,
+            name,
+            ParameterKind::Choice,
+            version,
+            0.0f,
+            static_cast<float>(choices.size() - 1),
+            static_cast<float>(defaultIndex),
+            1.0f,
+            kLinearSkew,
+            kWholeDecimals,
+            kNoLabel,
+            choices};
+}
+
+ParameterSpec number(const juce::String& id, const juce::String& name, float minimum, float maximum,
+                     float defaultValue, float interval, float skew, int decimals, const juce::String& label,
+                     int version = ParameterIds::kVersion)
+{
+    return {id, name, ParameterKind::Number, version, minimum, maximum, defaultValue, interval, skew, decimals, label,
+            {}};
+}
+
+ParameterSpec percent(const juce::String& id, const juce::String& name, float minimum, float maximum,
+                      float defaultValue, int version = ParameterIds::kVersion)
+{
+    return number(id, name, minimum, maximum, defaultValue, kContinuous, kLinearSkew, kWholeDecimals, kPercentLabel,
+                  version);
+}
+
+void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
+{
+    const juce::String title = partTitle(partId);
+    const auto id = [&](PartField field) { return ParameterIds::part(partId, field); };
+
+    if (partId == PartId::Bass || partId == PartId::Comp || partId == PartId::Drums)
+        table.push_back(toggle(id(PartField::Enabled), title + " On", false, ParameterIds::kVersionTwo));
+
+    table.push_back(toggle(id(PartField::Mute), title + " Mute", false, ParameterIds::kVersionTwo));
+    table.push_back(toggle(id(PartField::Solo), title + " Solo", false, ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::Channel), title + " Channel", kMinimumPartChannel, kMaximumPartChannel,
+                            kMinimumPartChannel, ParameterIds::kVersionTwo));
+    table.push_back(integer(id(PartField::Transpose), title + " Transpose", -kMaximumTranspose, kMaximumTranspose, 0,
+                            ParameterIds::kVersionTwo));
+    table.push_back(percent(id(PartField::Velocity), title + " Velocity Scale", kNoPercent,
+                            kMaximumVelocityScalePercent, kDefaultVelocityScalePercent, ParameterIds::kVersionTwo));
+}
+
+std::unique_ptr<juce::RangedAudioParameter> parameterFor(const ParameterSpec& spec)
+{
+    const juce::ParameterID identifier{spec.id, spec.version};
+    switch (spec.kind)
+    {
+    case ParameterKind::Toggle:
+        return std::make_unique<juce::AudioParameterBool>(identifier, spec.name, spec.defaultValue >= 0.5f);
+    case ParameterKind::Integer:
+        return std::make_unique<juce::AudioParameterInt>(identifier, spec.name, static_cast<int>(spec.minimum),
+                                                         static_cast<int>(spec.maximum),
+                                                         static_cast<int>(spec.defaultValue));
+    case ParameterKind::Choice:
+        return std::make_unique<juce::AudioParameterChoice>(identifier, spec.name, spec.choices,
+                                                            static_cast<int>(spec.defaultValue));
+    case ParameterKind::Number:
+        break;
+    }
+
+    const int decimals = spec.decimals;
     const auto format = [decimals](float value, int) { return juce::String(value, decimals); };
+    const juce::NormalisableRange<float> range{spec.minimum, spec.maximum, spec.interval, spec.skew};
     return std::make_unique<juce::AudioParameterFloat>(
-        idOf(identifier), name, range, defaultValue,
-        juce::AudioParameterFloatAttributes().withLabel(label).withStringFromValueFunction(format));
-}
-
-std::unique_ptr<juce::AudioParameterFloat> percentParameter(const juce::String& identifier, const juce::String& name,
-                                                             float minimum, float maximum, float defaultValue)
-{
-    return floatParameter(identifier, name, {minimum, maximum}, defaultValue, kWholeDecimals, kPercentLabel);
+        identifier, spec.name, range, spec.defaultValue,
+        juce::AudioParameterFloatAttributes().withLabel(spec.label).withStringFromValueFunction(format));
 }
 }
 
@@ -151,66 +287,83 @@ juce::String ParameterIds::voiceStyle(int voiceIndex)
     return "voice" + juce::String(voiceIndex + 1) + "Style";
 }
 
+juce::String ParameterIds::part(PartId partId, PartField field)
+{
+    return juce::String(partPrefix(partId)) + fieldSuffix(field);
+}
+
+std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncByDefault)
+{
+    namespace Ids = ParameterIds;
+    std::vector<ParameterSpec> table;
+
+    table.push_back(toggle(Ids::play, "Play", false));
+    table.push_back(toggle(Ids::hostSync, "Host Sync", hostSyncByDefault));
+    table.push_back(number(Ids::bpm, "Tempo", kMinimumBpm, kMaximumBpm, kDefaultBpm, kBpmStep, kLinearSkew,
+                           kTenthDecimals, kBpmLabel));
+    table.push_back(choice(Ids::chordSource, "Chord Source", {"Progression", "Live MIDI"}, kProgressionSource));
+    table.push_back(choice(Ids::liveQuantize, "Live Quantize", {"Off", "1/4", "1/2", "1 Bar"}, kQuarterQuantize));
+
+    table.push_back(integer(Ids::voiceCount, "Voices", kMinVoices, kMaxVoices, kDefaultVoiceCount));
+    table.push_back(integer(Ids::lowNote, "Low Note", kLowNoteMinimum, kLowNoteMaximum, kDefaultLowNote));
+    table.push_back(integer(Ids::highNote, "High Note", kHighNoteMinimum, kHighNoteMaximum, kDefaultHighNote));
+    table.push_back(choice(Ids::leadingMode, "Voice Leading", {"Proximity", "Resolution Rules", "Probabilistic"},
+                           kResolutionRulesMode));
+    table.push_back(number(Ids::temperature, "Temperature", kMinimumTemperature, kMaximumTemperature, kDefaultTemperature,
+                           kContinuous, kTemperatureSkew, kHundredthDecimals, kNoLabel));
+    table.push_back(number(Ids::pathSpan, "Path Span", kMinimumPathSpan, kMaximumPathSpan, kDefaultPathSpan,
+                           kContinuous, kLinearSkew, kThousandthDecimals, kNoLabel));
+    table.push_back(choice(Ids::pathRate, "Path Rate", gridRateNames(), kSixteenthRate));
+
+    for (int voice = 0; voice < kMaxVoices; ++voice)
+        table.push_back(choice(Ids::voiceStyle(voice), "Voice " + juce::String(voice + 1) + " Path", pathStyleNames(),
+                               kAutoStyle));
+
+    table.push_back(toggle(Ids::voicesOn, "Sustain Voices", true));
+    table.push_back(toggle(Ids::arpOn, "Arpeggiator", true));
+    table.push_back(choice(Ids::arpMode, "Arp Mode", arpModeNames(), kUpMode));
+    table.push_back(choice(Ids::arpRate, "Arp Rate", gridRateNames(), kEighthRate));
+    table.push_back(integer(Ids::arpOctaves, "Octaves", kMinimumOctaves, kMaximumOctaves, kDefaultOctaves));
+    table.push_back(percent(Ids::arpGate, "Gate", kMinimumGatePercent, kFullPercent, kDefaultGatePercent));
+    table.push_back(integer(Ids::arpRatchet, "Ratchet", kMinimumRatchet, kMaximumRatchet, kDefaultRatchet));
+    table.push_back(choice(Ids::arpVelocity, "Velocity Pattern", velocityPatternNames(), kAccent4Pattern));
+    table.push_back(percent(Ids::swing, "Swing", kNoPercent, kMaximumSwingPercent, kDefaultSwingPercent));
+
+    table.push_back(toggle(Ids::improvOn, "Improviser", false));
+    table.push_back(choice(Ids::improvRate, "Improv Rate", gridRateNames(), kSixteenthRate));
+    table.push_back(percent(Ids::density, "Density", kNoPercent, kFullPercent, kDefaultDensityPercent));
+    table.push_back(percent(Ids::tension, "Tension", kNoPercent, kFullPercent, kDefaultTensionPercent));
+    table.push_back(percent(Ids::chromatic, "Chromaticism", kNoPercent, kFullPercent, kDefaultChromaticPercent));
+    table.push_back(toggle(Ids::approach, "Target Next Chord", true));
+    table.push_back(integer(Ids::phraseBars, "Phrase Length", kMinimumPhraseBars, kMaximumPhraseBars,
+                            kDefaultPhraseBars));
+    table.push_back(percent(Ids::rest, "Rest", kNoPercent, kMaximumRestPercent, kDefaultRestPercent));
+    table.push_back(integer(Ids::improvLow, "Improv Low", kImprovLowMinimum, kImprovLowMaximum, kImprovLowDefault));
+    table.push_back(integer(Ids::improvHigh, "Improv High", kImprovHighMinimum, kImprovHighMaximum,
+                            kImprovHighDefault));
+    table.push_back(integer(Ids::seed, "Seed", kMinimumSeed, kMaximumSeed, kDefaultSeed));
+    table.push_back(toggle(Ids::seedLock, "Lock Seed", true));
+
+    table.push_back(choice(Ids::routing, "MIDI Routing", {"By Part", "By Voice", "Single Channel"}, kByPartRouting));
+    table.push_back(choice(Ids::outputPart, "Output Parts", {"All", "Voices", "Arp", "Improv"}, kAllParts));
+    table.push_back(toggle(Ids::synthOn, "Preview Synth", synthOnByDefault));
+    table.push_back(percent(Ids::synthTone, "Tone", kNoPercent, kFullPercent, kDefaultTonePercent));
+    table.push_back(number(Ids::volume, "Volume", kMinimumVolumeDb, kMaximumVolumeDb, kDefaultVolumeDb, kContinuous,
+                           kLinearSkew, kTenthDecimals, kDecibelLabel));
+
+    table.push_back(choice(Ids::meter, "Meter", meterNames(), kFourFourMeter, Ids::kVersionTwo));
+    for (int part = 0; part < kPartCount; ++part)
+        addPartParameters(table, static_cast<PartId>(part));
+
+    return table;
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool synthOnByDefault,
                                                                           bool hostSyncByDefault)
 {
-    namespace Ids = ParameterIds;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-
-    layout.add(boolParameter(Ids::play, "Play", false), boolParameter(Ids::hostSync, "Host Sync", hostSyncByDefault),
-               floatParameter(Ids::bpm, "Tempo", {kMinimumBpm, kMaximumBpm, kBpmStep}, kDefaultBpm, kTenthDecimals,
-                              kBpmLabel),
-               choiceParameter(Ids::chordSource, "Chord Source", {"Progression", "Live MIDI"}, kProgressionSource),
-               choiceParameter(Ids::liveQuantize, "Live Quantize", {"Off", "1/4", "1/2", "1 Bar"}, kQuarterQuantize));
-
-    layout.add(intParameter(Ids::voiceCount, "Voices", kMinVoices, kMaxVoices, kDefaultVoiceCount),
-               intParameter(Ids::lowNote, "Low Note", kLowNoteMinimum, kLowNoteMaximum, kDefaultLowNote),
-               intParameter(Ids::highNote, "High Note", kHighNoteMinimum, kHighNoteMaximum, kDefaultHighNote),
-               choiceParameter(Ids::leadingMode, "Voice Leading", {"Proximity", "Resolution Rules", "Probabilistic"},
-                               kResolutionRulesMode),
-               floatParameter(Ids::temperature, "Temperature",
-                              {kMinimumTemperature, kMaximumTemperature, kContinuous, kTemperatureSkew},
-                              kDefaultTemperature, kHundredthDecimals),
-               floatParameter(Ids::pathSpan, "Path Span", {kMinimumPathSpan, kMaximumPathSpan}, kDefaultPathSpan,
-                              kThousandthDecimals),
-               choiceParameter(Ids::pathRate, "Path Rate", gridRateNames(), kSixteenthRate));
-
-    for (int voice = 0; voice < kMaxVoices; ++voice)
-        layout.add(choiceParameter(Ids::voiceStyle(voice), "Voice " + juce::String(voice + 1) + " Path",
-                                   pathStyleNames(), kAutoStyle));
-
-    layout.add(boolParameter(Ids::voicesOn, "Sustain Voices", true), boolParameter(Ids::arpOn, "Arpeggiator", true),
-               choiceParameter(Ids::arpMode, "Arp Mode", arpModeNames(), kUpMode),
-               choiceParameter(Ids::arpRate, "Arp Rate", gridRateNames(), kEighthRate),
-               intParameter(Ids::arpOctaves, "Octaves", kMinimumOctaves, kMaximumOctaves, kDefaultOctaves),
-               percentParameter(Ids::arpGate, "Gate", kMinimumGatePercent, kFullPercent, kDefaultGatePercent),
-               intParameter(Ids::arpRatchet, "Ratchet", kMinimumRatchet, kMaximumRatchet, kDefaultRatchet),
-               choiceParameter(Ids::arpVelocity, "Velocity Pattern", velocityPatternNames(), kAccent4Pattern),
-               percentParameter(Ids::swing, "Swing", kNoPercent, kMaximumSwingPercent, kDefaultSwingPercent));
-
-    layout.add(boolParameter(Ids::improvOn, "Improviser", false),
-               choiceParameter(Ids::improvRate, "Improv Rate", gridRateNames(), kSixteenthRate),
-               percentParameter(Ids::density, "Density", kNoPercent, kFullPercent, kDefaultDensityPercent),
-               percentParameter(Ids::tension, "Tension", kNoPercent, kFullPercent, kDefaultTensionPercent),
-               percentParameter(Ids::chromatic, "Chromaticism", kNoPercent, kFullPercent, kDefaultChromaticPercent),
-               boolParameter(Ids::approach, "Target Next Chord", true),
-               intParameter(Ids::phraseBars, "Phrase Length", kMinimumPhraseBars, kMaximumPhraseBars,
-                            kDefaultPhraseBars),
-               percentParameter(Ids::rest, "Rest", kNoPercent, kMaximumRestPercent, kDefaultRestPercent),
-               intParameter(Ids::improvLow, "Improv Low", kImprovLowMinimum, kImprovLowMaximum, kImprovLowDefault),
-               intParameter(Ids::improvHigh, "Improv High", kImprovHighMinimum, kImprovHighMaximum,
-                            kImprovHighDefault),
-               intParameter(Ids::seed, "Seed", kMinimumSeed, kMaximumSeed, kDefaultSeed),
-               boolParameter(Ids::seedLock, "Lock Seed", true));
-
-    layout.add(choiceParameter(Ids::routing, "MIDI Routing", {"By Part", "By Voice", "Single Channel"},
-                               kByPartRouting),
-               choiceParameter(Ids::outputPart, "Output Parts", {"All", "Voices", "Arp", "Improv"}, kAllParts),
-               boolParameter(Ids::synthOn, "Preview Synth", synthOnByDefault),
-               percentParameter(Ids::synthTone, "Tone", kNoPercent, kFullPercent, kDefaultTonePercent),
-               floatParameter(Ids::volume, "Volume", {kMinimumVolumeDb, kMaximumVolumeDb}, kDefaultVolumeDb,
-                              kTenthDecimals, kDecibelLabel));
-
+    for (const ParameterSpec& spec : parameterTable(synthOnByDefault, hostSyncByDefault))
+        layout.add(parameterFor(spec));
     return layout;
 }
 }

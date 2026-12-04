@@ -36,7 +36,7 @@ void TransportClock::anchorInternal(double ppq, double samplesPerQuarter) noexce
 }
 
 ClockBlock TransportClock::advance(const HostTransport& host, bool hostSync, double internalBpm, bool internalPlay,
-                                   int numSamples) noexcept
+                                   int numSamples, const Meter& parameterMeter) noexcept
 {
     const bool useHost = hostSync && host.hasPosition;
     const double bpm = std::max(kMinimumBpm, useHost && host.bpm > 0.0 ? host.bpm : internalBpm);
@@ -45,11 +45,14 @@ ClockBlock TransportClock::advance(const HostTransport& host, bool hostSync, dou
 
     ClockBlock block{};
     block.samplesPerQuarter = samplesPerQuarter;
+    block.meter = parameterMeter;
 
     if (useHost)
     {
         block.isPlaying = host.playing;
         block.ppqStart = host.ppq;
+        if (const auto hostMeter = Meter::fromTimeSignature(host.timeSignatureNumerator, host.timeSignatureDenominator))
+            block.meter = *hostMeter;
         internalWasPlaying = false;
     }
     else
@@ -144,6 +147,12 @@ HostTransport TransportClock::readHost(juce::AudioPlayHead* playHead)
     transport.playing = position->getIsPlaying();
     transport.bpm = position->getBpm().orFallback(0.0);
     transport.looping = position->getIsLooping();
+
+    if (const auto signature = position->getTimeSignature())
+    {
+        transport.timeSignatureNumerator = signature->numerator;
+        transport.timeSignatureDenominator = signature->denominator;
+    }
 
     if (const auto loop = position->getLoopPoints())
     {

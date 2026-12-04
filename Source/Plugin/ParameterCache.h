@@ -9,6 +9,8 @@
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Performance/Improviser.h"
+#include "Core/Parts/PartSettings.h"
+#include "Core/Theory/Meter.h"
 #include "Plugin/Parameters.h"
 
 namespace arpe
@@ -22,13 +24,11 @@ struct EngineSettings
     LiveQuantize liveQuantize = LiveQuantize::Quarter;
     VoicingSettings voicing{};
     PathSettings paths{};
-    bool voicesOn = true;
-    bool arpOn = true;
     ArpSettings arp{};
-    bool improvOn = true;
     ImprovSettings improv{};
+    Meter meter{};
+    PartSettingsSet parts{};
     MidiRouting routing = MidiRouting::ByPart;
-    OutputPart outputPart = OutputPart::All;
     bool synthOn = true;
     float synthTone = 0.6f;
     float outputGain = 1.0f;
@@ -50,6 +50,7 @@ private:
     bool readBool(Value value) const noexcept;
     int readInt(Value value) const noexcept;
     float readFraction(Value value) const noexcept;
+    PartSettingsSet readParts() const noexcept;
 
     Value play;
     Value hostSync;
@@ -64,8 +65,6 @@ private:
     Value pathSpan;
     Value pathRate;
     std::array<Value, kMaxVoices> voiceStyles{};
-    Value voicesOn;
-    Value arpOn;
     Value arpMode;
     Value arpRate;
     Value arpOctaves;
@@ -73,7 +72,6 @@ private:
     Value arpRatchet;
     Value arpVelocity;
     Value swing;
-    Value improvOn;
     Value improvRate;
     Value density;
     Value tension;
@@ -90,5 +88,7 @@ private:
     Value synthOn;
     Value synthTone;
     Value volume;
+    Value meter;
+    std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

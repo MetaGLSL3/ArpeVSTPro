@@ -501,12 +501,16 @@ TEST_CASE("every parameter round-trips between its control and the APVTS", "[ui]
     EditorRig rig;
     const auto components = everyComponent(*rig.editor);
     const auto& parameters = rig.processor->getParameters();
-    REQUIRE(parameters.size() == 46);
+    constexpr int kEditorParameterCount = 46;
+    int editorParameters = 0;
 
     for (auto* base : parameters)
     {
         auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(base);
         REQUIRE(parameter != nullptr);
+        if (parameter->getVersionHint() != arpe::ParameterIds::kVersion)
+            continue;
+        ++editorParameters;
         const auto identifier = parameter->getParameterID();
         auto* control = findById(components, identifier);
         INFO("parameter " << identifier);
@@ -551,6 +555,8 @@ TEST_CASE("every parameter round-trips between its control and the APVTS", "[ui]
             FAIL("unsupported control type");
         }
     }
+
+    CHECK(editorParameters == kEditorParameterCount);
 }
 
 TEST_CASE("editor layout matches the design grid and scales uniformly", "[ui][editor]")

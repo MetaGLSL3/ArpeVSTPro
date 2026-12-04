@@ -10,7 +10,7 @@ constexpr std::uint8_t kReleaseVelocity = 0;
 constexpr int kFirstChannel = 1;
 
 MidiNoteMessage messageOf(int sampleOffset, int channel, int note, int velocity, bool isNoteOn,
-                          NoteSource source) noexcept
+                          PartId source) noexcept
 {
     return {sampleOffset, static_cast<std::uint8_t>(channel), static_cast<std::uint8_t>(note),
             static_cast<std::uint8_t>(velocity), isNoteOn, source};
@@ -22,7 +22,7 @@ std::size_t NoteTracker::slotOf(int channel, int note) noexcept
     return static_cast<std::size_t>((channel - kFirstChannel) * kNotes + note);
 }
 
-bool NoteTracker::noteOn(int sampleOffset, int channel, int note, int velocity, NoteSource source,
+bool NoteTracker::noteOn(int sampleOffset, int channel, int note, int velocity, PartId source,
                          MidiNoteMessages& output) noexcept
 {
     if (output.size() + kRetriggerMessages > kMaxBlockMessages)

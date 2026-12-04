@@ -8,6 +8,7 @@
 #include "Core/Performance/Grid.h"
 #include "Core/Random.h"
 #include "Core/Theory/Chord.h"
+#include "Core/Theory/Meter.h"
 
 namespace arpe
 {
@@ -26,6 +27,7 @@ struct ImprovSettings
     std::uint64_t seed = 1;
     bool seedLock = true;
     float gate = 0.7f;
+    Meter meter{};
 };
 
 struct ImprovContext
@@ -48,7 +50,6 @@ struct MelodicMemory
 class Improviser
 {
 public:
-    static constexpr double kBeatsPerBar = 4.0;
     static constexpr double kNoChordChange = std::numeric_limits<double>::infinity();
 
     void reset() noexcept;
@@ -62,13 +63,12 @@ public:
             const auto note = playSlot(settings, grid, step, context);
             if (note.note >= 0)
                 emit(NoteEvent{step.ppq, static_cast<std::uint8_t>(note.note), note.velocity, 1,
-                               NoteSource::Improvisation,
+                               PartId::Improv,
                                static_cast<float>(grid.stepLength() * static_cast<double>(settings.gate)), 0});
         });
     }
 
-    static double metricWeight(double beat) noexcept;
-    static bool isStrong(double beat) noexcept;
+    static bool isStrong(double beat, const Meter& meter) noexcept;
     static bool isResting(const ImprovSettings& settings, double beat) noexcept;
     static double noteWeight(const ImprovSettings& settings, const Chord& chord, int note, bool strong,
                              const MelodicMemory& memory) noexcept;

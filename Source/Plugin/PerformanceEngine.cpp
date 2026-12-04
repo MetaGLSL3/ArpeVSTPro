@@ -12,11 +12,8 @@ namespace arpe
 {
 namespace
 {
-constexpr int kArpeggioPartChannel = 1;
-constexpr int kImprovisationPartChannel = 2;
-constexpr int kVoicesPartChannel = 3;
-constexpr int kArpeggioVoiceChannel = 9;
-constexpr int kImprovisationVoiceChannel = 10;
+constexpr std::array<int, kPartCount> kPartChannels{3, 1, 2, 4, 5, 10};
+constexpr std::array<int, kPartCount> kVoiceRoutingChannels{1, 9, 10, 11, 12, 13};
 constexpr int kSingleChannel = 1;
 constexpr int kFirstChannel = 1;
 constexpr int kReleaseFirst = 0;
@@ -26,40 +23,25 @@ constexpr double kSecondsPerMinute = 60.0;
 constexpr float kHeldLengthUnknown = 0.0f;
 }
 
-int PerformanceEngine::channelFor(MidiRouting routing, NoteSource source, int voice) noexcept
+int PerformanceEngine::channelFor(MidiRouting routing, PartId part, int voice) noexcept
 {
     switch (routing)
     {
     case MidiRouting::ByPart:
-        if (source == NoteSource::Arpeggio)
-            return kArpeggioPartChannel;
-        return source == NoteSource::Improvisation ? kImprovisationPartChannel : kVoicesPartChannel;
+        return kPartChannels[indexOf(part)];
     case MidiRouting::ByVoice:
-        if (source == NoteSource::Arpeggio)
-            return kArpeggioVoiceChannel;
-        return source == NoteSource::Improvisation ? kImprovisationVoiceChannel : kFirstChannel + voice;
+        return part == PartId::Voices ? kFirstChannel + voice : kVoiceRoutingChannels[indexOf(part)];
     case MidiRouting::SingleChannel:
         break;
     }
     return kSingleChannel;
 }
 
-bool PerformanceEngine::partPasses(OutputPart part, NoteSource source) noexcept
+int PerformanceEngine::channelOf(const EngineSettings& settings, PartId part, int voice) noexcept
 {
-    switch (part)
-    {
-    case OutputPart::Voices:
-        return source == NoteSource::Voices;
-    case OutputPart::Arpeggio:
-        return source == NoteSource::Arpeggio;
-    case OutputPart::Improvisation:
-        return source == NoteSource::Improvisation;
-    case OutputPart::All:
-        break;
-    }
-    return true;
+    const int forced = settings.parts[indexOf(part)].channel;
+    return forced != kAutomaticChannel ? forced : channelFor(settings.routing, part, voice);
 }
-
 void PerformanceEngine::prepare(double newSampleRate) noexcept
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : sampleRate;
@@ -104,6 +86,7 @@ void PerformanceEngine::releaseAll(int sampleOffset, MidiNoteMessages& output) n
 
 void PerformanceEngine::applySettings(const EngineSettings& settings) noexcept
 {
+    progressionPlayer.setBarBeats(settings.meter.beatsPerBar());
     progressionPlayer.setChordSource(settings.chordSource);
     progressionPlayer.setLiveQuantize(settings.liveQuantize);
     progressionPlayer.setVoicingSettings(settings.voicing);
@@ -116,12 +99,13 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
     scheduler.setMessageBudget(messageBudget);
     settingsBpm = settings.bpm;
 
-    const bool routingChanged = settings.routing != routing || settings.outputPart != outputPart;
+    const PartRouteSet newRoutes = routesOf(settings.parts);
+    const bool routingChanged = settings.routing != routing || newRoutes != routes;
     if (hasRouting && routingChanged)
         releaseRequested = true;
     hasRouting = true;
     routing = settings.routing;
-    outputPart = settings.outputPart;
+    routes = newRoutes;
 
     if (releaseRequested)
     {
@@ -130,7 +114,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
     }
 
     applySettings(settings);
-    clockBlock = clock.advance(host, settings.hostSync, settings.bpm, settings.play, numSamples);
+    clockBlock = clock.advance(host, settings.hostSync, settings.bpm, settings.play, numSamples, settings.meter);
 
     const bool stopped = wasPlaying && !clockBlock.isPlaying;
     if (clockBlock.didJump || stopped)
@@ -193,7 +177,7 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
 {
     actions.clear();
 
-    if (settings.voicesOn && partPasses(outputPart, NoteSource::Voices))
+    if (isAudible(settings.parts, PartId::Voices))
         addVoiceActions(settings, start, end);
     else
         releaseVoices(start, timing, output);
@@ -243,22 +227,25 @@ void PerformanceEngine::addVoiceActions(const EngineSettings& settings, double s
         {
             if (expected.active)
                 actions.push_back({ActionKind::Release,
-                                   {start, expected.note, 0, expected.channel, NoteSource::Voices, 0.0f, voiceIndex}});
+                                   {start, expected.note, 0, expected.channel, PartId::Voices, 0.0f, voiceIndex}});
             continue;
         }
 
-        const auto channel = static_cast<std::uint8_t>(channelFor(settings.routing, NoteSource::Voices, voice));
+        const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Voices, voice));
+        const PartSettings& part = settings.parts[indexOf(PartId::Voices)];
+        const auto velocity = static_cast<std::uint8_t>(scaledVelocity(part, kVoiceVelocity));
         for (const double time : changeTimesOf(voice, start, end))
         {
-            const auto note = static_cast<std::uint8_t>(progressionPlayer.soundingNote(voice, time - chordStart));
+            const auto note = static_cast<std::uint8_t>(
+                transposedNote(part, progressionPlayer.soundingNote(voice, time - chordStart)));
             if (expected.active && expected.note == note && expected.channel == channel)
                 continue;
 
             if (expected.active)
                 actions.push_back({ActionKind::Release,
-                                   {time, expected.note, 0, expected.channel, NoteSource::Voices, 0.0f, voiceIndex}});
+                                   {time, expected.note, 0, expected.channel, PartId::Voices, 0.0f, voiceIndex}});
             actions.push_back(
-                {ActionKind::Hold, {time, note, kVoiceVelocity, channel, NoteSource::Voices, 0.0f, voiceIndex}});
+                {ActionKind::Hold, {time, note, velocity, channel, PartId::Voices, 0.0f, voiceIndex}});
             expected = {true, channel, note};
         }
     }
@@ -266,11 +253,12 @@ void PerformanceEngine::addVoiceActions(const EngineSettings& settings, double s
 
 void PerformanceEngine::addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept
 {
-    if (!settings.arpOn)
+    const PartSettings& part = settings.parts[indexOf(PartId::Arp)];
+    if (!part.enabled)
         return;
 
     const double chordStart = progressionPlayer.position().chordStart;
-    const bool audible = partPasses(outputPart, NoteSource::Arpeggio);
+    const bool audible = isAudible(settings.parts, PartId::Arp);
 
     Arpeggiator::generate(
         settings.arp, start, end, [&](double ppq) { return progressionPlayer.soundingNotes(ppq - chordStart); },
@@ -278,29 +266,36 @@ void PerformanceEngine::addArpeggioActions(const EngineSettings& settings, doubl
             if (!audible)
                 return;
             NoteEvent routed = event;
-            routed.channel = static_cast<std::uint8_t>(channelFor(settings.routing, NoteSource::Arpeggio, event.voice));
+            routed.channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Arp, event.voice));
+            routed.note = static_cast<std::uint8_t>(transposedNote(part, event.note));
+            routed.velocity = static_cast<std::uint8_t>(scaledVelocity(part, event.velocity));
             actions.push_back({ActionKind::Timed, routed});
         });
 }
 
 void PerformanceEngine::addImprovisationActions(const EngineSettings& settings, double start, double end) noexcept
 {
-    if (!settings.improvOn)
+    const PartSettings& part = settings.parts[indexOf(PartId::Improv)];
+    if (!part.enabled)
         return;
 
     const ImprovContext context{progressionPlayer.currentChord(), progressionPlayer.nextChord(),
                                 progressionPlayer.chordEnd(), progressionPlayer.position().cycle,
                                 progressionPlayer.cycleStart()};
-    const bool audible = partPasses(outputPart, NoteSource::Improvisation);
-    const auto channel = static_cast<std::uint8_t>(channelFor(settings.routing, NoteSource::Improvisation, 0));
+    const bool audible = isAudible(settings.parts, PartId::Improv);
+    const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Improv, 0));
+    ImprovSettings improvSettings = settings.improv;
+    improvSettings.meter = clockBlock.meter;
 
     improviser.generate(
-        settings.improv, start, end, [&](double) { return context; },
+        improvSettings, start, end, [&](double) { return context; },
         [&](const NoteEvent& event) {
             if (!audible)
                 return;
             NoteEvent routed = event;
             routed.channel = channel;
+            routed.note = static_cast<std::uint8_t>(transposedNote(part, event.note));
+            routed.velocity = static_cast<std::uint8_t>(scaledVelocity(part, event.velocity));
             actions.push_back({ActionKind::Timed, routed});
         });
 }
@@ -367,7 +362,7 @@ namespace arpe
 {
 void PerformanceEngine::recordVisual(const NoteEvent& event) noexcept
 {
-    const float length = event.source == NoteSource::Voices ? kHeldLengthUnknown : event.lengthBeats;
+    const float length = event.source == PartId::Voices ? kHeldLengthUnknown : event.lengthBeats;
     visuals.push_back({event.ppq, length, event.note, event.velocity, static_cast<std::uint8_t>(event.source),
                        event.voice});
 }
@@ -384,6 +379,7 @@ void PerformanceEngine::fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, s
     snapshot = ChordVoiceSnapshot{};
     snapshot.ppq = ppq;
     snapshot.beatsPerMinute = static_cast<float>(tempo());
+    snapshot.beatsPerBar = static_cast<float>(clockBlock.meter.beatsPerBar());
     snapshot.progressionRevision = revision;
     snapshot.playing = clockBlock.isPlaying;
 
