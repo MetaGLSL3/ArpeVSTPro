@@ -127,19 +127,6 @@ TEST_CASE("each routing sends every part to its channels", "[processor]")
 
 namespace
 {
-class ScopedWrapperType
-{
-public:
-    explicit ScopedWrapperType(juce::AudioProcessor::WrapperType type)
-    {
-        juce::AudioProcessor::setTypeOfNextNewPlugin(type);
-    }
-    ~ScopedWrapperType() { juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined); }
-
-    ScopedWrapperType(const ScopedWrapperType&) = delete;
-    ScopedWrapperType& operator=(const ScopedWrapperType&) = delete;
-};
-
 std::unique_ptr<PluginRig> rigOfType(juce::AudioProcessor::WrapperType type)
 {
     const ScopedWrapperType scope{type};

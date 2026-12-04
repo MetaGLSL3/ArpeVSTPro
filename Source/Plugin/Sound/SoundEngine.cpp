@@ -158,9 +158,15 @@ void SoundEngine::renderSpan(int start, int end) noexcept
 {
     if (start >= end)
         return;
-    const MixTargets targets{left.data(), right.data(), reverbSend.data(), delaySend.data()};
+    const MixTargets mainTargets{left.data(), right.data(), reverbSend.data(), delaySend.data()};
     for (Slot& slot : slots)
-        slot.voice.render(mixes[indexOf(slot.part)].gains, targets, start, end);
+    {
+        const std::size_t part = indexOf(slot.part);
+        const MixTargets targets = hasOwnOutput(part) ? MixTargets{partLeft[part].data(), partRight[part].data(),
+                                                                   reverbSend.data(), delaySend.data()}
+                                                      : mainTargets;
+        slot.voice.render(mixes[part].gains, targets, start, end);
+    }
 }
 
 void SoundEngine::clearSlice() noexcept
@@ -169,11 +175,17 @@ void SoundEngine::clearSlice() noexcept
     right.fill(0.0f);
     reverbSend.fill(0.0f);
     delaySend.fill(0.0f);
+    for (std::size_t part = 0; part < partLeft.size(); ++part)
+        if (hasOwnOutput(part))
+        {
+            partLeft[part].fill(0.0f);
+            partRight[part].fill(0.0f);
+        }
 }
 
 void SoundEngine::writeSlice(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept
 {
-    const int channels = buffer.getNumChannels();
+    const int channels = std::min(layout.mainChannels, buffer.getNumChannels());
     for (int index = 0; index < length; ++index)
     {
         const auto sample = static_cast<std::size_t>(index);
@@ -184,18 +196,39 @@ void SoundEngine::writeSlice(juce::AudioBuffer<float>& buffer, int offset, int l
             buffer.setSample(0, offset + index, outLeft);
             buffer.setSample(1, offset + index, outRight);
         }
-        else
+        else if (channels == 1)
         {
             buffer.setSample(0, offset + index, (outLeft + outRight) * kMonoMix);
         }
     }
-    for (int channel = kStereoChannels; channel < channels; ++channel)
-        buffer.clear(channel, offset, length);
+}
+
+void SoundEngine::writeParts(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept
+{
+    for (std::size_t part = 0; part < partLeft.size(); ++part)
+    {
+        const int channel = layout.partChannels[part];
+        if (channel < 0 || channel + 1 >= buffer.getNumChannels())
+            continue;
+        for (int index = 0; index < length; ++index)
+        {
+            const auto sample = static_cast<std::size_t>(index);
+            buffer.setSample(channel, offset + index, std::tanh(partLeft[part][sample] * masterGain));
+            buffer.setSample(channel + 1, offset + index, std::tanh(partRight[part][sample] * masterGain));
+        }
+    }
 }
 
 void SoundEngine::render(juce::AudioBuffer<float>& buffer, const MidiNoteMessages& messages) noexcept
 {
+    render(buffer, messages, OutputLayout::mainOnly(buffer.getNumChannels()));
+}
+
+void SoundEngine::render(juce::AudioBuffer<float>& buffer, const MidiNoteMessages& messages,
+                         const OutputLayout& outputs) noexcept
+{
     const juce::ScopedNoDenormals noDenormals;
+    layout = outputs;
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     if (!enabled || buffer.getNumChannels() == 0)
@@ -222,6 +255,7 @@ void SoundEngine::render(juce::AudioBuffer<float>& buffer, const MidiNoteMessage
             break;
         effects.process(reverbSend.data(), delaySend.data(), left.data(), right.data(), length);
         writeSlice(buffer, sliceStart, length);
+        writeParts(buffer, sliceStart, length);
     }
 }
 }

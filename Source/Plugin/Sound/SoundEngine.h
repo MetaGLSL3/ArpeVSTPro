@@ -14,6 +14,22 @@
 
 namespace arpe
 {
+inline constexpr int kMainOutput = -1;
+
+struct OutputLayout
+{
+    int mainChannels = 0;
+    std::array<int, kPartCount> partChannels{kMainOutput, kMainOutput, kMainOutput,
+                                             kMainOutput, kMainOutput, kMainOutput};
+
+    static OutputLayout mainOnly(int channels) noexcept
+    {
+        OutputLayout layout;
+        layout.mainChannels = channels;
+        return layout;
+    }
+};
+
 class SoundEngine
 {
 public:
@@ -28,6 +44,8 @@ public:
     void reset() noexcept;
 
     void render(juce::AudioBuffer<float>& buffer, const MidiNoteMessages& messages) noexcept;
+    void render(juce::AudioBuffer<float>& buffer, const MidiNoteMessages& messages,
+                const OutputLayout& outputs) noexcept;
 
     int activeVoices() const noexcept;
     bool isSounding(int channel, int note) const noexcept;
@@ -58,6 +76,8 @@ private:
     void renderSpan(int start, int end) noexcept;
     void clearSlice() noexcept;
     void writeSlice(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept;
+    void writeParts(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept;
+    bool hasOwnOutput(std::size_t part) const noexcept { return layout.partChannels[part] != kMainOutput; }
 
     std::vector<Slot> slots;
     std::array<PartMix, kPartCount> mixes{};
@@ -65,6 +85,9 @@ private:
     Slice right{};
     Slice reverbSend{};
     Slice delaySend{};
+    std::array<Slice, kPartCount> partLeft{};
+    std::array<Slice, kPartCount> partRight{};
+    OutputLayout layout{};
     EffectsBus effects;
     double sampleRate = 44100.0;
     float brightness = 0.6f;

@@ -30,6 +30,25 @@ struct MidiEvent
 
 using NoteKey = std::pair<int, int>;
 
+class ScopedWrapperType
+{
+public:
+    explicit ScopedWrapperType(juce::AudioProcessor::WrapperType type)
+    {
+        juce::PluginHostType::jucePlugInClientCurrentWrapperType = type;
+        juce::AudioProcessor::setTypeOfNextNewPlugin(type);
+    }
+
+    ~ScopedWrapperType()
+    {
+        juce::PluginHostType::jucePlugInClientCurrentWrapperType = juce::AudioProcessor::wrapperType_Undefined;
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    }
+
+    ScopedWrapperType(const ScopedWrapperType&) = delete;
+    ScopedWrapperType& operator=(const ScopedWrapperType&) = delete;
+};
+
 class FakePlayHead final : public juce::AudioPlayHead
 {
 public:

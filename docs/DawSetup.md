@@ -71,6 +71,51 @@ Live merges the MIDI output of a plug-in onto channel 1, so use one instance per
 2. On each destination MIDI or instrument track, set the input to **ArpeVST Pro** and choose the channel of its part.
 3. Enable input echo on the destination tracks.
 
+## Per-part audio outputs
+
+The internal sound engine plays every part on its own instrument. Besides the **Main** stereo output, the VST3 offers
+six stereo outputs named **Voices**, **Arp**, **Improv**, **Bass**, **Comp** and **Drums**. They are disabled by
+default. When the host enables the output of a part, that part plays only there, dry. Every other part, and the
+reverb and delay returns of all parts, stay on **Main**. The Standalone has the **Main** output only.
+
+### Cubase
+
+1. In the VST Instruments window, open the output menu of ArpeVST Pro.
+2. Activate the outputs of the parts to separate. Each one gets its own channel in the MixConsole.
+
+### Ableton Live
+
+1. Insert ArpeVST Pro on a MIDI track.
+2. Create one audio track per part. Set **Audio From** to the ArpeVST Pro track and choose the output of the part,
+   for example **Bass**.
+3. Set the monitoring of these audio tracks to **In**.
+
+### FL Studio
+
+1. Open the plug-in wrapper settings and the **Processing** tab.
+2. Assign each output of ArpeVST Pro to its own mixer track.
+
+### Studio One
+
+1. In the instrument panel of ArpeVST Pro, open the **Outputs** list.
+2. Tick the outputs of the parts to separate. Each one appears as a channel in the console.
+
+### Reaper
+
+1. Open the I/O routing of the FX window and raise the number of track channels to 14.
+2. Map each part output to its pair of track channels.
+3. Add one track per part and receive the matching channel pair from the ArpeVST Pro track.
+
+### Bitwig Studio
+
+1. In the device chain of ArpeVST Pro, show the additional outputs.
+2. Add a chain or a track for each part output to separate.
+
+### Cakewalk
+
+1. Insert ArpeVST Pro with **All Synth Audio Outputs: Stereo** checked in the Insert Soft Synth Options.
+2. Each enabled output appears as its own synth track.
+
 ## Host compatibility
 
 These steps follow the documented routing features of each host. Compatibility with each host and version is verified

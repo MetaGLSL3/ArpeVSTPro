@@ -80,6 +80,7 @@ public:
 
 private:
     static BusesProperties makeBusesProperties();
+    OutputLayout outputLayout() const noexcept;
 
     PluginState currentState();
     void applyState(const PluginState& restored);
@@ -88,7 +89,7 @@ private:
     void readMidiInput(const juce::MidiBuffer& input, const EngineSettings& settings) noexcept;
     void detectLiveChord() noexcept;
     void renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings, const HostTransport& host,
-                     int position, int numSamples) noexcept;
+                     const OutputLayout& outputs, int position, int numSamples) noexcept;
     void appendMessages(const MidiNoteMessages& notes, int position) noexcept;
     void appendControls(const MidiControlMessages& controls, int position) noexcept;
     HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;

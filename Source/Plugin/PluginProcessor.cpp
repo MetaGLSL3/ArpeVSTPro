@@ -1,6 +1,7 @@
 #include "Plugin/PluginProcessor.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "Core/Improv/InteractionListener.h"
@@ -41,11 +42,21 @@ constexpr int kNoHeldNote = -1;
 const juce::Identifier kParameterStateType{"Parameters"};
 const juce::String kPresetChooserPattern{"*.arpepreset"};
 const juce::String kDefaultProgramName{"Default"};
+const juce::String kMainBusName{"Main"};
+const std::array<juce::String, kPartCount> kPartBusNames{"Voices", "Arp", "Improv", "Bass", "Comp", "Drums"};
+constexpr int kMainBus = 0;
+constexpr int kFirstPartBus = 1;
+constexpr int kStereoChannelCount = 2;
 }
 
 PluginProcessor::BusesProperties PluginProcessor::makeBusesProperties()
 {
-    return BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    auto properties = BusesProperties().withOutput(kMainBusName, juce::AudioChannelSet::stereo(), true);
+    if (juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
+        return properties;
+    for (const auto& name : kPartBusNames)
+        properties = properties.withOutput(name, juce::AudioChannelSet::stereo(), false);
+    return properties;
 }
 
 PluginProcessor::PluginProcessor()
@@ -97,7 +108,30 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
     const auto output = layouts.getMainOutputChannelSet();
     const bool outputIsMonoOrStereo =
         output == juce::AudioChannelSet::mono() || output == juce::AudioChannelSet::stereo();
-    return outputIsMonoOrStereo && layouts.getMainInputChannelSet().isDisabled();
+    if (!outputIsMonoOrStereo || !layouts.getMainInputChannelSet().isDisabled())
+        return false;
+    for (int bus = kFirstPartBus; bus < layouts.outputBuses.size(); ++bus)
+    {
+        const auto set = layouts.getChannelSet(false, bus);
+        if (!set.isDisabled() && set != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
+}
+
+OutputLayout PluginProcessor::outputLayout() const noexcept
+{
+    const auto* main = getBus(false, kMainBus);
+    OutputLayout layout = OutputLayout::mainOnly(main != nullptr ? main->getNumberOfChannels() : 0);
+    for (int part = 0; part < kPartCount; ++part)
+    {
+        const int busIndex = kFirstPartBus + part;
+        const auto* bus = getBus(false, busIndex);
+        if (bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() == kStereoChannelCount)
+            layout.partChannels[static_cast<std::size_t>(part)] =
+                getChannelIndexInProcessBlockBuffer(false, busIndex, 0);
+    }
+    return layout;
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -119,13 +153,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const HostTransport host = TransportClock::readHost(getPlayHead());
 
     engine.beginBlock();
+    const OutputLayout outputs = outputLayout();
     const int totalSamples = buffer.getNumSamples();
     int position = 0;
     double blockPpq = 0.0;
     do
     {
         const int chunk = std::min(preparedBlockSize, totalSamples - position);
-        renderChunk(buffer, settings, hostForChunk(host, position), position, chunk);
+        renderChunk(buffer, settings, hostForChunk(host, position), outputs, position, chunk);
         if (position == 0)
             blockPpq = engine.lastBlock().ppqStart;
         position += chunk;
@@ -156,7 +191,8 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 }
 
 void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings,
-                                  const HostTransport& host, int position, int numSamples) noexcept
+                                  const HostTransport& host, const OutputLayout& outputs, int position,
+                                  int numSamples) noexcept
 {
     messages.clear();
     chunkLeads.clear();
@@ -172,7 +208,7 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
 
     synth.configure(settings.sound, settings.parts, engine.lastBlock().samplesPerQuarter);
     juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
-    synth.render(chunk, messages);
+    synth.render(chunk, messages, outputs);
 }
 
 void PluginProcessor::appendMessages(const MidiNoteMessages& notes, int position) noexcept
