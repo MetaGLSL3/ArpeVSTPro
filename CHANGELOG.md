@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 20 factory presets, installed in `Documents/ArpeVST Pro/Presets`.
+- The improviser is off by default and is turned on in the Improv tab.
 
 ## 1.0.0
 

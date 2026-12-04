@@ -188,7 +188,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(bool s
                choiceParameter(Ids::arpVelocity, "Velocity Pattern", velocityPatternNames(), kAccent4Pattern),
                percentParameter(Ids::swing, "Swing", kNoPercent, kMaximumSwingPercent, kDefaultSwingPercent));
 
-    layout.add(boolParameter(Ids::improvOn, "Improviser", true),
+    layout.add(boolParameter(Ids::improvOn, "Improviser", false),
                choiceParameter(Ids::improvRate, "Improv Rate", gridRateNames(), kSixteenthRate),
                percentParameter(Ids::density, "Density", kNoPercent, kFullPercent, kDefaultDensityPercent),
                percentParameter(Ids::tension, "Tension", kNoPercent, kFullPercent, kDefaultTensionPercent),

@@ -146,7 +146,7 @@ length (4 beats by default). For example: `Dm7 G7 Cmaj7:8 A7b9/E:2`.
 
 | Control | Range | Description |
 |---------|-------|-------------|
-| Improviser | on / off | Turns the improvised melody on or off. |
+| Improviser | on / off | Turns the improvised melody on or off. Off by default. |
 | Target Next Chord | on / off | Ends each chord on a note leading to the next chord and starts the next chord on its third. |
 | Lock Seed | on / off | When on, the melody repeats identically on every pass of the progression. When off, it changes on every pass. |
 | Improv Rate | 1/4 to 1/32 | Note value of the melody grid. |

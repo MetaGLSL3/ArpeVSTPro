@@ -369,6 +369,7 @@ TEST_CASE("standalone defaults turn host sync off and the preview synth on", "[p
         REQUIRE(processor->wrapperType == wrapperCase.type);
         CHECK((processor->parameters().getRawParameterValue(Ids::hostSync)->load() >= 0.5f) == wrapperCase.hostSync);
         CHECK((processor->parameters().getRawParameterValue(Ids::synthOn)->load() >= 0.5f) == wrapperCase.synthOn);
+        CHECK(processor->parameters().getRawParameterValue(Ids::improvOn)->load() < 0.5f);
     }
 }
 
@@ -387,6 +388,7 @@ TEST_CASE("standalone emits the three parts on the documented channels for each 
         auto rig = rigOfType(juce::AudioProcessor::wrapperType_Standalone);
         REQUIRE(rig->processor->wrapperType == juce::AudioProcessor::wrapperType_Standalone);
         rig->set(Ids::routing, routingCase.routing);
+        rig->set(Ids::improvOn, 1.0f);
         rig->runSeconds(4.0);
 
         INFO("routing " << routingCase.routing);
@@ -937,6 +939,7 @@ TEST_CASE("processor publishes chord, voice and note snapshots", "[processor][sn
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     PluginRig rig;
+    rig.set(Ids::improvOn, 1.0f);
     rig.runSeconds(1.0);
 
     auto& publisher = rig.processor->snapshots();
