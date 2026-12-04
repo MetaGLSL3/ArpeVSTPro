@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovSettings.h"
 
 namespace arpe
 {

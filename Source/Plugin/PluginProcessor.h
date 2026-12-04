@@ -16,6 +16,7 @@
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/PreviewSynth.h"
+#include "Plugin/SeedHistory.h"
 #include "Plugin/SnapshotPublisher.h"
 #include "Plugin/StateSerializer.h"
 
@@ -66,6 +67,11 @@ public:
     void loadPresetAsync();
     void requestPanic() noexcept { releaseRequested.store(true); }
 
+    const SeedHistory& seedHistory() const noexcept { return seeds; }
+    int currentSeed() const;
+    void newIdea();
+    bool recallSeed(int index);
+
     using ReleaseSink = std::function<void(const juce::MidiBuffer&)>;
     void setReleaseSink(ReleaseSink sink) { releaseSink = std::move(sink); }
 
@@ -84,8 +90,10 @@ private:
     void renderChunk(juce::AudioBuffer<float>& buffer, const EngineSettings& settings, const HostTransport& host,
                      int position, int numSamples) noexcept;
     void appendMessages(const MidiNoteMessages& notes, int position) noexcept;
+    void appendControls(const MidiControlMessages& controls, int position) noexcept;
     HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;
     void publishSnapshots(double blockPpq) noexcept;
+    void setSeed(int seed);
     void releaseThroughSink();
 
     juce::AudioProcessorValueTreeState state;
@@ -98,7 +106,10 @@ private:
     ChordVoiceSnapshot snapshot{};
     juce::MidiBuffer outputMidi;
     int outputEventCount = 0;
+    SeedHistory seeds;
     MidiNoteMessages messages;
+    FixedVector<LeadEvent, PerformanceEngine::kMaxLeadEvents> blockLeads;
+    FixedVector<LeadEvent, PerformanceEngine::kMaxLeadEvents> chunkLeads;
 
     std::array<std::uint8_t, NoteTracker::kNotes> heldInputNotes{};
     std::uint16_t lastDetectedMask = 0;

@@ -8,7 +8,8 @@
 #include "Core/FixedVector.h"
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Performance/EventScheduler.h"
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovEngine.h"
+#include "Core/Improv/ImprovSettings.h"
 #include "Core/Performance/NoteTracker.h"
 #include "Core/Snapshot/ChordVoiceSnapshot.h"
 #include "Core/Snapshot/NoteVisualEvent.h"
@@ -18,12 +19,32 @@
 
 namespace arpe
 {
+enum class ControlKind : std::uint8_t
+{
+    PitchBend,
+    Controller
+};
+
+struct MidiControlMessage
+{
+    int sampleOffset;
+    std::uint8_t channel;
+    ControlKind kind;
+    std::uint8_t number;
+    int value;
+};
+
+inline constexpr int kMaxControlMessages = 512;
+using MidiControlMessages = FixedVector<MidiControlMessage, kMaxControlMessages>;
+
 class PerformanceEngine
 {
 public:
     static constexpr std::uint8_t kVoiceVelocity = 90;
     static constexpr int kMaxActions = 1024;
     static constexpr int kMaxVisualEvents = 512;
+    static constexpr int kMaxLeadEvents = 256;
+    static constexpr double kAnchorToleranceBeats = 0.01;
 
     using VisualEvents = FixedVector<NoteVisualEvent, kMaxVisualEvents>;
 
@@ -34,6 +55,9 @@ public:
     void process(const EngineSettings& settings, const HostTransport& host, int numSamples, std::size_t messageBudget,
                  MidiNoteMessages& output) noexcept;
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
+    void setLeadInput(const LeadEvent* events, int count) noexcept;
+    const MidiControlMessages& controlMessages() const noexcept { return controls; }
+    const ImprovEngine& improvEngine() const noexcept { return improv; }
 
     void beginBlock() noexcept { visuals.clear(); }
     const VisualEvents& visualEvents() const noexcept { return visuals; }
@@ -79,7 +103,12 @@ private:
     void addVoiceActions(const EngineSettings& settings, double start, double end) noexcept;
     ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
     void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
-    void addImprovisationActions(const EngineSettings& settings, double start, double end) noexcept;
+    void renderImprovisation(const EngineSettings& settings, const ClockSegment& segment, double samplesPerQuarter,
+                             MidiNoteMessages& output) noexcept;
+    void updateAnchor(const ClockSegment& segment, double samplesPerQuarter, std::int64_t blockStart) noexcept;
+    void emitImprovisation(const EngineSettings& settings, const ClockSegment& segment, std::int64_t blockStart,
+                           MidiNoteMessages& output) noexcept;
+    void restartImprovisation() noexcept;
     void sortActions() noexcept;
     void performActions(const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void releaseVoices(double ppq, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
@@ -91,7 +120,17 @@ private:
     ProgressionPlayer progressionPlayer;
     HarmonicAnalysis analysis;
     LiveKeyTracker liveKeys;
-    Improviser improviser;
+    ImprovEngine improv;
+    StageEvents improvEvents;
+    FixedVector<LeadEvent, kMaxLeadEvents> leadInput;
+    MidiControlMessages controls;
+    Chord improvChord{};
+    bool hasImprovChord = false;
+    std::int64_t improvSample = 0;
+    std::int64_t anchorSample = 0;
+    double anchorPpq = 0.0;
+    double anchorSamplesPerQuarter = 0.0;
+    bool anchored = false;
     EventScheduler scheduler;
     ClockBlock clockBlock{};
     FixedVector<Action, kMaxActions> actions;

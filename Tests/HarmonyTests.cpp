@@ -5,7 +5,6 @@
 #include <string>
 #include <vector>
 
-#include "Core/Performance/Improviser.h"
 #include "Core/Theory/ChordFunction.h"
 #include "Core/Theory/ChordParser.h"
 #include "Core/Theory/ChordScaleSelector.h"
@@ -289,23 +288,4 @@ TEST_CASE("harmonic analysis ships with the progression", "[theory][harmony]")
     const auto analyzed = analyze("Dm7 G7 Cmaj7 A7b9");
     CHECK(analyzed.analysis.chordCount == 4);
     CHECK(isKey(analyzed.analysis.keys[0], kC, false));
-}
-
-TEST_CASE("the improviser targets the next chord only when it is known", "[theory][harmony]")
-{
-    const auto notesFor = [](const std::string& next, bool known) {
-        arpe::ImprovSettings settings;
-        settings.density = 1.0f;
-        settings.rest = 0.0f;
-        settings.approach = true;
-        const arpe::ImprovContext context{chordOf("Cmaj7"), chordOf(next), 4.0, 0, 0.0, known};
-        arpe::Improviser improviser;
-        std::vector<int> notes;
-        improviser.generate(settings, 0.0, 4.0, [&](double) { return context; },
-                            [&](const arpe::NoteEvent& event) { notes.push_back(event.note); });
-        return notes;
-    };
-
-    CHECK(notesFor("F#7", false) == notesFor("Dm7", false));
-    CHECK(notesFor("F#7", true) != notesFor("Dm7", true));
 }

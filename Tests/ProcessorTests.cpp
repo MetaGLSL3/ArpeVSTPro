@@ -499,30 +499,63 @@ TEST_CASE("instances with identical settings play identical streams", "[processo
     CHECK(streamsMatch(first.events, smallBlocks.events));
 }
 
-TEST_CASE("improviser notes last the improv rate times the arp gate", "[processor]")
+TEST_CASE("the improvisation engine plays the improv part on its channel and releases every note", "[processor]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     PluginRig rig;
     rig.onlyPart(Ids::improvOn);
-    rig.set(Ids::improvRate, 5.0f);
-    rig.set(Ids::arpGate, 50.0f);
     rig.runSeconds(30.0);
 
-    constexpr std::int64_t expectedSamples = 3000;
-    std::map<NoteKey, std::int64_t> started;
-    int measured = 0;
+    REQUIRE(rig.noteOnCount() > 40);
+    CHECK(rig.noteOnChannels() == std::set<int>{2});
+
+    std::map<NoteKey, int> counts;
     for (const auto& event : rig.events)
     {
-        const NoteKey key{event.channel, event.note};
+        auto& count = counts[{event.channel, event.note}];
+        count += event.isNoteOn ? 1 : -1;
+        REQUIRE(count >= 0);
+        REQUIRE(count <= 1);
         if (event.isNoteOn)
         {
-            started[key] = event.sample;
-            continue;
+            CHECK(event.note >= 60);
+            CHECK(event.note <= 96);
         }
-        CHECK(std::llabs(event.sample - started[key] - expectedSamples) <= 1);
-        ++measured;
     }
-    CHECK(measured > 20);
+}
+
+TEST_CASE("lead input reaches the improviser in call and response", "[processor][interaction]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    rig.onlyPart(Ids::improvOn);
+    rig.set(Ids::improvInteraction, 2.0f);
+    rig.set(Ids::hostSync, 0.0f);
+    rig.set(Ids::bpm, 120.0f);
+
+    constexpr double kSamplesPerBeat = 24000.0;
+    const auto sampleOf = [&](double beat) { return static_cast<std::int64_t>(std::llround(beat * kSamplesPerBeat)); };
+    const std::vector<std::pair<double, int>> call{{8.0, 72}, {8.5, 74}, {9.0, 76}, {10.0, 79}};
+    constexpr double kLength = 0.4;
+    for (const auto& [beat, note] : call)
+    {
+        rig.scheduledInput.emplace_back(sampleOf(beat), juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)));
+        rig.scheduledInput.emplace_back(sampleOf(beat + kLength), juce::MidiMessage::noteOff(1, note));
+    }
+    rig.runSeconds(10.0);
+
+    const double callEnd = call.back().first + kLength;
+    int answered = 0;
+    for (const auto& event : rig.events)
+    {
+        if (!event.isNoteOn)
+            continue;
+        for (const auto& [beat, note] : call)
+            REQUIRE_FALSE((event.sample >= sampleOf(beat) && event.sample < sampleOf(beat + kLength)));
+        REQUIRE_FALSE((event.sample > sampleOf(callEnd) && event.sample < sampleOf(callEnd + 1.0)));
+        answered += event.sample >= sampleOf(callEnd + 1.0) && event.sample <= sampleOf(callEnd + 2.0) ? 1 : 0;
+    }
+    CHECK(answered > 0);
 }
 
 TEST_CASE("blocks larger than announced are processed in chunks", "[processor]")

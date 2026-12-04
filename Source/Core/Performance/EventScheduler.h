@@ -38,6 +38,9 @@ public:
     bool holdNote(const NoteEvent& event, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void releaseHeldNote(double ppq, int channel, int note, const BlockTiming& timing,
                          MidiNoteMessages& output) noexcept;
+    bool startNote(int sampleOffset, int channel, int note, int velocity, PartId source,
+                   MidiNoteMessages& output) noexcept;
+    void stopNote(int sampleOffset, int channel, int note, MidiNoteMessages& output) noexcept;
     void setMessageBudget(std::size_t budget) noexcept;
 
     std::size_t pendingCount() const noexcept { return heapSize; }
@@ -68,6 +71,7 @@ private:
     std::size_t heapSize = 0;
     std::uint64_t nextOrder = 0;
     std::size_t heldNotes = 0;
+    std::size_t directNotes = 0;
     std::size_t messageBudget = kMaxBlockMessages;
     NoteTracker notes;
 };

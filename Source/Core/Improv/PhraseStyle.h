@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "Core/Improv/ImprovTypes.h"
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovSettings.h"
 #include "Core/Improv/RhythmVocabulary.h"
 
 namespace arpe

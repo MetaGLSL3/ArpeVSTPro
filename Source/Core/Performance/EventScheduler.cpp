@@ -46,7 +46,7 @@ bool EventScheduler::playNote(const NoteEvent& event, const BlockTiming& timing,
 bool EventScheduler::hasRoomForNote(const MidiNoteMessages& output) const noexcept
 {
     const std::size_t needed =
-        output.size() + NoteTracker::kRetriggerMessages + heapSize + heldNotes + kNewNoteReservation;
+        output.size() + NoteTracker::kRetriggerMessages + heapSize + heldNotes + directNotes + kNewNoteReservation;
     return needed <= messageBudget;
 }
 
@@ -72,6 +72,25 @@ void EventScheduler::releaseHeldNote(double ppq, int channel, int note, const Bl
     heldNotes = heldNotes > 0 ? heldNotes - 1 : 0;
 }
 
+bool EventScheduler::startNote(int sampleOffset, int channel, int note, int velocity, PartId source,
+                               MidiNoteMessages& output) noexcept
+{
+    if (!hasRoomForNote(output))
+        return false;
+    if (!notes.noteOn(sampleOffset, channel, note, velocity, source, output))
+        return false;
+    ++directNotes;
+    return true;
+}
+
+void EventScheduler::stopNote(int sampleOffset, int channel, int note, MidiNoteMessages& output) noexcept
+{
+    if (notes.referenceCount(channel, note) == 0)
+        return;
+    notes.noteOff(sampleOffset, channel, note, output);
+    directNotes = directNotes > 0 ? directNotes - 1 : 0;
+}
+
 void EventScheduler::setMessageBudget(std::size_t budget) noexcept
 {
     messageBudget = std::min<std::size_t>(budget, kMaxBlockMessages);
@@ -86,6 +105,7 @@ void EventScheduler::releaseAll(int sampleOffset, MidiNoteMessages& output) noex
 {
     heapSize = 0;
     heldNotes = 0;
+    directNotes = 0;
     notes.releaseAll(sampleOffset, output);
 }
 

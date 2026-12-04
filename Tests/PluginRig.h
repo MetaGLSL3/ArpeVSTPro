@@ -68,6 +68,9 @@ public:
     {
         audio.setSize(2, numSamples, false, false, true);
         midi.clear();
+        for (const auto& [sample, message] : scheduledInput)
+            if (sample >= position && sample < position + numSamples)
+                midi.addEvent(message, static_cast<int>(sample - position));
         if (bypassed)
             processor->processBlockBypassed(audio, midi);
         else
@@ -142,6 +145,7 @@ public:
     juce::AudioBuffer<float> audio;
     juce::MidiBuffer midi;
     std::vector<MidiEvent> events;
+    std::vector<std::pair<std::int64_t, juce::MidiMessage>> scheduledInput;
     std::int64_t position = 0;
     std::int64_t lastBlockStart = 0;
     float peak = 0.0f;

@@ -47,6 +47,7 @@ constexpr std::array<double, kMotifOperationCount> kOperationWeights{2.0, 3.0, 0
 
 constexpr std::uint64_t kLengthStream = 0x4c454e;
 constexpr std::uint64_t kPhraseStream = 0x504852;
+constexpr std::uint64_t kCycleStream = 0x435943;
 constexpr std::uint64_t kVelocityStream = 0x56454c;
 
 constexpr double kContourBase = 0.75;
@@ -116,9 +117,18 @@ int drawPickup(Random& random, float probability) noexcept
     return 0;
 }
 
+std::uint64_t contentSeed(const PhraseRequest& request, const PhraseSlot& slot) noexcept
+{
+    const ImprovSettings& settings = request.settings;
+    if (settings.seedLock || request.source == nullptr)
+        return settings.seed;
+    const ChordSpan span = ProgressionTimeline::at(request.source->progression, settings.meter.barStart(slot.startBar));
+    return Random::mix(settings.seed, static_cast<std::uint64_t>(span.cycle), kCycleStream);
+}
+
 int pickupOf(const PhraseRequest& request, const PhraseSlot& slot) noexcept
 {
-    Random random{Random::mix(request.settings.seed, static_cast<std::uint64_t>(slot.index), kPhraseStream)};
+    Random random{Random::mix(contentSeed(request, slot), static_cast<std::uint64_t>(slot.index), kPhraseStream)};
     drawContour(random, request.style.contourWeights);
     return drawPickup(random, request.style.pickupProbability);
 }
@@ -152,7 +162,8 @@ public:
     Builder(const PhraseRequest& newRequest, const PhraseSlot& newSlot, PhrasePlan& newOutput) noexcept
         : request(newRequest), settings(newRequest.settings), progression(newRequest.source->progression),
           analysis(newRequest.source->analysis), slot(newSlot), output(newOutput),
-          meter(newRequest.settings.meter), rng(0), velocityRng(0), style(newRequest.style)
+          meter(newRequest.settings.meter), rng(0), velocityRng(0), style(newRequest.style),
+          seed(contentSeed(newRequest, newSlot))
     {
     }
 
@@ -217,6 +228,7 @@ private:
 
     FixedVector<Onset, kMaxPhraseNotes> onsets;
     const StyleProfile& style;
+    std::uint64_t seed;
     LineGenerator line;
     Motif base{};
     FixedVector<Motif, kMaximumCopies> copyMotifs;
@@ -400,8 +412,8 @@ void Builder::setup() noexcept
     barBeats = meter.beatsPerBar();
     start = meter.barStart(slot.startBar);
     end = start + static_cast<double>(slot.lengthBars) * barBeats;
-    rng = Random{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index), kPhraseStream)};
-    velocityRng = Random{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index), kVelocityStream)};
+    rng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kPhraseStream)};
+    velocityRng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kVelocityStream)};
 
     contour = drawContour(rng, request.style.contourWeights);
     pickupEighths = drawPickup(rng, request.style.pickupProbability);
@@ -474,7 +486,7 @@ void Builder::addRhythm() noexcept
         rhythm.variety = settings.rhythmVariety;
         rhythm.rate = finest;
         rhythm.style = style.rhythm;
-        rhythm.seed = paired ? Random::mix(settings.seed, kPairStream, 0) : settings.seed;
+        rhythm.seed = paired ? Random::mix(seed, kPairStream, 0) : seed;
         rhythm.phraseIndex = paired ? pair : slot.index;
         rhythm.beatIndex = beat;
 
@@ -502,7 +514,7 @@ void Builder::addRhythm() noexcept
 Motif Builder::baseMotif() noexcept
 {
     const std::int64_t frame = slot.index / PhrasePlanner::kPhrasesPerFrame;
-    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(frame), kMotifStream)};
+    Random random{Random::mix(seed, static_cast<std::uint64_t>(frame), kMotifStream)};
     const auto pair = frame;
     Motif motif;
     int step = 0;
@@ -515,7 +527,7 @@ Motif Builder::baseMotif() noexcept
         rhythm.syncopation = RhythmVocabulary::syncopationTarget(static_cast<double>(settings.syncopation) + static_cast<double>(style.syncopationBoost), rhythm.density);
         rhythm.rate = settings.rate;
         rhythm.style = style.rhythm;
-        rhythm.seed = settings.seed;
+        rhythm.seed = seed;
         rhythm.phraseIndex = pair;
         rhythm.beatIndex = beat;
         const RhythmCell& cell = RhythmVocabulary::cell(RhythmVocabulary::choose(rhythm));
@@ -575,7 +587,7 @@ Motif Builder::slotMotif(const Motif& first, std::int64_t index) const noexcept
     double total = 0.0;
     for (const double weight : kOperationWeights)
         total += weight;
-    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(index), kMemoryStream)};
+    Random random{Random::mix(seed, static_cast<std::uint64_t>(index), kMemoryStream)};
     const MotifOperation operation = drawOperation(random, total);
     const int amount = (random.nextInt(2) == 0 ? -1 : 1) * (1 + random.nextInt(2));
     return MotifEngine::develop(first, operation, amount);
@@ -590,7 +602,7 @@ Motif Builder::sourceMotif(const Motif& first) const noexcept
         memory.push(slotMotif(first, earlier));
     if (memory.size() == 0)
         return first;
-    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(question), kMemoryStream + 1)};
+    Random random{Random::mix(seed, static_cast<std::uint64_t>(question), kMemoryStream + 1)};
     return memory.recent(random.nextInt(memory.size()));
 }
 
@@ -601,7 +613,7 @@ void Builder::addMotifRhythm() noexcept
     for (const double weight : kOperationWeights)
         total += weight;
 
-    Random operations{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index >> 1), kOperationStream)};
+    Random operations{Random::mix(seed, static_cast<std::uint64_t>(slot.index >> 1), kOperationStream)};
     double cursor = start;
     for (int copy = 0; copy < kMaximumCopies && cursor < soundingEnd - kEpsilon; ++copy)
     {
@@ -1307,7 +1319,7 @@ void Builder::assignLines() noexcept
     parameters.octaveLeaps = style.octaveLeaps;
     parameters.favouredReward = static_cast<double>(style.ninthReward);
 
-    Random lineRandom{Random::mix(settings.seed, static_cast<std::uint64_t>(slot.index), kLineStream)};
+    Random lineRandom{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kLineStream)};
     std::array<LineStep, kMaxLineSteps> steps{};
     std::array<int, kMaxLineSteps> pitches{};
 

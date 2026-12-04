@@ -11,6 +11,7 @@
 namespace arpe
 {
 class MetalLookAndFeel;
+class PluginProcessor;
 
 class ParameterSection final : public juce::Component
 {
@@ -29,14 +30,13 @@ private:
 class ControlPanel final : public juce::Component
 {
 public:
-    ControlPanel(juce::AudioProcessorValueTreeState& state, MetalLookAndFeel& theme);
+    ControlPanel(PluginProcessor& processor, MetalLookAndFeel& theme);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
 
     static juce::StringArray harmonyParameters();
     static juce::StringArray arpParameters();
-    static juce::StringArray improvParameters();
     static juce::StringArray outputParameters();
 
     juce::TabbedComponent& tabbedComponent() noexcept { return tabs; }

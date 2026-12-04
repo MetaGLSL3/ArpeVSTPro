@@ -5,7 +5,7 @@
 
 #include "Core/FixedVector.h"
 #include "Core/Improv/PhraseStyle.h"
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovSettings.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/KeyAnalyzer.h"
 

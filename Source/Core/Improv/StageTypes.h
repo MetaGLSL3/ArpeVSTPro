@@ -24,6 +24,7 @@ struct ExpressionEvent
     std::uint8_t data = 0;
     int value = 0;
     std::uint8_t rank = 0;
+    float beats = 0.0f;
 };
 
 struct StageTiming

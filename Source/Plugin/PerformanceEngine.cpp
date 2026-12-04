@@ -54,6 +54,7 @@ void PerformanceEngine::prepare(double newSampleRate) noexcept
 void PerformanceEngine::setProgression(const AnalyzedProgression& analyzed) noexcept
 {
     progressionPlayer.setProgression(analyzed.progression);
+    improv.setProgression(analyzed);
     analysis = analyzed.analysis;
     releaseRequested = true;
 }
@@ -86,6 +87,21 @@ void PerformanceEngine::releaseAll(int sampleOffset, MidiNoteMessages& output) n
 {
     scheduler.releaseAll(sampleOffset, output);
     clearHeldVoices();
+    restartImprovisation();
+}
+
+void PerformanceEngine::restartImprovisation() noexcept
+{
+    improv.reset();
+    anchored = false;
+}
+
+void PerformanceEngine::setLeadInput(const LeadEvent* events, int count) noexcept
+{
+    leadInput.clear();
+    for (int index = 0; index < count; ++index)
+        if (!leadInput.push_back(events[index]))
+            break;
 }
 
 void PerformanceEngine::applySettings(const EngineSettings& settings) noexcept
@@ -101,6 +117,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
                                 std::size_t messageBudget, MidiNoteMessages& output) noexcept
 {
     scheduler.setMessageBudget(messageBudget);
+    controls.clear();
     settingsBpm = settings.bpm;
 
     const PartRouteSet newRoutes = routesOf(settings.parts);
@@ -124,7 +141,6 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
     if (clockBlock.didJump || stopped)
     {
         releaseAll(0, output);
-        improviser.reset();
     }
     wasPlaying = clockBlock.isPlaying;
 
@@ -143,6 +159,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
         if (index > 0)
             releaseAll(segment.sampleStart, output);
         processSegment(settings, segment, clockBlock.samplesPerQuarter, output);
+        renderImprovisation(settings, segment, clockBlock.samplesPerQuarter, output);
     }
 }
 
@@ -187,7 +204,6 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
         releaseVoices(start, timing, output);
 
     addArpeggioActions(settings, start, end);
-    addImprovisationActions(settings, start, end);
     sortActions();
     performActions(timing, output);
 }
@@ -277,39 +293,116 @@ void PerformanceEngine::addArpeggioActions(const EngineSettings& settings, doubl
         });
 }
 
-void PerformanceEngine::addImprovisationActions(const EngineSettings& settings, double start, double end) noexcept
+void PerformanceEngine::renderImprovisation(const EngineSettings& settings, const ClockSegment& segment,
+                                            double samplesPerQuarter, MidiNoteMessages& output) noexcept
 {
-    const PartSettings& part = settings.parts[indexOf(PartId::Improv)];
-    if (!part.enabled)
+    const std::int64_t blockStart = improvSample;
+    improvSample += segment.numSamples;
+    if (!settings.parts[indexOf(PartId::Improv)].enabled || segment.numSamples <= 0 || samplesPerQuarter <= 0.0)
         return;
 
-    ImprovContext context{progressionPlayer.currentChord(), progressionPlayer.nextChord(),
-                                progressionPlayer.chordEnd(), progressionPlayer.position().cycle,
-                                progressionPlayer.cycleStart()};
-    if (settings.chordSource == ChordSource::LiveMidi && !progressionPlayer.hasPendingChord())
+    const bool live = settings.chordSource == ChordSource::LiveMidi;
+    improv.useLiveChords(live);
+    if (live && progressionPlayer.hasChord() && (!hasImprovChord || !(progressionPlayer.currentChord() == improvChord)))
     {
-        const auto predicted = liveKeys.hasKey() ? ChordFunctionAnalyzer::predictNext(context.current, liveKeys.key())
-                                                 : std::nullopt;
-        context.nextKnown = predicted.has_value();
-        if (predicted)
-            context.next = *predicted;
+        improvChord = progressionPlayer.currentChord();
+        hasImprovChord = true;
+        improv.setLiveChord(improvChord);
     }
-    const bool audible = isAudible(settings.parts, PartId::Improv);
-    const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Improv, 0));
+
+    improvEvents.clear();
+    updateAnchor(segment, samplesPerQuarter, blockStart);
+
+    std::array<LeadEvent, kMaxLeadEvents> leads{};
+    int leadCount = 0;
+    for (const LeadEvent& event : leadInput)
+    {
+        if (event.sample < segment.sampleStart || event.sample >= segment.sampleStart + segment.numSamples)
+            continue;
+        LeadEvent placed = event;
+        placed.sample = blockStart + (event.sample - segment.sampleStart);
+        leads[static_cast<std::size_t>(leadCount++)] = placed;
+    }
+
     ImprovSettings improvSettings = settings.improv;
     improvSettings.meter = clockBlock.meter;
+    const StageTiming timing{anchorSamplesPerQuarter, sampleRate, anchorSample, anchorPpq};
+    improv.render(improvSettings, timing, blockStart, segment.numSamples, leads.data(), leadCount, improvEvents);
+    emitImprovisation(settings, segment, blockStart, output);
+}
 
-    improviser.generate(
-        improvSettings, start, end, [&](double) { return context; },
-        [&](const NoteEvent& event) {
+void PerformanceEngine::updateAnchor(const ClockSegment& segment, double samplesPerQuarter,
+                                     std::int64_t blockStart) noexcept
+{
+    if (anchored)
+    {
+        const double expected =
+            anchorPpq + static_cast<double>(blockStart - anchorSample) / anchorSamplesPerQuarter;
+        if (std::abs(expected - segment.ppqStart) <= kAnchorToleranceBeats)
+        {
+            if (samplesPerQuarter != anchorSamplesPerQuarter)
+            {
+                anchorPpq = expected;
+                anchorSample = blockStart;
+                anchorSamplesPerQuarter = samplesPerQuarter;
+            }
+            return;
+        }
+        improv.flush(blockStart, improvEvents);
+    }
+    anchorSample = blockStart;
+    anchorPpq = segment.ppqStart;
+    anchorSamplesPerQuarter = samplesPerQuarter;
+    anchored = true;
+}
+
+void PerformanceEngine::emitImprovisation(const EngineSettings& settings, const ClockSegment& segment,
+                                          std::int64_t blockStart, MidiNoteMessages& output) noexcept
+{
+    const PartSettings& part = settings.parts[indexOf(PartId::Improv)];
+    const bool audible = isAudible(settings.parts, PartId::Improv);
+    const auto channel = static_cast<std::uint8_t>(channelOf(settings, PartId::Improv, 0));
+    const int lastOffset = segment.sampleStart + segment.numSamples - 1;
+
+    for (const ExpressionEvent& event : improvEvents)
+    {
+        const int offset = std::clamp(segment.sampleStart + static_cast<int>(event.sample - blockStart),
+                                      segment.sampleStart, lastOffset);
+        const std::size_t before = output.size();
+        switch (event.kind)
+        {
+        case ExpressionEventKind::NoteOn:
+        {
             if (!audible)
-                return;
-            NoteEvent routed = event;
-            routed.channel = channel;
-            routed.note = static_cast<std::uint8_t>(transposedNote(part, event.note));
-            routed.velocity = static_cast<std::uint8_t>(scaledVelocity(part, event.velocity));
-            actions.push_back({ActionKind::Timed, routed});
-        });
+                continue;
+            const auto note = static_cast<std::uint8_t>(transposedNote(part, event.data));
+            const auto velocity = static_cast<std::uint8_t>(scaledVelocity(part, event.value));
+            if (!scheduler.startNote(offset, channel, note, velocity, PartId::Improv, output))
+                continue;
+            const double ppq = anchorPpq + static_cast<double>(event.sample - anchorSample) / anchorSamplesPerQuarter;
+            recordVisual({ppq, note, velocity, channel, PartId::Improv, event.beats, 0});
+            break;
+        }
+        case ExpressionEventKind::NoteOff:
+            scheduler.stopNote(offset, channel, transposedNote(part, event.data), output);
+            break;
+        case ExpressionEventKind::PitchBend:
+        case ExpressionEventKind::Controller:
+            if (audible)
+                controls.push_back({offset, channel,
+                                    event.kind == ExpressionEventKind::PitchBend ? ControlKind::PitchBend
+                                                                                  : ControlKind::Controller,
+                                    event.data, event.value});
+            continue;
+        }
+
+        const auto first = output.begin() + static_cast<std::ptrdiff_t>(before);
+        const auto position = std::upper_bound(output.begin(), first, offset,
+                                               [](int value, const MidiNoteMessage& message) {
+                                                   return value < message.sampleOffset;
+                                               });
+        std::rotate(position, first, output.end());
+    }
 }
 
 void PerformanceEngine::sortActions() noexcept

@@ -44,7 +44,7 @@ void PluginEditor::Layout::paint(juce::Graphics& g)
 
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : juce::AudioProcessorEditor(processor), audioProcessor(processor), cache(processor.parameters()),
-      header(processor, theme), controls(processor.parameters(), theme), chords(theme), ruler(theme),
+      header(processor, theme), controls(processor, theme), chords(theme), ruler(theme),
       voicePaths(processor.parameters(), theme), progression(processor, theme),
       canvas(processor.snapshots(), processor.parameters())
 {

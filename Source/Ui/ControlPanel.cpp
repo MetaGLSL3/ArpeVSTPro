@@ -1,6 +1,8 @@
 #include "Ui/ControlPanel.h"
 
 #include "Plugin/Parameters.h"
+#include "Plugin/PluginProcessor.h"
+#include "Ui/ImprovPanel.h"
 #include "Ui/MetalLookAndFeel.h"
 
 namespace arpe
@@ -75,21 +77,15 @@ juce::StringArray ControlPanel::arpParameters()
             Ids::arpOctaves, Ids::arpGate, Ids::arpRatchet, Ids::swing};
 }
 
-juce::StringArray ControlPanel::improvParameters()
-{
-    namespace Ids = ParameterIds;
-    return {Ids::improvOn, Ids::approach,  Ids::seedLock, Ids::improvRate, Ids::density,   Ids::tension,
-            Ids::chromatic, Ids::phraseBars, Ids::rest,    Ids::improvLow,  Ids::improvHigh, Ids::seed};
-}
-
 juce::StringArray ControlPanel::outputParameters()
 {
     namespace Ids = ParameterIds;
     return {Ids::synthOn, Ids::routing, Ids::outputPart, Ids::synthTone, Ids::volume};
 }
 
-ControlPanel::ControlPanel(juce::AudioProcessorValueTreeState& state, MetalLookAndFeel& theme) : lookAndFeel(theme)
+ControlPanel::ControlPanel(PluginProcessor& processor, MetalLookAndFeel& theme) : lookAndFeel(theme)
 {
+    auto& state = processor.parameters();
     setTitle("Controls");
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
     tabs.setTabBarDepth(kTabBarDepth);
@@ -98,7 +94,7 @@ ControlPanel::ControlPanel(juce::AudioProcessorValueTreeState& state, MetalLookA
     const auto tabColour = Palette::steelMid;
     tabs.addTab("Harmony", tabColour, new ParameterSection(state, harmonyParameters(), theme), true);
     tabs.addTab("Arp", tabColour, new ParameterSection(state, arpParameters(), theme), true);
-    tabs.addTab("Improv", tabColour, new ParameterSection(state, improvParameters(), theme), true);
+    tabs.addTab("Improv", tabColour, new ImprovTab(processor, theme), true);
     tabs.addTab("Output", tabColour, new ParameterSection(state, outputParameters(), theme), true);
     for (int index = 0; index < tabs.getNumTabs(); ++index)
     {

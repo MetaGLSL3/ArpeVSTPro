@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include "Core/Performance/Grid.h"
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovSettings.h"
 
 namespace arpe
 {

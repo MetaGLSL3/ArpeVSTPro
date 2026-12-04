@@ -97,6 +97,7 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
     };
 
     add(on, ExpressionEventKind::NoteOn, pitch, note.velocity, kRankNoteOn);
+    events[0].beats = note.length;
     add(off, ExpressionEventKind::NoteOff, pitch, 0, kRankNoteOff);
 
     if (settings.expression)
@@ -160,6 +161,12 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
 
 void ExpressionStage::switchMode(InteractionMode next, std::int64_t blockStart, Events& output) noexcept
 {
+    flush(blockStart, output);
+    mode = next;
+}
+
+void ExpressionStage::flush(std::int64_t blockStart, Events& output) noexcept
+{
     interaction.releaseHarmony(blockStart, output);
     bool flushed = false;
     for (std::size_t pitch = 0; pitch < sounding.size(); ++pitch)
@@ -177,7 +184,6 @@ void ExpressionStage::switchMode(InteractionMode next, std::int64_t blockStart, 
     sounding.fill(0);
     interaction.clearPhrases();
     switchSample = blockStart;
-    mode = next;
 }
 
 void ExpressionStage::trackSounding(const Events& output, std::size_t first) noexcept
@@ -262,6 +268,8 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
         const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source};
         if (!hasKey || !(key == wanted))
         {
+            if (hasKey)
+                flush(blockStart, output);
             resetPlans();
             key = wanted;
             hasKey = true;

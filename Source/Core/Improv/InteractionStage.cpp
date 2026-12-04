@@ -479,6 +479,7 @@ void InteractionStage::realise(const PhraseRequest& request, const StageTiming& 
         reactive.off = std::max(sampleAt(timing, swingWarp(ppq + length, settings.swing)) + offset, reactive.on + 1);
         reactive.pitch = static_cast<std::uint8_t>(pitch);
         reactive.velocity = note.velocity;
+        reactive.beats = static_cast<float>(length);
         phrase.notes.push_back(reactive);
     }
 }
@@ -571,6 +572,7 @@ void InteractionStage::addPlannedNote(const PhraseRequest& request, const StageT
                             reactive.on + 1);
     reactive.pitch = note.note;
     reactive.velocity = note.velocity;
+    reactive.beats = note.length;
     phrase.notes.push_back(reactive);
 }
 
@@ -596,7 +598,7 @@ void InteractionStage::renderPhrases(std::int64_t blockStart, std::int64_t block
                 const bool played = allowNoteOn && note.on < end && !(phrase.interruptible && interrupted(phrase, note.on));
                 note.state = played ? ReactiveState::Played : ReactiveState::Dropped;
                 if (played)
-                    output.push_back({note.on, ExpressionEventKind::NoteOn, note.pitch, note.velocity, kRankNoteOn});
+                    output.push_back({note.on, ExpressionEventKind::NoteOn, note.pitch, note.velocity, kRankNoteOn, note.beats});
             }
             if (note.state != ReactiveState::Played)
                 continue;

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "Core/TripleBuffer.h"
 #include "Plugin/PluginProcessor.h"
 #include "Ui/AboutPanel.h"
+#include "Ui/ImprovPanel.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/PluginEditor.h"
 #include "Plugin/Parameters.h"
@@ -861,4 +863,113 @@ TEST_CASE("editor snapshot renders the full layout", "[ui][editor]")
     about.setLookAndFeel(&rig.editor->getLookAndFeel());
     saveSnapshot(about, "about");
     about.setLookAndFeel(nullptr);
+}
+
+namespace
+{
+arpe::ImprovPanel& improvPanelOf(arpe::PluginEditor& editor)
+{
+    auto& tabs = editor.controlPanel().tabbedComponent();
+    for (int index = 0; index < tabs.getNumTabs(); ++index)
+        if (auto* tab = dynamic_cast<arpe::ImprovTab*>(tabs.getTabContentComponent(index)))
+            return tab->panel();
+    FAIL("no improv tab");
+    throw std::logic_error("unreachable");
+}
+
+std::vector<std::pair<std::int64_t, int>> improvNotesFor(arpe::PluginProcessor& source)
+{
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    arpe::PluginProcessor processor;
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    processor.prepareToPlay(48000.0, 512);
+    const auto set = [&](const char* identifier, float value) {
+        auto* parameter = processor.parameters().getParameter(identifier);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    };
+    set(arpe::ParameterIds::play, 1.0f);
+    set(arpe::ParameterIds::hostSync, 0.0f);
+    set(arpe::ParameterIds::voicesOn, 0.0f);
+    set(arpe::ParameterIds::arpOn, 0.0f);
+    set(arpe::ParameterIds::improvOn, 1.0f);
+
+    std::vector<std::pair<std::int64_t, int>> notes;
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    std::int64_t position = 0;
+    for (int block = 0; block < 750; ++block)
+    {
+        midi.clear();
+        processor.processBlock(audio, midi);
+        for (const auto metadata : midi)
+            if (metadata.getMessage().isNoteOn())
+                notes.emplace_back(position + metadata.samplePosition, metadata.getMessage().getNoteNumber());
+        position += 512;
+    }
+    return notes;
+}
+}
+
+TEST_CASE("the improv panel shows every improvisation control by title", "[ui][editor][improv]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    const auto components = everyComponent(*rig.editor);
+    const auto findByTitle = [&](const juce::String& title) {
+        return std::any_of(components.begin(), components.end(), [&](juce::Component* component) {
+            return isInteractive(component) && component->getTitle() == title;
+        });
+    };
+
+    juce::StringArray identifiers;
+    identifiers.addArray(arpe::ImprovPanel::generalParameters());
+    identifiers.addArray(arpe::ImprovPanel::characterParameters());
+    identifiers.addArray(arpe::ImprovPanel::shapeParameters());
+    identifiers.addArray(arpe::ImprovPanel::rangeParameters());
+    identifiers.addArray(arpe::ImprovPanel::interactionParameters());
+    identifiers.addArray(arpe::ImprovPanel::seedParameters());
+    CHECK(identifiers.size() == 31);
+    for (const auto& identifier : identifiers)
+    {
+        const auto title = rig.parameter(identifier).getName(64);
+        INFO("parameter " << identifier << " titled " << title);
+        CHECK(findByTitle(title));
+        CHECK(findById(components, identifier) != nullptr);
+    }
+    CHECK(findByTitle("New Idea"));
+    for (int index = 1; index <= arpe::SeedHistory::kCapacity; ++index)
+        CHECK(findByTitle("Seed history " + juce::String(index)));
+    CHECK(findById(components, "improvRangeKeyboard") != nullptr);
+
+    auto& keyboard = improvPanelOf(*rig.editor).rangeKeyboard();
+    CHECK(keyboard.low() == 60);
+    CHECK(keyboard.high() == 96);
+    CHECK(keyboard.noteAt(keyboard.keyLeft(72) + 0.5f) == 72);
+}
+
+TEST_CASE("new idea changes the phrase and recalling the seed restores it", "[ui][editor][improv]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& panel = improvPanelOf(*rig.editor);
+    const int original = rig.processor->currentSeed();
+    const auto before = improvNotesFor(*rig.processor);
+    REQUIRE(before.size() > 10);
+
+    panel.newIdeaButton().onClick();
+    const int fresh = rig.processor->currentSeed();
+    CHECK(fresh != original);
+    REQUIRE(rig.processor->seedHistory().size() == 1);
+    CHECK(rig.processor->seedHistory().at(0) == original);
+    CHECK(panel.historyButton(0).getButtonText() == juce::String(original));
+    CHECK(panel.historyButton(0).isEnabled());
+    CHECK_FALSE(panel.historyButton(1).isEnabled());
+    const auto changed = improvNotesFor(*rig.processor);
+    CHECK(changed != before);
+
+    panel.historyButton(0).onClick();
+    CHECK(rig.processor->currentSeed() == original);
+    CHECK(rig.processor->seedHistory().at(0) == fresh);
+    CHECK(improvNotesFor(*rig.processor) == before);
 }

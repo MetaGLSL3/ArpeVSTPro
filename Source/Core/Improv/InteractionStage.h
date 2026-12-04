@@ -29,6 +29,7 @@ struct ReactiveNote
     std::uint8_t pitch = 0;
     std::uint8_t velocity = 0;
     ReactiveState state = ReactiveState::Pending;
+    float beats = 0.0f;
 };
 
 struct ReactivePhrase

@@ -508,3 +508,32 @@ TEST_CASE("an eight bar phrase is planned in under 200 microseconds", "[improv][
     CHECK(plan->valid);
     CHECK(best < kBenchmarkMicroseconds);
 }
+
+TEST_CASE("an unlocked seed gives each progression cycle its own phrases", "[improv][phrase]")
+{
+    const Package package{"Dm7 G7 Cmaj7 Cmaj7"};
+    auto request = package.request();
+    request.settings.phraseBars = 4;
+    const auto pitchesAt = [&](const arpe::PhraseRequest& phrase, std::int64_t bar) {
+        arpe::PhrasePlan plan;
+        arpe::PhrasePlanner::plan(phrase, arpe::PhrasePlanner::slotAt(phrase.settings, bar), plan);
+        std::vector<int> pitches;
+        for (const auto& note : plan.notes)
+            pitches.push_back(note.note);
+        return pitches;
+    };
+
+    auto unlocked = request;
+    unlocked.settings.seedLock = false;
+    int differing = 0;
+    for (std::int64_t bar = 0; bar < 64; bar += 4)
+    {
+        const auto locked = pitchesAt(request, bar);
+        const auto cycled = pitchesAt(unlocked, bar);
+        CHECK(cycled == pitchesAt(unlocked, bar));
+        CHECK(arpe::PhrasePlanner::slotAt(request.settings, bar).startBar ==
+              arpe::PhrasePlanner::slotAt(unlocked.settings, bar).startBar);
+        differing += locked != cycled ? 1 : 0;
+    }
+    CHECK(differing >= 12);
+}

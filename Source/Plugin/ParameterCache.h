@@ -8,7 +8,7 @@
 #include "Core/Constants.h"
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Performance/Arpeggiator.h"
-#include "Core/Performance/Improviser.h"
+#include "Core/Improv/ImprovSettings.h"
 #include "Core/Parts/PartSettings.h"
 #include "Core/Theory/Meter.h"
 #include "Plugin/Parameters.h"

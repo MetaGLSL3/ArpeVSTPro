@@ -24,6 +24,10 @@ constexpr std::uint8_t kStatusMask = 0xF0;
 constexpr std::uint8_t kChannelMask = 0x0F;
 constexpr std::uint8_t kNoteOffStatus = 0x80;
 constexpr std::uint8_t kNoteOnStatus = 0x90;
+constexpr std::uint8_t kControllerStatus = 0xB0;
+constexpr std::uint8_t kPitchBendStatus = 0xE0;
+constexpr int kDataMask = 0x7F;
+constexpr int kDataBits = 7;
 constexpr int kNoteMessageBytes = 3;
 constexpr int kStatusByte = 0;
 constexpr int kNoteByte = 1;
@@ -154,9 +158,15 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
                                   const HostTransport& host, int position, int numSamples) noexcept
 {
     messages.clear();
+    chunkLeads.clear();
+    for (const LeadEvent& lead : blockLeads)
+        if (lead.sample >= position && lead.sample < position + numSamples)
+            chunkLeads.push_back({lead.sample - position, lead.note, lead.velocity, lead.on});
+    engine.setLeadInput(chunkLeads.begin(), static_cast<int>(chunkLeads.size()));
     const auto budget = static_cast<std::size_t>(std::max(0, kMaxOutputEvents - outputEventCount));
     engine.process(settings, host, numSamples, budget, messages);
     appendMessages(messages, position);
+    appendControls(engine.controlMessages(), position);
 
     juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
     synth.render(chunk, messages);
@@ -173,6 +183,31 @@ void PluginProcessor::appendMessages(const MidiNoteMessages& notes, int position
                                                       ((note.channel - kFirstChannel) & kChannelMask));
         const std::uint8_t bytes[kNoteMessageBytes]{status, note.note, note.velocity};
         outputMidi.addEvent(bytes, kNoteMessageBytes, position + note.sampleOffset);
+        ++outputEventCount;
+    }
+}
+
+void PluginProcessor::appendControls(const MidiControlMessages& controls, int position) noexcept
+{
+    for (const auto& control : controls)
+    {
+        if (outputEventCount >= kMaxOutputEvents)
+            return;
+        const auto channelBits = static_cast<std::uint8_t>((control.channel - kFirstChannel) & kChannelMask);
+        std::uint8_t bytes[kNoteMessageBytes]{};
+        if (control.kind == ControlKind::PitchBend)
+        {
+            bytes[kStatusByte] = static_cast<std::uint8_t>(kPitchBendStatus | channelBits);
+            bytes[kNoteByte] = static_cast<std::uint8_t>(control.value & kDataMask);
+            bytes[kVelocityByte] = static_cast<std::uint8_t>((control.value >> kDataBits) & kDataMask);
+        }
+        else
+        {
+            bytes[kStatusByte] = static_cast<std::uint8_t>(kControllerStatus | channelBits);
+            bytes[kNoteByte] = static_cast<std::uint8_t>(control.number & kDataMask);
+            bytes[kVelocityByte] = static_cast<std::uint8_t>(control.value & kDataMask);
+        }
+        outputMidi.addEvent(bytes, kNoteMessageBytes, position + control.sampleOffset);
         ++outputEventCount;
     }
 }
@@ -195,6 +230,7 @@ void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, const EngineS
 {
     const ChordSource source = settings.chordSource;
     const bool liveChords = source == ChordSource::LiveMidi;
+    blockLeads.clear();
     for (const auto metadata : input)
     {
         const bool isNote = metadata.numBytes >= kNoteMessageBytes &&
@@ -212,7 +248,12 @@ void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, const EngineS
 
         const int channel = (metadata.data[kStatusByte] & kChannelMask) + kFirstChannel;
         if (InteractionListener::isLeadNote(channel, metadata.data[kNoteByte], settings.improv, liveChords))
+        {
+            const bool leadOn = (metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus &&
+                                metadata.data[kVelocityByte] > 0;
+            blockLeads.push_back({metadata.samplePosition, metadata.data[kNoteByte], metadata.data[kVelocityByte], leadOn});
             continue;
+        }
 
         const auto note = static_cast<std::size_t>(metadata.data[kNoteByte] % NoteTracker::kNotes);
         const bool isNoteOn = (metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus &&
@@ -420,6 +461,47 @@ const juce::String PluginProcessor::getProgramName(int)
 
 void PluginProcessor::changeProgramName(int, const juce::String&)
 {
+}
+
+int PluginProcessor::currentSeed() const
+{
+    const auto* parameter = state.getParameter(ParameterIds::seed);
+    return juce::roundToInt(parameter->convertFrom0to1(parameter->getValue()));
+}
+
+void PluginProcessor::setSeed(int seed)
+{
+    auto* parameter = state.getParameter(ParameterIds::seed);
+    parameter->beginChangeGesture();
+    parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(seed)));
+    parameter->endChangeGesture();
+}
+
+void PluginProcessor::newIdea()
+{
+    const int current = currentSeed();
+    const auto range = state.getParameter(ParameterIds::seed)->getNormalisableRange();
+    const int lowest = juce::roundToInt(range.start);
+    const int span = juce::roundToInt(range.end) - lowest + 1;
+    int next = current;
+    auto& random = juce::Random::getSystemRandom();
+    while (next == current)
+        next = lowest + random.nextInt(span);
+    seeds.push(current);
+    setSeed(next);
+}
+
+bool PluginProcessor::recallSeed(int index)
+{
+    if (index < 0 || index >= seeds.size())
+        return false;
+    const int recalled = seeds.at(index);
+    const int current = currentSeed();
+    if (recalled == current)
+        return true;
+    seeds.push(current);
+    setSeed(recalled);
+    return true;
 }
 }
 

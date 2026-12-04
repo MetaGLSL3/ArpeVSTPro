@@ -37,6 +37,7 @@ public:
                 Events& output) noexcept;
     void render(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart, int numSamples,
                 const LeadEvent* leadEvents, int leadCount, Events& output) noexcept;
+    void flush(std::int64_t blockStart, Events& output) noexcept;
     const InteractionStage& interactionStage() const noexcept { return interaction; }
 
     static int bendValue(double semitones, int bendRange) noexcept;
