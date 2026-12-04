@@ -976,3 +976,21 @@ TEST_CASE("processor publishes chord, voice and note snapshots", "[processor][sn
     CHECK(count == rig.noteOnCount());
     CHECK(sources == std::set<int>{0, 1, 2});
 }
+
+TEST_CASE("the parameter cache reads intensity and solo build", "[processor][parameters]")
+{
+    PluginRig rig;
+    const arpe::ParameterCache cache{rig.processor->parameters()};
+    const auto defaults = cache.build();
+    CHECK(std::abs(defaults.improv.intensity - 0.5f) < 1.0e-4f);
+    CHECK_FALSE(defaults.improv.build);
+    CHECK(defaults.improv.buildBars == 32);
+
+    rig.set(Ids::improvIntensity, 80.0f);
+    rig.set(Ids::improvBuild, 1.0f);
+    rig.set(Ids::improvBuildBars, 64.0f);
+    const auto settings = cache.build();
+    CHECK(std::abs(settings.improv.intensity - 0.8f) < 1.0e-4f);
+    CHECK(settings.improv.build);
+    CHECK(settings.improv.buildBars == 64);
+}

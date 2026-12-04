@@ -40,6 +40,14 @@ struct ImprovSettings
     float humanize = 0.3f;
     bool expression = false;
     int bendRange = 2;
+    float intensity = 0.5f;
+    bool build = false;
+    int buildBars = 32;
+    InteractionMode interaction = InteractionMode::Off;
+    int tradeBars = 4;
+    HarmonyInterval harmony = HarmonyInterval::Third;
+    int leadChannel = kAnyLeadChannel;
+    int splitNote = 60;
 
     friend bool operator==(const ImprovSettings&, const ImprovSettings&) = default;
 };

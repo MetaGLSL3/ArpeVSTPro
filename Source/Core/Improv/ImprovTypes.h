@@ -31,6 +31,26 @@ enum class ArticulationMode : std::uint8_t
 
 inline constexpr int kArticulationModeCount = 3;
 
+enum class InteractionMode : std::uint8_t
+{
+    Off,
+    Listen,
+    CallAndResponse,
+    Trade,
+    Harmony
+};
+
+inline constexpr int kInteractionModeCount = 5;
+
+enum class HarmonyInterval : std::uint8_t
+{
+    Third,
+    Sixth
+};
+
+inline constexpr int kHarmonyIntervalCount = 2;
+inline constexpr int kAnyLeadChannel = 0;
+
 enum class MelodicDevice : std::uint8_t
 {
     Enclosure,

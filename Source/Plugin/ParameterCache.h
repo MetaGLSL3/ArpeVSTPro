@@ -100,6 +100,9 @@ private:
     Value improvHumanize;
     Value improvExpression;
     Value pitchBendRange;
+    Value improvIntensity;
+    Value improvBuild;
+    Value improvBuildBars;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

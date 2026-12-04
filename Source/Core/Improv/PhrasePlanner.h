@@ -54,7 +54,6 @@ struct PhraseRequest
     const AnalyzedProgression* source = nullptr;
     ImprovSettings settings{};
     StyleProfile style{};
-    double intensity = 0.5;
 };
 
 struct ChordSpan
@@ -111,7 +110,6 @@ private:
     {
         ImprovSettings settings{};
         StyleProfile style{};
-        double intensity = 0.0;
         std::uint32_t revision = 0;
         const AnalyzedProgression* source = nullptr;
 

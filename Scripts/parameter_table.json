@@ -730,6 +730,36 @@
       "choices": []
     },
     {
+      "id": "improvIntensity",
+      "name": "Intensity",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
+      "id": "improvBuild",
+      "name": "Solo Build",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "improvBuildBars",
+      "name": "Build Bars",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 8.0,
+      "maximum": 128.0,
+      "default": 32.0,
+      "choices": []
+    },
+    {
       "id": "pitchBendRange",
       "name": "Bend Range",
       "version": 2,

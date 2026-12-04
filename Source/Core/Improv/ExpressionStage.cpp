@@ -151,7 +151,7 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
     if (request.source == nullptr || numSamples <= 0)
         return;
 
-    const PlanKey wanted{request.settings, request.style, request.intensity, request.source->progression.revision,
+    const PlanKey wanted{request.settings, request.style, request.source->progression.revision,
                          request.source};
     if (!hasKey || !(key == wanted))
     {

@@ -92,11 +92,12 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
     const int widest = parameters.octaveLeaps ? kOctaveInterval : kMaximumInterval;
     const int maxInterval = parameters.leaps <= 0.0 ? kStepLimitWithoutLeaps : widest;
     const double leaps = std::clamp(parameters.leaps, 0.0, 1.0);
-    const double tensionScale = kBaseTensionScale - std::clamp(parameters.tension, 0.0, 1.0);
+    const double tensionScale = (kBaseTensionScale - std::clamp(parameters.tension, 0.0, 1.0)) * parameters.costScale;
     const bool chromaticAllowed = parameters.chromaticFactor > 0.0;
     const double chromaticScale =
-        chromaticAllowed ? (kBaseTensionScale - std::clamp(parameters.chromatic, 0.0, 1.0)) / parameters.chromaticFactor
-                         : 0.0;
+        chromaticAllowed
+            ? (kBaseTensionScale - std::clamp(parameters.chromatic, 0.0, 1.0)) * parameters.costScale / parameters.chromaticFactor
+            : 0.0;
     const double repeatCost = parameters.repeatedNotes ? 0.0 : kRepeatCost;
 
     std::array<double, kOctaveInterval + 1> moveCosts{};

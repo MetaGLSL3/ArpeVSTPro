@@ -306,7 +306,7 @@ TEST_CASE("no planned note leaves the improvisation range", "[improv][phrase]")
         request.settings.high = high;
         for (const double intensity : {0.0, 0.5, 1.0})
         {
-            request.intensity = intensity;
+            request.settings.intensity = static_cast<float>(intensity);
             for (std::uint64_t seed = 1; seed <= 4; ++seed)
             {
                 request.settings.seed = seed;

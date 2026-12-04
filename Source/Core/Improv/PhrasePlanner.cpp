@@ -5,6 +5,7 @@
 #include <cstddef>
 
 #include "Core/Improv/ExpressionShaper.h"
+#include "Core/Improv/IntensityArc.h"
 #include "Core/Improv/LineGenerator.h"
 #include "Core/Improv/MelodicDevices.h"
 #include "Core/Improv/MotifEngine.h"
@@ -48,7 +49,6 @@ constexpr std::uint64_t kLengthStream = 0x4c454e;
 constexpr std::uint64_t kPhraseStream = 0x504852;
 constexpr std::uint64_t kVelocityStream = 0x56454c;
 
-constexpr double kIntensityBase = 0.5;
 constexpr double kContourBase = 0.75;
 constexpr double kContourRange = 0.5;
 constexpr double kBandCentreBase = 0.35;
@@ -64,6 +64,7 @@ constexpr int kHighestVelocity = 127;
 constexpr float kMinimumLength = 1.0f / 24.0f;
 constexpr double kBeatsPerTick = 1.0 / kTicksPerBeat;
 constexpr int kLeapRepairPasses = 8;
+constexpr int kFallbackTierWeight = 100;
 
 std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
 {
@@ -73,12 +74,13 @@ std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
     return quotient;
 }
 
-int lengthFor(const ImprovSettings& settings, std::int64_t frame, std::int64_t position) noexcept
+int lengthFor(const ImprovSettings& settings, std::int64_t frame, std::int64_t position, std::int64_t startBar) noexcept
 {
     Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(frame),
                               static_cast<std::uint64_t>(position) * 2 + kLengthStream)};
     const double draw = static_cast<double>(random.nextFloat());
-    int bars = settings.phraseBars;
+    const double factor = IntensityArc::lengthFactor(IntensityArc::at(settings, startBar));
+    int bars = static_cast<int>(std::ceil(static_cast<double>(settings.phraseBars) * factor - kEpsilon));
     if (draw < PhrasePlanner::kShorterWeight)
         bars -= 1;
     else if (draw >= 1.0 - PhrasePlanner::kLongerWeight)
@@ -169,6 +171,7 @@ private:
     void assignMotifPitches() noexcept;
     void assignDevices() noexcept;
     void assignLines() noexcept;
+    int fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining) noexcept;
     void limitFixedLeaps() noexcept;
     void unitBounds(std::size_t index, std::size_t& begin, std::size_t& last) const noexcept;
     bool shiftUnit(std::size_t index, int direction, int reference) noexcept;
@@ -242,6 +245,7 @@ private:
     bool anticipationAllowed = true;
     bool anticipated = false;
     int devicesApplied = 0;
+    double intensity = 0.5;
 };
 
 Chord Builder::chordAt(double ppq) const noexcept
@@ -413,12 +417,12 @@ void Builder::setup() noexcept
 
     low = std::clamp(settings.low, 0, kHighestNote);
     high = std::clamp(settings.high, low + kOctave, kHighestNote);
-    const double intensity = std::clamp(request.intensity, 0.0, 1.0);
+    intensity = IntensityArc::at(settings, slot.startBar);
     const double middle = static_cast<double>(low) +
                           static_cast<double>(high - low) * (kBandCentreBase + kBandCentreRange * intensity);
     const int widthSpan = std::max(0, request.style.bandWidthMaximum - request.style.bandWidthMinimum);
     const int width = request.style.bandWidthMinimum + rng.nextInt(widthSpan + 1);
-    centre = static_cast<int>(std::lround(middle));
+    centre = std::clamp(static_cast<int>(std::lround(middle + IntensityArc::registerLift(intensity))), low, high);
     bandLow = std::clamp(centre - width / 2, low, high);
     bandHigh = std::clamp(centre + (width + 1) / 2, low, high);
     if (style.hardBand)
@@ -447,7 +451,8 @@ void Builder::addRhythm() noexcept
     RhythmSequencer pairSequencer;
     sequencer.begin();
     pairSequencer.begin();
-    const double intensityFactor = kIntensityBase + std::clamp(request.intensity, 0.0, 1.0);
+    const double intensityFactor = IntensityArc::densityFactor(intensity);
+    const GridRate finest = IntensityArc::finestRate(settings.rate, intensity);
     const double length = end - start;
     const auto pair = static_cast<std::int64_t>(slot.index >> 1);
 
@@ -467,7 +472,7 @@ void Builder::addRhythm() noexcept
         rhythm.density = target;
         rhythm.syncopation = RhythmVocabulary::syncopationTarget(static_cast<double>(settings.syncopation) + static_cast<double>(style.syncopationBoost), target);
         rhythm.variety = settings.rhythmVariety;
-        rhythm.rate = settings.rate;
+        rhythm.rate = finest;
         rhythm.style = style.rhythm;
         rhythm.seed = paired ? Random::mix(settings.seed, kPairStream, 0) : settings.seed;
         rhythm.phraseIndex = paired ? pair : slot.index;
@@ -1255,6 +1260,37 @@ void Builder::limitFixedLeaps() noexcept
     }
 }
 
+int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining) noexcept
+{
+    const int limit = settings.leaps > 0.0f ? LineGenerator::kMaximumInterval : LineGenerator::kStepLimitWithoutLeaps;
+    const std::uint16_t tones = pitchClassMask(chordAt(ppq));
+    const std::uint16_t scaleTones = scaleAt(ppq).mask;
+    const PitchClassClasses& classes = classesAt(ppq);
+    const bool resolving = ChordScaleSelector::classOf(classesAt(ppq), previous) == NoteClass::Chromatic;
+    const int reach = resolving ? 1 : limit;
+    int best = -1;
+    int bestScore = 0;
+    for (int pitch = std::max(low, previous - reach); pitch <= std::min(cap, previous + reach); ++pitch)
+    {
+        if (endPitch >= 0 && std::abs(endPitch - pitch) > limit * remaining)
+            continue;
+        if ((resolving && pitch == previous) || ChordScaleSelector::classOf(classes, pitch) == NoteClass::Chromatic)
+            continue;
+        const int pitchClass = pitchClassOf(pitch);
+        const int tier = (tones >> pitchClass & 1u) != 0 ? 0 : (scaleTones >> pitchClass & 1u) != 0 ? 1 : 2;
+        const int score = tier * kFallbackTierWeight + std::abs(pitch - aim);
+        if (best < 0 || score < bestScore)
+        {
+            best = pitch;
+            bestScore = score;
+        }
+    }
+    if (best >= 0)
+        return best;
+    const int nearest = MotifEngine::nearestInMask(aim, tones, low, cap);
+    return nearest >= 0 ? nearest : centre;
+}
+
 void Builder::assignLines() noexcept
 {
     LineParameters parameters;
@@ -1265,6 +1301,7 @@ void Builder::assignLines() noexcept
     parameters.tension = static_cast<double>(settings.tension);
     parameters.chromatic = static_cast<double>(settings.chromatic);
     parameters.chromaticFactor = static_cast<double>(style.chromaticFactor);
+    parameters.costScale = IntensityArc::costScale(intensity);
     parameters.repeatedNotes = style.repeatedNotes;
     parameters.fourthReward = static_cast<double>(style.fourthReward);
     parameters.octaveLeaps = style.octaveLeaps;
@@ -1322,12 +1359,10 @@ void Builder::assignLines() noexcept
                 onset.pitch = pitches[step];
                 continue;
             }
-            const std::uint16_t tones = pitchClassMask(chordAt(onset.ppq));
             const int previous = step == 0 ? context.startPitch : onsets[index + step - 1].pitch;
             const auto remaining = static_cast<int>(count - step);
             const int aim = context.endPitch >= 0 ? previous + (context.endPitch - previous) / (remaining + 1) : previous;
-            const int nearest = MotifEngine::nearestInMask(aim, tones, low, cap);
-            onset.pitch = nearest >= 0 ? nearest : centre;
+            onset.pitch = fallbackPitch(onset.ppq, previous, aim, context.endPitch, remaining);
         }
         index = last + 1;
     }
@@ -1384,7 +1419,7 @@ void Builder::writeNotes() noexcept
         note.length = std::max(static_cast<float>(length), kMinimumLength);
 
         VelocityInput input;
-        input.intensity = request.intensity;
+        input.intensity = intensity;
         input.arc = heightAt(onset.ppq);
         input.climax = onset.kind == Kind::Climax;
         input.accent = onset.accent;
@@ -1504,7 +1539,7 @@ PhraseSlot PhrasePlanner::slotAt(const ImprovSettings& settings, std::int64_t ba
     PhraseSlot slot;
     for (std::int64_t position = 0; position < kPhrasesPerFrame; ++position)
     {
-        int length = lengthFor(settings, frame, position);
+        int length = lengthFor(settings, frame, position, start);
         length = static_cast<int>(std::min<std::int64_t>(length, frameEnd - start));
         const double gap = rest > 0.0 ? std::max(kMinimumGapBeats, rest * static_cast<double>(length) * barBeats) : 0.0;
         const auto gapBars = static_cast<std::int64_t>(std::ceil(gap / barBeats - kEpsilon));
@@ -1554,7 +1589,7 @@ void PhrasePlanner::prepare(const PhraseRequest& request, double ppqStart, doubl
     if (request.source == nullptr)
         return;
 
-    const PlanKey wanted{request.settings, request.style, request.intensity,
+    const PlanKey wanted{request.settings, request.style,
                          request.source->progression.revision, request.source};
     if (!hasKey || !(key == wanted))
     {

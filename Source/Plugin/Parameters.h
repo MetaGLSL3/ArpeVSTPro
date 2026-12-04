@@ -93,6 +93,9 @@ inline constexpr const char* improvFeel = "improvFeel";
 inline constexpr const char* improvHumanize = "improvHumanize";
 inline constexpr const char* improvExpression = "improvExpression";
 inline constexpr const char* pitchBendRange = "pitchBendRange";
+inline constexpr const char* improvIntensity = "improvIntensity";
+inline constexpr const char* improvBuild = "improvBuild";
+inline constexpr const char* improvBuildBars = "improvBuildBars";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

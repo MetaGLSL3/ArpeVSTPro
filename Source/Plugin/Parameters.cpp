@@ -52,6 +52,10 @@ constexpr int kNormalArticulation = 1;
 constexpr int kMinimumBendRange = 1;
 constexpr int kMaximumBendRange = 12;
 constexpr int kDefaultBendRange = 2;
+constexpr float kDefaultIntensityPercent = 50.0f;
+constexpr int kMinimumBuildBars = 8;
+constexpr int kMaximumBuildBars = 128;
+constexpr int kDefaultBuildBars = 32;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -385,6 +389,11 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(percent(Ids::improvHumanize, "Humanize", kNoPercent, kFullPercent, kDefaultHumanizePercent,
                             Ids::kVersionTwo));
     table.push_back(toggle(Ids::improvExpression, "Expression", false, Ids::kVersionTwo));
+    table.push_back(percent(Ids::improvIntensity, "Intensity", kNoPercent, kFullPercent, kDefaultIntensityPercent,
+                            Ids::kVersionTwo));
+    table.push_back(toggle(Ids::improvBuild, "Solo Build", false, Ids::kVersionTwo));
+    table.push_back(integer(Ids::improvBuildBars, "Build Bars", kMinimumBuildBars, kMaximumBuildBars, kDefaultBuildBars,
+                            Ids::kVersionTwo));
     table.push_back(integer(Ids::pitchBendRange, "Bend Range", kMinimumBendRange, kMaximumBendRange, kDefaultBendRange,
                             Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)

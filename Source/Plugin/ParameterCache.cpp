@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Core/Improv/IntensityArc.h"
 #include "Core/Improv/PhraseStyle.h"
 
 namespace arpe
@@ -79,7 +80,10 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       improvFeel(rawValue(state, ParameterIds::improvFeel)),
       improvHumanize(rawValue(state, ParameterIds::improvHumanize)),
       improvExpression(rawValue(state, ParameterIds::improvExpression)),
-      pitchBendRange(rawValue(state, ParameterIds::pitchBendRange))
+      pitchBendRange(rawValue(state, ParameterIds::pitchBendRange)),
+      improvIntensity(rawValue(state, ParameterIds::improvIntensity)),
+      improvBuild(rawValue(state, ParameterIds::improvBuild)),
+      improvBuildBars(rawValue(state, ParameterIds::improvBuildBars))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -193,6 +197,10 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.humanize = readFraction(improvHumanize);
     settings.improv.expression = readBool(improvExpression);
     settings.improv.bendRange = std::clamp(readInt(pitchBendRange), 1, 12);
+    settings.improv.intensity = readFraction(improvIntensity);
+    settings.improv.build = readBool(improvBuild);
+    settings.improv.buildBars = std::clamp(readInt(improvBuildBars), IntensityArc::kMinimumBuildBars,
+                                           IntensityArc::kMaximumBuildBars);
     settings.improv = resolveStyleDefaults(settings.improv, styleProfile(settings.improv.style));
     settings.synthOn = readBool(synthOn);
     settings.synthTone = readFraction(synthTone);

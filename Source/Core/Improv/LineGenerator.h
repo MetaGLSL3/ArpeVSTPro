@@ -35,6 +35,7 @@ struct LineParameters
     double fourthReward = 0.0;
     bool octaveLeaps = false;
     double favouredReward = 0.0;
+    double costScale = 1.0;
 };
 
 struct LineContext
