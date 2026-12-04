@@ -29,10 +29,12 @@ inline constexpr int kDrumGrooveCount = 13;
 
 namespace GmDrum
 {
+inline constexpr std::uint8_t kAcousticKick = 35;
 inline constexpr std::uint8_t kKick = 36;
 inline constexpr std::uint8_t kSideStick = 37;
 inline constexpr std::uint8_t kSnare = 38;
 inline constexpr std::uint8_t kClap = 39;
+inline constexpr std::uint8_t kElectricSnare = 40;
 inline constexpr std::uint8_t kLowFloorTom = 41;
 inline constexpr std::uint8_t kClosedHat = 42;
 inline constexpr std::uint8_t kHighFloorTom = 43;
@@ -44,7 +46,11 @@ inline constexpr std::uint8_t kHighMidTom = 48;
 inline constexpr std::uint8_t kCrash = 49;
 inline constexpr std::uint8_t kHighTom = 50;
 inline constexpr std::uint8_t kRide = 51;
+inline constexpr std::uint8_t kChinese = 52;
 inline constexpr std::uint8_t kRideBell = 53;
+inline constexpr std::uint8_t kSplash = 55;
+inline constexpr std::uint8_t kSecondCrash = 57;
+inline constexpr std::uint8_t kSecondRide = 59;
 inline constexpr std::uint8_t kCabasa = 69;
 inline constexpr std::uint8_t kShaker = 70;
 }

@@ -275,14 +275,14 @@ TEST_CASE("the mixer shows one row per part with every control", "[parts][mixer]
     arpetest::PluginRig rig;
     arpe::MetalLookAndFeel theme;
     arpe::MixerPanel mixer{rig.processor->parameters(), theme};
-    CHECK(arpe::MixerRow::columnTitles().size() == 13);
+    CHECK(arpe::MixerRow::columnTitles().size() == 14);
     for (int part = 0; part < arpe::kPartCount; ++part)
     {
         auto& row = mixer.row(static_cast<PartId>(part));
         for (const auto field : {PartField::Enabled, PartField::Mute, PartField::Solo, PartField::Channel,
                                  PartField::Program, PartField::Transpose, PartField::Velocity, PartField::Volume,
                                  PartField::Pan, PartField::Instrument, PartField::Level, PartField::PanInternal,
-                                 PartField::Reverb})
+                                 PartField::Reverb, PartField::Delay})
         {
             auto* control = row.controlFor(field);
             REQUIRE(control != nullptr);

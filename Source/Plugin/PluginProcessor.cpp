@@ -117,9 +117,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     readMidiInput(midiMessages, settings);
 
     const HostTransport host = TransportClock::readHost(getPlayHead());
-    synth.setEnabled(settings.synthOn);
-    synth.setTone(settings.synthTone);
-    synth.setOutputGain(settings.outputGain);
 
     engine.beginBlock();
     const int totalSamples = buffer.getNumSamples();
@@ -173,6 +170,7 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
     appendMessages(messages, position);
     appendControls(engine.controlMessages(), position);
 
+    synth.configure(settings.sound, settings.parts, engine.lastBlock().samplesPerQuarter);
     juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
     synth.render(chunk, messages);
 }

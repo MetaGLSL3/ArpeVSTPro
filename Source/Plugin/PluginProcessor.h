@@ -15,7 +15,7 @@
 #include "Core/TripleBuffer.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
-#include "Plugin/PreviewSynth.h"
+#include "Plugin/Sound/SoundEngine.h"
 #include "Plugin/SeedHistory.h"
 #include "Plugin/SnapshotPublisher.h"
 #include "Plugin/StateSerializer.h"
@@ -99,7 +99,7 @@ private:
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
     PerformanceEngine engine;
-    PreviewSynth synth;
+    SoundEngine synth;
     TripleBuffer<AnalyzedProgression> progressionBuffer;
     std::uint32_t activeRevision = 0;
     SnapshotPublisher publisher;

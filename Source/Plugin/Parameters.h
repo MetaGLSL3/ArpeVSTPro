@@ -43,10 +43,11 @@ enum class PartField : std::uint8_t
     Instrument,
     Level,
     PanInternal,
-    Reverb
+    Reverb,
+    Delay
 };
 
-inline constexpr int kPartFieldCount = 15;
+inline constexpr int kPartFieldCount = 16;
 
 namespace ParameterIds
 {
@@ -122,6 +123,10 @@ inline constexpr const char* compDensity = "compDensity";
 inline constexpr const char* drumGroove = "drumGroove";
 inline constexpr const char* drumFillBars = "drumFillBars";
 inline constexpr const char* drumComplexity = "drumComplexity";
+inline constexpr const char* reverbSize = "reverbSize";
+inline constexpr const char* reverbLevel = "reverbLevel";
+inline constexpr const char* delayTime = "delayTime";
+inline constexpr const char* delayFeedback = "delayFeedback";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

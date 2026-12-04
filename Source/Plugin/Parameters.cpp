@@ -138,6 +138,11 @@ constexpr float kMaximumLevelDb = 6.0f;
 constexpr float kLevelStepDb = 0.1f;
 constexpr float kInternalPanLimit = 100.0f;
 constexpr float kDefaultReverbPercent = 15.0f;
+constexpr float kDefaultRoomPercent = 50.0f;
+constexpr float kDefaultReverbLevelPercent = 30.0f;
+constexpr int kDottedEighthDelay = 1;
+constexpr float kMaximumFeedbackPercent = 90.0f;
+constexpr float kDefaultFeedbackPercent = 35.0f;
 
 constexpr int kWholeDecimals = 0;
 constexpr int kTenthDecimals = 1;
@@ -326,9 +331,11 @@ const char* fieldSuffix(PartField field) noexcept
     case PartField::PanInternal:
         return "PanInternal";
     case PartField::Reverb:
+        return "Reverb";
+    case PartField::Delay:
         break;
     }
-    return "Reverb";
+    return "Delay";
 }
 
 ParameterSpec toggle(const juce::String& id, const juce::String& name, bool defaultValue,
@@ -420,6 +427,8 @@ void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
     table.push_back(percent(id(PartField::PanInternal), title + " Pan", -kInternalPanLimit, kInternalPanLimit, 0.0f,
                             ParameterIds::kVersionTwo));
     table.push_back(percent(id(PartField::Reverb), title + " Reverb", kNoPercent, kFullPercent, kDefaultReverbPercent,
+                            ParameterIds::kVersionTwo));
+    table.push_back(percent(id(PartField::Delay), title + " Delay", kNoPercent, kFullPercent, kNoPercent,
                             ParameterIds::kVersionTwo));
 }
 
@@ -514,8 +523,8 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
 
     table.push_back(choice(Ids::routing, "MIDI Routing", {"By Part", "By Voice", "Single Channel", "Custom"}, kByPartRouting));
     table.push_back(choice(Ids::outputPart, "Output Parts", {"All", "Voices", "Arp", "Improv"}, kAllParts));
-    table.push_back(toggle(Ids::synthOn, "Preview Synth", synthOnByDefault));
-    table.push_back(percent(Ids::synthTone, "Tone", kNoPercent, kFullPercent, kDefaultTonePercent));
+    table.push_back(toggle(Ids::synthOn, "Internal Sound", synthOnByDefault));
+    table.push_back(percent(Ids::synthTone, "Brightness", kNoPercent, kFullPercent, kDefaultTonePercent));
     table.push_back(number(Ids::volume, "Volume", kMinimumVolumeDb, kMaximumVolumeDb, kDefaultVolumeDb, kContinuous,
                            kLinearSkew, kTenthDecimals, kDecibelLabel));
 
@@ -567,6 +576,13 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
                            Ids::kVersionTwo));
     table.push_back(percent(Ids::drumComplexity, "Complexity", kNoPercent, kFullPercent, kDefaultComplexityPercent,
                             Ids::kVersionTwo));
+    table.push_back(percent(Ids::reverbSize, "Reverb Size", kNoPercent, kFullPercent, kDefaultRoomPercent,
+                            Ids::kVersionTwo));
+    table.push_back(percent(Ids::reverbLevel, "Reverb Level", kNoPercent, kFullPercent, kDefaultReverbLevelPercent,
+                            Ids::kVersionTwo));
+    table.push_back(choice(Ids::delayTime, "Delay Time", {"1/8", "1/8D", "1/4"}, kDottedEighthDelay, Ids::kVersionTwo));
+    table.push_back(percent(Ids::delayFeedback, "Delay Feedback", kNoPercent, kMaximumFeedbackPercent,
+                            kDefaultFeedbackPercent, Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
 

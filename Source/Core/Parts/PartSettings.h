@@ -33,6 +33,7 @@ struct PartSettings
     float levelDb = 0.0f;
     float panInternal = 0.0f;
     float reverb = 0.0f;
+    float delay = 0.0f;
 
     friend bool operator==(const PartSettings&, const PartSettings&) = default;
 };

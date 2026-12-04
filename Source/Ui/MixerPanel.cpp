@@ -28,7 +28,7 @@ struct Column
     int width;
 };
 
-constexpr std::array<Column, 13> kColumns{{
+constexpr std::array<Column, 14> kColumns{{
     {PartField::Enabled, "On", 34},
     {PartField::Mute, "Mute", 40},
     {PartField::Solo, "Solo", 40},
@@ -42,6 +42,7 @@ constexpr std::array<Column, 13> kColumns{{
     {PartField::Level, "Level", 84},
     {PartField::PanInternal, "Pan", 84},
     {PartField::Reverb, "Reverb", 84},
+    {PartField::Delay, "Delay", 84},
 }};
 
 int totalWidth() noexcept
@@ -205,6 +206,7 @@ MixerRow::MixerRow(juce::AudioProcessorValueTreeState& state, PartId partId, Met
         case PartField::Level:
         case PartField::PanInternal:
         case PartField::Reverb:
+        case PartField::Delay:
             addSlider(state, column.field, juce::Slider::LinearBar);
             break;
         }

@@ -4,6 +4,7 @@
 #include <set>
 
 #include "Plugin/Parameters.h"
+#include "Plugin/Sound/InstrumentId.h"
 
 namespace arpe
 {
@@ -22,6 +23,18 @@ bool isFiniteNumber(const juce::var& value)
 {
     const auto text = value.toString().trim();
     return text.isNotEmpty() && text.containsOnly(kNumberCharacters) && std::isfinite(text.getDoubleValue());
+}
+
+void useClassicPreview(juce::ValueTree& parameters)
+{
+    for (int part = 0; part < kPartCount; ++part)
+    {
+        juce::ValueTree node{kParameterNodeType};
+        node.setProperty(kParameterIdProperty, ParameterIds::part(static_cast<PartId>(part), PartField::Instrument),
+                         nullptr);
+        node.setProperty(kParameterValueProperty, static_cast<double>(InstrumentId::ClassicPreview), nullptr);
+        parameters.appendChild(node, nullptr);
+    }
 }
 }
 
@@ -77,7 +90,10 @@ juce::ValueTree StateMigration::fromSchema1(const juce::ValueTree& root, const j
 
     auto parameters = migrated.getChildWithName(parameterType);
     if (parameters.isValid())
+    {
+        useClassicPreview(parameters);
         fillMissingParameters(parameters);
+    }
     return migrated;
 }
 }

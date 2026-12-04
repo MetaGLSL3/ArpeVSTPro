@@ -10,6 +10,7 @@
 #include <juce_events/juce_events.h>
 
 #include "Plugin/Parameters.h"
+#include "Plugin/Sound/InstrumentId.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/StateMigration.h"
 #include "Plugin/StateSerializer.h"
@@ -18,7 +19,7 @@
 namespace
 {
 constexpr int kVersionOneCount = 46;
-constexpr int kVersionTwoCount = 118;
+constexpr int kVersionTwoCount = 128;
 constexpr int kRandomTreeCount = 10000;
 constexpr std::uint64_t kFuzzSeed = 20260;
 constexpr int kMaximumDepth = 3;
@@ -244,6 +245,10 @@ TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[sta
     CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel)) == 1.0f);
     CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Bass, arpe::PartField::Enabled)) == 0.0f);
     CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(arpe::PartId::Drums, arpe::PartField::Velocity)) == 100.0f);
+    for (int part = 0; part < arpe::kPartCount; ++part)
+        CHECK(valueOf(*rig.processor, arpe::ParameterIds::part(static_cast<arpe::PartId>(part),
+                                                               arpe::PartField::Instrument)) ==
+              static_cast<float>(arpe::InstrumentId::ClassicPreview));
 
     const auto saved = stateBlock(*rig.processor);
     const auto resaved = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));

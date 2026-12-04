@@ -566,7 +566,7 @@
     },
     {
       "id": "synthOn",
-      "name": "Preview Synth",
+      "name": "Internal Sound",
       "version": 1,
       "kind": "toggle",
       "minimum": 0.0,
@@ -576,7 +576,7 @@
     },
     {
       "id": "synthTone",
-      "name": "Tone",
+      "name": "Brightness",
       "version": 1,
       "kind": "number",
       "minimum": 0.0,
@@ -1007,6 +1007,50 @@
       "choices": []
     },
     {
+      "id": "reverbSize",
+      "name": "Reverb Size",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
+      "id": "reverbLevel",
+      "name": "Reverb Level",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 30.0,
+      "choices": []
+    },
+    {
+      "id": "delayTime",
+      "name": "Delay Time",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "1/8",
+        "1/8D",
+        "1/4"
+      ]
+    },
+    {
+      "id": "delayFeedback",
+      "name": "Delay Feedback",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 90.0,
+      "default": 35.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,
@@ -1293,6 +1337,16 @@
       "minimum": 0.0,
       "maximum": 100.0,
       "default": 15.0,
+      "choices": []
+    },
+    {
+      "id": "voicesDelay",
+      "name": "Voices Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
       "choices": []
     },
     {
@@ -1585,6 +1639,16 @@
       "choices": []
     },
     {
+      "id": "arpDelay",
+      "name": "Arp Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
       "id": "improvMute",
       "name": "Improv Mute",
       "version": 2,
@@ -1871,6 +1935,16 @@
       "minimum": 0.0,
       "maximum": 100.0,
       "default": 15.0,
+      "choices": []
+    },
+    {
+      "id": "improvDelay",
+      "name": "Improv Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
       "choices": []
     },
     {
@@ -2173,6 +2247,16 @@
       "choices": []
     },
     {
+      "id": "bassDelay",
+      "name": "Bass Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
       "id": "compOn",
       "name": "Comping",
       "version": 2,
@@ -2472,6 +2556,16 @@
       "choices": []
     },
     {
+      "id": "compDelay",
+      "name": "Comp Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
       "id": "drumsOn",
       "name": "Drums",
       "version": 2,
@@ -2648,6 +2742,16 @@
       "minimum": 0.0,
       "maximum": 100.0,
       "default": 15.0,
+      "choices": []
+    },
+    {
+      "id": "drumsDelay",
+      "name": "Drums Delay",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 0.0,
       "choices": []
     }
   ]

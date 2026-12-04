@@ -120,7 +120,9 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       compPattern(rawValue(state, ParameterIds::compPattern)), compLow(rawValue(state, ParameterIds::compLow)),
       compHigh(rawValue(state, ParameterIds::compHigh)), compDensity(rawValue(state, ParameterIds::compDensity)),
       drumGroove(rawValue(state, ParameterIds::drumGroove)), drumFillBars(rawValue(state, ParameterIds::drumFillBars)),
-      drumComplexity(rawValue(state, ParameterIds::drumComplexity))
+      drumComplexity(rawValue(state, ParameterIds::drumComplexity)),
+      reverbSize(rawValue(state, ParameterIds::reverbSize)), reverbLevel(rawValue(state, ParameterIds::reverbLevel)),
+      delayTime(rawValue(state, ParameterIds::delayTime)), delayFeedback(rawValue(state, ParameterIds::delayFeedback))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -154,6 +156,7 @@ PartSettingsSet ParameterCache::readParts() const noexcept
         settings.levelDb = read(value(PartField::Level));
         settings.panInternal = readFraction(value(PartField::PanInternal));
         settings.reverb = readFraction(value(PartField::Reverb));
+        settings.delay = readFraction(value(PartField::Delay));
     }
     return parts;
 }
@@ -280,9 +283,13 @@ EngineSettings ParameterCache::build() const noexcept
     if (settings.parts[indexOf(PartId::Bass)].enabled)
         settings.voicing.low =
             std::max(settings.voicing.low, std::min(settings.bass.high + 1, settings.voicing.high - kMinimumRangeWidth));
-    settings.synthOn = readBool(synthOn);
-    settings.synthTone = readFraction(synthTone);
-    settings.outputGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);
+    settings.sound.enabled = readBool(synthOn);
+    settings.sound.brightness = readFraction(synthTone);
+    settings.sound.masterGain = std::pow(kDecade, read(volume) / kDecibelsPerGainDecade);
+    settings.sound.reverbSize = readFraction(reverbSize);
+    settings.sound.reverbLevel = readFraction(reverbLevel);
+    settings.sound.delayTime = enumOf<DelayTime>(readInt(delayTime), kDelayTimeCount);
+    settings.sound.delayFeedback = readFraction(delayFeedback);
 
     return settings;
 }

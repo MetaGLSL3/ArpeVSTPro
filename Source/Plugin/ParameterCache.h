@@ -15,6 +15,7 @@
 #include "Core/Parts/PartSettings.h"
 #include "Core/Theory/Meter.h"
 #include "Plugin/Parameters.h"
+#include "Plugin/Sound/SoundSettings.h"
 
 namespace arpe
 {
@@ -35,9 +36,7 @@ struct EngineSettings
     DrumSettings drums{};
     PartSettingsSet parts{};
     MidiRouting routing = MidiRouting::ByPart;
-    bool synthOn = true;
-    float synthTone = 0.6f;
-    float outputGain = 1.0f;
+    SoundSettings sound{};
 };
 
 class ParameterCache
@@ -125,6 +124,10 @@ private:
     Value drumGroove;
     Value drumFillBars;
     Value drumComplexity;
+    Value reverbSize;
+    Value reverbLevel;
+    Value delayTime;
+    Value delayFeedback;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }
