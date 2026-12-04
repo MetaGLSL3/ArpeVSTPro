@@ -60,7 +60,8 @@ target_compile_definitions(ArpeVSTPro PUBLIC
     JUCE_DIRECTSOUND=1
     JUCE_ASIO=0
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_PLUGINHOST_VST3=1)
 
 target_link_libraries(ArpeVSTPro
     PRIVATE
@@ -89,7 +90,9 @@ if(ARPE_BUILD_TESTS)
                                          ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets"
                                          ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
                                          ARPE_IMPROV_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus.txt"
-                                         ARPE_SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Scripts")
+                                         ARPE_SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Scripts"
+                                         ARPE_VST3_BUNDLE="$<TARGET_FILE_DIR:ArpeVSTPro>/VST3/ArpeVST Pro.vst3")
+    add_dependencies(ArpeTests ArpeVSTPro_VST3)
     if(ARPE_SANITIZE_ADDRESS)
         get_filename_component(ARPE_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
         set(ARPE_ASAN_RUNTIME "${ARPE_COMPILER_DIR}/clang_rt.asan_dynamic-x86_64.dll")

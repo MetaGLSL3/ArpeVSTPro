@@ -26,17 +26,17 @@ void ProgramChangeSender::send(const PartPrograms& programs, MidiControlMessages
         if (!resend && program.sameAs(sent[part]))
             continue;
         if (program.active)
-            emit(program, output);
+            emit(static_cast<PartId>(part), program, output);
         sent[part] = program;
     }
     resend = false;
 }
 
-void ProgramChangeSender::emit(const PartProgram& program, MidiControlMessages& output) noexcept
+void ProgramChangeSender::emit(PartId part, const PartProgram& program, MidiControlMessages& output) noexcept
 {
     const auto controller = [&](int channel, std::uint8_t number, int value) {
         output.push_back({kBlockStart, static_cast<std::uint8_t>(channel), ControlKind::Controller, number,
-                          std::clamp(value, 0, kHighestData)});
+                          std::clamp(value, 0, kHighestData), part});
     };
     for (const int channel : program.channels)
     {
@@ -45,7 +45,7 @@ void ProgramChangeSender::emit(const PartProgram& program, MidiControlMessages& 
             controller(channel, kBankSelectMsb, program.bankMsb);
             controller(channel, kBankSelectLsb, program.bankLsb);
             output.push_back({kBlockStart, static_cast<std::uint8_t>(channel), ControlKind::ProgramChange,
-                              static_cast<std::uint8_t>(std::clamp(program.program, 0, kHighestData)), 0});
+                              static_cast<std::uint8_t>(std::clamp(program.program, 0, kHighestData)), 0, part});
         }
         controller(channel, kChannelVolume, program.volume);
         controller(channel, kPanController, program.pan + kPanCentre);

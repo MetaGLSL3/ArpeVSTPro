@@ -41,6 +41,7 @@ public:
     void prepare(double sampleRate);
     void configure(const SoundSettings& settings, const PartSettingsSet& parts, double samplesPerQuarter) noexcept;
     void releaseAll() noexcept;
+    void releasePart(PartId part) noexcept;
     void reset() noexcept;
 
     void render(juce::AudioBuffer<float>& buffer, const MidiNoteMessages& messages) noexcept;

@@ -502,7 +502,7 @@ void PerformanceEngine::emitImprovisation(const EngineSettings& settings, const 
                 controls.push_back({offset, channel,
                                     event.kind == ExpressionEventKind::PitchBend ? ControlKind::PitchBend
                                                                                   : ControlKind::Controller,
-                                    event.data, event.value});
+                                    event.data, event.value, PartId::Improv});
             continue;
         }
 

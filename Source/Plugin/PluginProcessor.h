@@ -16,6 +16,9 @@
 #include "Plugin/ParameterCache.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/Sound/SoundEngine.h"
+#include "Plugin/Standalone/HostedInstrumentRack.h"
+#include "Plugin/Standalone/PartMidiRouter.h"
+#include "Plugin/Standalone/PluginScanner.h"
 #include "Plugin/SeedHistory.h"
 #include "Plugin/SnapshotPublisher.h"
 #include "Plugin/StateSerializer.h"
@@ -76,6 +79,10 @@ public:
     void setReleaseSink(ReleaseSink sink) { releaseSink = std::move(sink); }
 
     const PerformanceEngine& performanceEngine() const noexcept { return engine; }
+    PartMidiRouter* partMidiRouter() noexcept { return midiRouter.get(); }
+    HostedInstrumentRack* hostedInstruments() noexcept { return rack.get(); }
+    PluginScanner* pluginScanner() noexcept { return scanner.get(); }
+    void setPartMidiDevice(PartId part, const juce::String& identifier);
     SnapshotPublisher& snapshots() noexcept { return publisher; }
 
 private:
@@ -96,6 +103,13 @@ private:
     void publishSnapshots(double blockPpq) noexcept;
     void setSeed(int seed);
     void releaseThroughSink();
+    void createStandaloneServices();
+    void releaseOnGlobal(PartId part, const PartMidiRouter::HeldNotes& held) noexcept;
+    static int encode(const MidiNoteMessage& note, std::uint8_t* bytes) noexcept;
+    static int encode(const MidiControlMessage& control, std::uint8_t* bytes) noexcept;
+    void addMidi(PartId part, const std::uint8_t* bytes, int size, int sampleOffset) noexcept;
+    void feedHosted(int numSamples) noexcept;
+    void filterInternal() noexcept;
 
     juce::AudioProcessorValueTreeState state;
     ParameterCache cache;
@@ -127,6 +141,11 @@ private:
     std::atomic<bool> releaseRequested{false};
     std::atomic<bool> programResendRequested{false};
     ReleaseSink releaseSink;
+    MidiNoteMessages internalMessages;
+    std::array<bool, kPartCount> hostedParts{};
+    std::unique_ptr<PartMidiRouter> midiRouter;
+    std::unique_ptr<HostedInstrumentRack> rack;
+    std::unique_ptr<PluginScanner> scanner;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

@@ -23,6 +23,7 @@ struct MidiControlMessage
     ControlKind kind;
     std::uint8_t number;
     int value;
+    PartId part = PartId::Voices;
 };
 
 inline constexpr int kMaxControlMessages = 512;
@@ -56,7 +57,7 @@ public:
     void send(const PartPrograms& programs, MidiControlMessages& output) noexcept;
 
 private:
-    static void emit(const PartProgram& program, MidiControlMessages& output) noexcept;
+    static void emit(PartId part, const PartProgram& program, MidiControlMessages& output) noexcept;
 
     PartPrograms sent{};
     bool resend = true;

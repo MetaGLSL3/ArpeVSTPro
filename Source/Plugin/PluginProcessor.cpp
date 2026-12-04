@@ -67,7 +67,29 @@ PluginProcessor::PluginProcessor()
 {
     setProgressionText(kFactoryProgressions[0]);
     if (wrapperType == wrapperType_Standalone)
+    {
         releaseSink = sendToStandaloneMidiOutput;
+        createStandaloneServices();
+    }
+}
+
+void PluginProcessor::createStandaloneServices()
+{
+    midiRouter = std::make_unique<PartMidiRouter>();
+    rack = std::make_unique<HostedInstrumentRack>();
+    auto* settings = standaloneSettings();
+    scanner = std::make_unique<PluginScanner>(rack->formats(), settings);
+    if (settings != nullptr)
+        midiRouter->loadFrom(*settings);
+}
+
+void PluginProcessor::setPartMidiDevice(PartId part, const juce::String& identifier)
+{
+    if (midiRouter == nullptr)
+        return;
+    midiRouter->setDevice(part, identifier);
+    if (auto* settings = standaloneSettings())
+        midiRouter->saveTo(*settings);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock)
@@ -76,6 +98,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int maximumExpectedSample
     preparedBlockSize = std::max(1, maximumExpectedSamplesPerBlock);
     engine.prepare(currentSampleRate);
     synth.prepare(currentSampleRate);
+    if (rack != nullptr)
+        rack->prepare(currentSampleRate, preparedBlockSize);
     outputMidi.ensureSize(kMidiReservationBytes);
     heldInputNotes.fill(0);
     lastDetectedMask = 0;
@@ -148,6 +172,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const EngineSettings settings = cache.build();
     outputMidi.clear();
     outputEventCount = 0;
+    if (rack != nullptr)
+        rack->beginBlock();
+    if (midiRouter != nullptr)
+        midiRouter->applyChanges([this](PartId part, const PartMidiRouter::HeldNotes& held) {
+            releaseOnGlobal(part, held);
+        });
     readMidiInput(midiMessages, settings);
 
     const HostTransport host = TransportClock::readHost(getPlayHead());
@@ -166,6 +196,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         position += chunk;
     } while (position < totalSamples);
 
+    if (rack != nullptr)
+        rack->endBlock();
     midiMessages.swapWith(outputMidi);
     publishSnapshots(blockPpq);
 }
@@ -208,7 +240,54 @@ void PluginProcessor::renderChunk(juce::AudioBuffer<float>& buffer, const Engine
 
     synth.configure(settings.sound, settings.parts, engine.lastBlock().samplesPerQuarter);
     juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), position, numSamples);
-    synth.render(chunk, messages, outputs);
+    if (rack == nullptr)
+    {
+        synth.render(chunk, messages, outputs);
+        return;
+    }
+    filterInternal();
+    synth.render(chunk, internalMessages, outputs);
+    feedHosted(numSamples);
+    rack->render(chunk.getArrayOfWritePointers(), std::min(outputs.mainChannels, chunk.getNumChannels()), numSamples,
+                 settings.parts, settings.sound.masterGain);
+}
+
+int PluginProcessor::encode(const MidiNoteMessage& note, std::uint8_t* bytes) noexcept
+{
+    bytes[kStatusByte] = static_cast<std::uint8_t>((note.isNoteOn ? kNoteOnStatus : kNoteOffStatus) |
+                                                   ((note.channel - kFirstChannel) & kChannelMask));
+    bytes[kNoteByte] = note.note;
+    bytes[kVelocityByte] = note.velocity;
+    return kNoteMessageBytes;
+}
+
+int PluginProcessor::encode(const MidiControlMessage& control, std::uint8_t* bytes) noexcept
+{
+    const auto channelBits = static_cast<std::uint8_t>((control.channel - kFirstChannel) & kChannelMask);
+    if (control.kind == ControlKind::ProgramChange)
+    {
+        bytes[kStatusByte] = static_cast<std::uint8_t>(kProgramChangeStatus | channelBits);
+        bytes[kNoteByte] = static_cast<std::uint8_t>(control.number & kDataMask);
+        return kProgramMessageBytes;
+    }
+    if (control.kind == ControlKind::PitchBend)
+    {
+        bytes[kStatusByte] = static_cast<std::uint8_t>(kPitchBendStatus | channelBits);
+        bytes[kNoteByte] = static_cast<std::uint8_t>(control.value & kDataMask);
+        bytes[kVelocityByte] = static_cast<std::uint8_t>((control.value >> kDataBits) & kDataMask);
+        return kNoteMessageBytes;
+    }
+    bytes[kStatusByte] = static_cast<std::uint8_t>(kControllerStatus | channelBits);
+    bytes[kNoteByte] = static_cast<std::uint8_t>(control.number & kDataMask);
+    bytes[kVelocityByte] = static_cast<std::uint8_t>(control.value & kDataMask);
+    return kNoteMessageBytes;
+}
+
+void PluginProcessor::addMidi(PartId part, const std::uint8_t* bytes, int size, int sampleOffset) noexcept
+{
+    if (midiRouter != nullptr && midiRouter->route(part, bytes, size))
+        return;
+    outputMidi.addEvent(bytes, size, sampleOffset);
 }
 
 void PluginProcessor::appendMessages(const MidiNoteMessages& notes, int position) noexcept
@@ -217,11 +296,9 @@ void PluginProcessor::appendMessages(const MidiNoteMessages& notes, int position
     {
         if (note.isNoteOn && outputEventCount >= kMaxOutputEvents)
             continue;
-
-        const auto status = static_cast<std::uint8_t>((note.isNoteOn ? kNoteOnStatus : kNoteOffStatus) |
-                                                      ((note.channel - kFirstChannel) & kChannelMask));
-        const std::uint8_t bytes[kNoteMessageBytes]{status, note.note, note.velocity};
-        outputMidi.addEvent(bytes, kNoteMessageBytes, position + note.sampleOffset);
+        std::uint8_t bytes[kNoteMessageBytes]{};
+        const int size = encode(note, bytes);
+        addMidi(note.source, bytes, size, position + note.sampleOffset);
         ++outputEventCount;
     }
 }
@@ -232,32 +309,48 @@ void PluginProcessor::appendControls(const MidiControlMessages& controls, int po
     {
         if (outputEventCount >= kMaxOutputEvents)
             return;
-        const auto channelBits = static_cast<std::uint8_t>((control.channel - kFirstChannel) & kChannelMask);
         std::uint8_t bytes[kNoteMessageBytes]{};
-        if (control.kind == ControlKind::ProgramChange)
-        {
-            const std::uint8_t program[kProgramMessageBytes]{
-                static_cast<std::uint8_t>(kProgramChangeStatus | channelBits),
-                static_cast<std::uint8_t>(control.number & kDataMask)};
-            outputMidi.addEvent(program, kProgramMessageBytes, position + control.sampleOffset);
-            ++outputEventCount;
-            continue;
-        }
-        if (control.kind == ControlKind::PitchBend)
-        {
-            bytes[kStatusByte] = static_cast<std::uint8_t>(kPitchBendStatus | channelBits);
-            bytes[kNoteByte] = static_cast<std::uint8_t>(control.value & kDataMask);
-            bytes[kVelocityByte] = static_cast<std::uint8_t>((control.value >> kDataBits) & kDataMask);
-        }
-        else
-        {
-            bytes[kStatusByte] = static_cast<std::uint8_t>(kControllerStatus | channelBits);
-            bytes[kNoteByte] = static_cast<std::uint8_t>(control.number & kDataMask);
-            bytes[kVelocityByte] = static_cast<std::uint8_t>(control.value & kDataMask);
-        }
-        outputMidi.addEvent(bytes, kNoteMessageBytes, position + control.sampleOffset);
+        const int size = encode(control, bytes);
+        addMidi(control.part, bytes, size, position + control.sampleOffset);
         ++outputEventCount;
     }
+}
+
+void PluginProcessor::releaseOnGlobal(PartId, const PartMidiRouter::HeldNotes& held) noexcept
+{
+    for (int channel = 0; channel < PartMidiRouter::kChannels; ++channel)
+        for (int note = 0; note < PartMidiRouter::kNotes; ++note)
+            if (held.test(static_cast<std::size_t>(channel * PartMidiRouter::kNotes + note)))
+            {
+                const std::uint8_t bytes[kNoteMessageBytes]{static_cast<std::uint8_t>(kNoteOffStatus | channel),
+                                                            static_cast<std::uint8_t>(note), 0};
+                outputMidi.addEvent(bytes, kNoteMessageBytes, 0);
+            }
+}
+
+void PluginProcessor::filterInternal() noexcept
+{
+    internalMessages.clear();
+    for (std::size_t part = 0; part < hostedParts.size(); ++part)
+    {
+        const bool hosted = rack->replacesInternal(static_cast<PartId>(part));
+        if (hosted && !hostedParts[part])
+            synth.releasePart(static_cast<PartId>(part));
+        hostedParts[part] = hosted;
+    }
+    for (const auto& message : messages)
+        if (!hostedParts[indexOf(message.source)])
+            internalMessages.push_back(message);
+}
+
+void PluginProcessor::feedHosted(int numSamples) noexcept
+{
+    std::uint8_t bytes[kNoteMessageBytes]{};
+    for (const auto* controls : {&engine.programMessages(), &engine.controlMessages()})
+        for (const auto& control : *controls)
+            rack->addMessage(control.part, bytes, encode(control, bytes), std::clamp(control.sampleOffset, 0, numSamples - 1));
+    for (const auto& note : messages)
+        rack->addMessage(note.source, bytes, encode(note, bytes), std::clamp(note.sampleOffset, 0, numSamples - 1));
 }
 
 HostTransport PluginProcessor::hostForChunk(const HostTransport& host, int position) const noexcept
@@ -388,6 +481,8 @@ void PluginProcessor::setUiScale(float newScale) noexcept
 
 PluginState PluginProcessor::currentState()
 {
+    if (rack != nullptr)
+        sections.hostedInstruments = rack->save();
     return {state.copyState(), progressionModelText, scale, sections};
 }
 
@@ -397,6 +492,8 @@ void PluginProcessor::applyState(const PluginState& restored)
     programResendRequested.store(true);
     progressionModelText = restored.progressionText;
     sections = restored.sections;
+    if (rack != nullptr)
+        rack->restore(sections.hostedInstruments);
     if (restored.uiScale.has_value())
         scale = *restored.uiScale;
     publishProgression();

@@ -67,6 +67,16 @@ void SoundEngine::releaseAll() noexcept
         }
 }
 
+void SoundEngine::releasePart(PartId part) noexcept
+{
+    for (Slot& slot : slots)
+        if (slot.held && slot.part == part)
+        {
+            slot.held = false;
+            slot.voice.release();
+        }
+}
+
 void SoundEngine::reset() noexcept
 {
     for (Slot& slot : slots)

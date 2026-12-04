@@ -17,4 +17,15 @@ void sendToStandaloneMidiOutput(const juce::MidiBuffer& messages)
     if (auto* output = holder->deviceManager.getDefaultMidiOutput())
         output->sendBlockOfMessagesNow(messages);
 }
+
+juce::PropertySet* standaloneSettings()
+{
+    auto* holder = juce::StandalonePluginHolder::getInstance();
+    return holder != nullptr ? holder->settings.get() : nullptr;
+}
+
+juce::Array<juce::MidiDeviceInfo> midiOutputDevices()
+{
+    return juce::MidiOutput::getAvailableDevices();
+}
 }

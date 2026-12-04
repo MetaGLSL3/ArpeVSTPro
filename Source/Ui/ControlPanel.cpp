@@ -5,6 +5,7 @@
 #include "Ui/ImprovPanel.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/MixerPanel.h"
+#include "Ui/StandalonePanel.h"
 
 namespace arpe
 {
@@ -81,7 +82,8 @@ juce::StringArray ControlPanel::arpParameters()
 juce::StringArray ControlPanel::outputParameters()
 {
     namespace Ids = ParameterIds;
-    return {Ids::synthOn, Ids::routing, Ids::outputPart, Ids::synthTone, Ids::volume};
+    return {Ids::synthOn,    Ids::routing,     Ids::outputPart, Ids::synthTone,    Ids::volume,
+            Ids::reverbSize, Ids::reverbLevel, Ids::delayTime,  Ids::delayFeedback};
 }
 
 ControlPanel::ControlPanel(PluginProcessor& processor, MetalLookAndFeel& theme) : lookAndFeel(theme)
@@ -98,6 +100,8 @@ ControlPanel::ControlPanel(PluginProcessor& processor, MetalLookAndFeel& theme) 
     tabs.addTab("Improv", tabColour, new ImprovTab(processor, theme), true);
     tabs.addTab("Mixer", tabColour, new MixerTab(state, theme), true);
     tabs.addTab("Output", tabColour, new ParameterSection(state, outputParameters(), theme), true);
+    if (processor.hostedInstruments() != nullptr)
+        tabs.addTab("Standalone", tabColour, new StandalonePanel(processor, theme), true);
     for (int index = 0; index < tabs.getNumTabs(); ++index)
     {
         const auto name = tabs.getTabNames()[index];
