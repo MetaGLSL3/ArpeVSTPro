@@ -66,6 +66,7 @@ public:
     static constexpr int kAnswerCapBars = 4;
     static constexpr double kQuantumBeats = 0.25;
     static constexpr double kSilenceBeats = 1.0;
+    static constexpr double kAnswerWaitBeats = 2.0;
     static constexpr int kMaxSoundingLeads = 32;
     static constexpr int kMaxPendingNotes = 64;
     static constexpr int kMaxTradeBlocks = 4;
@@ -86,7 +87,7 @@ public:
     void releaseHarmony(std::int64_t sample, StageEvents& output) noexcept;
 
     void forgetPending(std::int64_t blockStart) noexcept;
-    int listenPitch(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
+    int plannedPitch(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
                     std::int64_t on, std::int64_t off, std::int64_t blockStart, std::int64_t blockEnd) noexcept;
 
     void answerCalls(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockEnd) noexcept;
@@ -117,6 +118,9 @@ private:
                  double startPpq, std::uint64_t key, ReactivePhrase& phrase) const noexcept;
     std::int64_t shiftSamples(const PhraseRequest& request, const StageTiming& timing, double ppq) const noexcept;
     bool interrupted(const ReactivePhrase& phrase, std::int64_t sample) const noexcept;
+    bool answering(std::int64_t sample) const noexcept;
+    int listenPitch(const PhraseRequest& request, const PlannedNote& note, std::int64_t on,
+                    std::int64_t beat) const noexcept;
 
     InteractionListener leads;
     std::array<ReactivePhrase, kReactivePhrases> phrases{};

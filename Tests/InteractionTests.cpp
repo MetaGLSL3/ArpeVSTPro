@@ -217,7 +217,7 @@ TEST_CASE("the listener keeps the last 256 lead notes in order", "[improv][inter
     CHECK(pitches[0] == 40 + (kPlayed - 1) % 40);
 }
 
-TEST_CASE("call and response rests during the call and answers with its rhythm", "[improv][interaction]")
+TEST_CASE("call and response plays alone, rests during the call and answers with its rhythm", "[improv][interaction]")
 {
     const arpetest::Package package{kProgression};
     const auto request = exactRequest(package, InteractionMode::CallAndResponse);
@@ -249,6 +249,8 @@ TEST_CASE("call and response rests during the call and answers with its rhythm",
             if (on.sample <= sampleOf(call.end) || on.sample >= sampleOf(call.next))
                 continue;
             answerStart = answerStart < 0 ? on.sample : answerStart;
+            if (on.sample > answerStart + sampleOf(call.rhythm->back()))
+                break;
             answerTicks.push_back(static_cast<int>(
                 std::llround(static_cast<double>(on.sample - answerStart) / kSamplesPerQuarter * kTicksPerBeat)));
         }
@@ -263,8 +265,10 @@ TEST_CASE("call and response rests during the call and answers with its rhythm",
                                                                           answerTicks.data(), answerTicks.size());
         CHECK(similarity >= 0.5);
     }
-    for (const auto& on : ons)
-        CHECK(on.sample > sampleOf(calls[0].end));
+    const auto alone = std::count_if(ons.begin(), ons.end(), [](const ExpressionEvent& on) {
+        return on.sample < sampleOf(4.0) || on.sample >= sampleOf(30.0);
+    });
+    CHECK(alone > 0);
 }
 
 TEST_CASE("trade keeps the improviser inside its own blocks", "[improv][interaction]")
@@ -290,7 +294,7 @@ TEST_CASE("trade keeps the improviser inside its own blocks", "[improv][interact
     CHECK(planned > 0);
 }
 
-TEST_CASE("harmony doubles every lead note with a chord tone a third or a sixth below", "[improv][interaction]")
+TEST_CASE("harmony doubles every lead note with a chord tone below and solos while the player rests", "[improv][interaction]")
 {
     const arpetest::Package package{kProgression};
     const auto leads = chordToneMelody(package, 0.0, 32.0);
@@ -298,9 +302,10 @@ TEST_CASE("harmony doubles every lead note with a chord tone a third or a sixth 
     {
         auto request = exactRequest(package, InteractionMode::Harmony);
         request.settings.harmony = interval;
-        const auto events = run(request, leads, kSmallBlock, 34.0);
+        const auto events = run(request, leads, kSmallBlock, 44.0);
         const auto ons = noteOns(events);
-        REQUIRE(ons.size() == leads.size());
+        REQUIRE(ons.size() > leads.size());
+        CHECK(ons[leads.size()].sample >= sampleOf(leads.back().off + 1.0));
         for (std::size_t index = 0; index < leads.size(); ++index)
         {
             const Lead& lead = leads[index];

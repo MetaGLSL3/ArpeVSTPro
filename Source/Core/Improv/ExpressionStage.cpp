@@ -86,8 +86,8 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
         return;
 
     int pitch = note.note;
-    if (settings.interaction == InteractionMode::Listen)
-        pitch = interaction.listenPitch(request, timing, note, on, off, blockStart, blockEnd);
+    if (settings.interaction != InteractionMode::Off)
+        pitch = interaction.plannedPitch(request, timing, note, on, off, blockStart, blockEnd);
     if (pitch < 0)
         return;
 
@@ -281,11 +281,13 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
             break;
         case InteractionMode::CallAndResponse:
             interaction.answerCalls(request, timing, blockEnd);
+            renderPlans(request, timing, blockStart, blockEnd, output);
             break;
         case InteractionMode::Trade:
             renderTrade(request, timing, blockStart, blockEnd);
             break;
         case InteractionMode::Harmony:
+            renderPlans(request, timing, blockStart, blockEnd, output);
             break;
         }
     }

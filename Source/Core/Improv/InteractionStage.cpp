@@ -257,9 +257,9 @@ void InteractionStage::forgetPending(std::int64_t blockStart) noexcept
     pending = kept;
 }
 
-int InteractionStage::listenPitch(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
-                                  std::int64_t on, std::int64_t off, std::int64_t blockStart,
-                                  std::int64_t blockEnd) noexcept
+int InteractionStage::plannedPitch(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
+                                   std::int64_t on, std::int64_t off, std::int64_t blockStart,
+                                   std::int64_t blockEnd) noexcept
 {
     for (const PendingNote& decided : pending)
         if (std::abs(decided.ppq - note.ppq) < kEpsilon)
@@ -269,41 +269,74 @@ int InteractionStage::listenPitch(const PhraseRequest& request, const StageTimin
     if (on >= blockEnd || pending.size() == static_cast<std::size_t>(kMaxPendingNotes))
         return -1;
 
+    const auto beat = static_cast<std::int64_t>(std::llround(timing.samplesPerQuarter * kSilenceBeats));
+    const auto answerWait = static_cast<std::int64_t>(std::llround(timing.samplesPerQuarter * kAnswerWaitBeats));
+    int pitch = note.note;
+    switch (request.settings.interaction)
+    {
+    case InteractionMode::Listen:
+        pitch = listenPitch(request, note, on, beat);
+        break;
+    case InteractionMode::CallAndResponse:
+        pitch = leads.activeWithin(on, answerWait) || answering(on) ? -1 : note.note;
+        break;
+    case InteractionMode::Harmony:
+        pitch = leads.activeWithin(on, beat) ? -1 : note.note;
+        break;
+    case InteractionMode::Off:
+    case InteractionMode::Trade:
+        break;
+    }
+
+    pending.push_back({note.ppq, off, pitch});
+    return pitch;
+}
+
+int InteractionStage::listenPitch(const PhraseRequest& request, const PlannedNote& note, std::int64_t on,
+                                  std::int64_t beat) const noexcept
+{
     const ImprovSettings& settings = request.settings;
     int pitch = note.note;
-    const auto beat = static_cast<std::int64_t>(std::llround(timing.samplesPerQuarter * kSilenceBeats));
     if (leads.activeWithin(on, beat))
     {
         Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(std::llround(note.ppq * kTicksPerBeatForKey)),
                                   kListenStream)};
         if (static_cast<double>(random.nextFloat()) >= kListenDensity)
-            pitch = -1;
+            return -1;
     }
 
     std::array<int, kMaxSoundingLeads> sounding{};
     const int soundingCount = leads.soundingPitches(on, sounding.data(), kMaxSoundingLeads);
-    if (pitch >= 0 && soundingCount > 0)
+    if (soundingCount == 0)
+        return pitch;
+    for (const int shift : kListenShifts)
     {
-        int chosen = -1;
-        for (const int shift : kListenShifts)
-        {
-            const int candidate = note.note + shift;
-            if (candidate < settings.low || candidate > settings.high)
-                continue;
-            bool clear = true;
-            for (int index = 0; index < soundingCount && clear; ++index)
-                clear = std::abs(candidate - sounding[static_cast<std::size_t>(index)]) >= kListenDistance;
-            if (clear)
-            {
-                chosen = candidate;
-                break;
-            }
-        }
-        pitch = chosen;
+        const int candidate = note.note + shift;
+        if (candidate < settings.low || candidate > settings.high)
+            continue;
+        bool clear = true;
+        for (int index = 0; index < soundingCount && clear; ++index)
+            clear = std::abs(candidate - sounding[static_cast<std::size_t>(index)]) >= kListenDistance;
+        if (clear)
+            return candidate;
     }
+    return -1;
+}
 
-    pending.push_back({note.ppq, off, pitch});
-    return pitch;
+bool InteractionStage::answering(std::int64_t sample) const noexcept
+{
+    for (int order = 0; order < phraseCount; ++order)
+    {
+        const ReactivePhrase& phrase = phrases[static_cast<std::size_t>((phraseOldest + order) % kReactivePhrases)];
+        if (phrase.callEnd < 0 || phrase.notes.size() == 0 || sample < phrase.start)
+            continue;
+        std::int64_t end = phrase.start;
+        for (const ReactiveNote& note : phrase.notes)
+            end = std::max(end, note.off);
+        if (sample < end)
+            return true;
+    }
+    return false;
 }
 
 void InteractionStage::answerCalls(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockEnd) noexcept
