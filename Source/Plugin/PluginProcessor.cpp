@@ -101,7 +101,7 @@ PluginProcessor::PluginProcessor()
                                                                           wrapperType != wrapperType_Standalone)),
       cache(state), factoryPresets(StateSerializer::factoryPresetFolder()), userPresets(StateSerializer::presetFolder())
 {
-    replaceProgressionText(StateSerializer::canonicalProgression(kFactoryProgressions[0]));
+    replaceProgressionText(StateSerializer::canonicalProgression(kFactoryProgressions[0].text));
     if (wrapperType == wrapperType_Standalone)
     {
         releaseSink = sendToStandaloneMidiOutput;
@@ -632,7 +632,7 @@ bool PluginProcessor::loadFactoryProgression(int index)
 {
     if (index < 0 || index >= static_cast<int>(kFactoryProgressions.size()))
         return false;
-    return setProgressionText(kFactoryProgressions[static_cast<std::size_t>(index)]);
+    return setProgressionText(kFactoryProgressions[static_cast<std::size_t>(index)].text);
 }
 
 void PluginProcessor::setUiScale(float newScale) noexcept

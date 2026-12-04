@@ -299,7 +299,7 @@ TEST_CASE("the preset browser filters the factory set by search, category, tag a
     const auto user = emptyFolder("ArpeVSTProBrowserTest");
     auto processor = processorWithPresets(user);
     const auto library = processor->presetLibrary();
-    REQUIRE(library.presets().size() >= 20);
+    REQUIRE(library.presets().size() >= 60);
     for (const auto& preset : library.presets())
     {
         INFO(preset.name);
@@ -326,13 +326,13 @@ TEST_CASE("the preset browser filters the factory set by search, category, tag a
     CHECK(browser.resultCount() == 0);
 
     browser.setCategory({});
-    browser.setSearch("gospel");
+    browser.setSearch("gospel turnaround");
     REQUIRE(browser.resultCount() == 1);
     CHECK(browser.result(0).name == "Gospel Turnaround");
 
     browser.setSearch({});
     browser.setTag("live input");
-    CHECK(browser.resultCount() == 2);
+    CHECK(browser.resultCount() == countWithCategory(library, "Live"));
     browser.setTag({});
 
     browser.setSource(arpe::PresetSource::User);

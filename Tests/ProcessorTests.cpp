@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -15,9 +16,12 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 
 #include "Core/Random.h"
+#include "FactoryPresets.h"
 #include "Plugin/ParameterCache.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
+#include "Plugin/PresetLibrary.h"
+#include "Plugin/StateMigration.h"
 #include "Plugin/SnapshotPublisher.h"
 #include "PluginRig.h"
 
@@ -73,7 +77,7 @@ TEST_CASE("default progression produces audio and MIDI note-ons", "[processor]")
     rig.runSeconds(2.0);
 
     CHECK(rig.processor->progressionText() ==
-          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[0]));
+          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[0].text));
     CHECK(rig.noteOnCount() > 0);
     CHECK(rig.peak > 0.01f);
     CHECK(rig.peak <= 1.0f);
@@ -539,11 +543,33 @@ TEST_CASE("factory progressions parse and load", "[processor][state]")
     PluginRig rig;
     for (int index = 0; index < static_cast<int>(arpe::kFactoryProgressions.size()); ++index)
     {
-        CHECK(arpe::StateSerializer::isValidProgression(arpe::kFactoryProgressions[static_cast<std::size_t>(index)]));
+        CHECK(arpe::StateSerializer::isValidProgression(arpe::kFactoryProgressions[static_cast<std::size_t>(index)].text));
         CHECK(rig.processor->loadFactoryProgression(index));
     }
-    CHECK_FALSE(rig.processor->loadFactoryProgression(4));
+    CHECK_FALSE(rig.processor->loadFactoryProgression(static_cast<int>(arpe::kFactoryProgressions.size())));
     CHECK_FALSE(rig.processor->setProgressionText("Cmaj7 H7"));
+}
+
+TEST_CASE("the factory progressions include every corpus progression", "[processor][state][presets]")
+{
+    constexpr std::size_t kMinimumFactoryProgressions = 16;
+    STATIC_REQUIRE(arpe::kFactoryProgressions.size() >= kMinimumFactoryProgressions);
+
+    juce::StringArray corpus;
+    juce::File{ARPE_IMPROV_CORPUS}.readLines(corpus);
+    corpus.removeEmptyStrings();
+    REQUIRE(!corpus.isEmpty());
+    for (const auto& line : corpus)
+    {
+        INFO(line.toStdString());
+        const auto text = line.fromFirstOccurrenceOf("|", false, false);
+        const auto name = line.upToFirstOccurrenceOf("|", false, false);
+        const auto found = std::find_if(arpe::kFactoryProgressions.begin(), arpe::kFactoryProgressions.end(),
+                                        [&](const arpe::FactoryProgression& progression) {
+                                            return name == progression.name && text == progression.text;
+                                        });
+        CHECK(found != arpe::kFactoryProgressions.end());
+    }
 }
 
 TEST_CASE("user presets round trip through an arpepreset file", "[processor][state]")
@@ -569,37 +595,74 @@ TEST_CASE("user presets round trip through an arpepreset file", "[processor][sta
     CHECK(file.deleteFile());
 }
 
-TEST_CASE("factory preset files load every parameter and play", "[processor][state]")
+namespace
 {
-    constexpr int kMinimumPresetCount = 20;
-    constexpr double kPlaySeconds = 4.0;
+constexpr std::array<double, 8> kQuarterBeatsPerBar{2.0, 3.0, 4.0, 5.0, 3.0, 3.5, 4.5, 6.0};
+constexpr double kBarsToFirstNotes = 4.0;
+constexpr double kSecondsPerMinute = 60.0;
+
+double secondsForBars(arpe::PluginProcessor& processor, double bars)
+{
+    auto& state = processor.parameters();
+    const auto meter = static_cast<std::size_t>(state.getRawParameterValue(Ids::meter)->load());
+    const double bpm = state.getRawParameterValue(Ids::bpm)->load();
+    return bars * kQuarterBeatsPerBar[meter] * kSecondsPerMinute / bpm;
+}
+
+std::set<int> enabledPartChannels(arpe::PluginProcessor& processor)
+{
+    auto& state = processor.parameters();
+    std::set<int> channels;
+    for (int index = 0; index < arpe::kPartCount; ++index)
+    {
+        const auto part = static_cast<arpe::PartId>(index);
+        if (state.getRawParameterValue(Ids::part(part, arpe::PartField::Enabled))->load() > 0.5f)
+            channels.insert(static_cast<int>(state.getRawParameterValue(Ids::part(part, arpe::PartField::Channel))->load()));
+    }
+    return channels;
+}
+}
+
+TEST_CASE("factory preset files load every parameter exactly", "[processor][state][presets]")
+{
+    constexpr int kMinimumPresetCount = 60;
+    constexpr int kMinimumPerCategory = 5;
     constexpr float kTolerance = 0.001f;
 
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
-    const juce::File folder{ARPE_PRESET_DIR};
-    const auto files = folder.findChildFiles(juce::File::findFiles, false,
-                                             "*" + arpe::StateSerializer::presetExtension);
+    const auto files = arpetest::factoryPresetFiles();
     REQUIRE(files.size() >= kMinimumPresetCount);
 
+    std::map<juce::String, int> perCategory;
+    int legacyCount = 0;
     for (const auto& file : files)
     {
         INFO(file.getFileName());
         const auto xml = juce::XmlDocument::parse(file);
         REQUIRE(xml != nullptr);
+        CHECK(xml->getIntAttribute("schema") == arpe::StateMigration::kCurrentSchema);
         const auto* stored = xml->getChildByName("Parameters");
         REQUIRE(stored != nullptr);
 
         PluginRig rig;
         REQUIRE(rig.processor->loadPreset(file));
-        CHECK(rig.processor->parameters().getRawParameterValue(Ids::improvOn)->load() < 0.5f);
+        const auto& metadata = rig.processor->presetMetadata();
+        CHECK(arpe::PresetLibrary::categories().contains(metadata.category));
+        CHECK(!metadata.tags.isEmpty());
+        CHECK(metadata.description.isNotEmpty());
+        ++perCategory[metadata.category];
+
+        if (arpetest::isLegacyPreset(file))
+        {
+            ++legacyCount;
+            CHECK(rig.processor->parameters().getRawParameterValue(Ids::improvOn)->load() < 0.5f);
+        }
 
         for (auto* parameter : rig.processor->getParameters())
         {
             const auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
             REQUIRE(ranged != nullptr);
             INFO(ranged->getParameterID());
-            if (ranged->getVersionHint() != arpe::ParameterIds::kVersion)
-                continue;
             const auto* element = stored->getChildByAttribute("id", ranged->getParameterID());
             REQUIRE(element != nullptr);
             const auto expected = static_cast<float>(element->getDoubleAttribute("value"));
@@ -609,15 +672,40 @@ TEST_CASE("factory preset files load every parameter and play", "[processor][sta
         CHECK(rig.processor->progressionText() ==
               arpe::StateSerializer::canonicalProgression(
                   xml->getChildByName("Progression")->getStringAttribute("text")));
+    }
 
+    CHECK(legacyCount == arpetest::legacyPresetNames().size());
+    for (const auto& category : arpe::PresetLibrary::categories())
+    {
+        INFO(category);
+        CHECK(perCategory[category] >= kMinimumPerCategory);
+    }
+}
+
+TEST_CASE("every factory preset that plays a progression sounds on each enabled part within 4 bars",
+          "[processor][state][presets]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    for (const auto& file : arpetest::factoryPresetFiles())
+    {
+        INFO(file.getFileName());
+        PluginRig rig;
+        REQUIRE(rig.processor->loadPreset(file));
         const bool followsProgression =
             rig.processor->parameters().getRawParameterValue(Ids::chordSource)->load() == 0.0f;
-        if (followsProgression)
+        if (!followsProgression)
+            continue;
+
+        rig.set(Ids::hostSync, 0.0f);
+        rig.set(Ids::play, 1.0f);
+        rig.runSeconds(secondsForBars(*rig.processor, kBarsToFirstNotes));
+        const auto expected = enabledPartChannels(*rig.processor);
+        REQUIRE(!expected.empty());
+        const auto played = rig.noteOnChannels();
+        for (const int channel : expected)
         {
-            rig.set(Ids::hostSync, 0.0f);
-            rig.set(Ids::play, 1.0f);
-            rig.runSeconds(kPlaySeconds);
-            CHECK(rig.noteOnCount() > 0);
+            INFO("channel " << channel);
+            CHECK(played.count(channel) == 1);
         }
     }
 }

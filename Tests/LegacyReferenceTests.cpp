@@ -8,6 +8,7 @@
 
 #include <juce_events/juce_events.h>
 
+#include "FactoryPresets.h"
 #include "Plugin/StateSerializer.h"
 #include "PluginRig.h"
 
@@ -28,13 +29,13 @@ void appendUnsigned(std::vector<std::uint8_t>& bytes, std::uint32_t value)
 
 std::vector<std::uint8_t> renderFactoryPresets()
 {
-    const juce::File folder{ARPE_PRESET_DIR};
-    auto files = folder.findChildFiles(juce::File::findFiles, false, "*" + arpe::StateSerializer::presetExtension);
-    files.sort();
-
     std::vector<std::uint8_t> bytes;
-    for (const auto& file : files)
+    int legacyCount = 0;
+    for (const auto& file : arpetest::factoryPresetFiles())
     {
+        if (!arpetest::isLegacyPreset(file))
+            continue;
+        ++legacyCount;
         arpetest::PluginRig rig;
         REQUIRE(rig.processor->loadPreset(file));
         rig.set(arpetest::Ids::hostSync, 0.0f);
@@ -53,6 +54,7 @@ std::vector<std::uint8_t> renderFactoryPresets()
             bytes.push_back(static_cast<std::uint8_t>(event.velocity));
         }
     }
+    REQUIRE(legacyCount == arpetest::legacyPresetNames().size());
     return bytes;
 }
 }

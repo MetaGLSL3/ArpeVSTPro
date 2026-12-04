@@ -37,8 +37,11 @@ Every control shows a tooltip when the mouse rests on it, has an accessible titl
 | Panic | Releases every sounding note at once. |
 | About (i) | Shows the version, the copyright, the license summary and the third-party notices. |
 
-Presets store every parameter and the progression. They do not store the window size. The installer adds 20 factory
-presets to the same folder and never overwrites a file that already exists there.
+Presets store every parameter and the progression. They do not store the window size. The installer adds 62 factory
+presets in nine categories (Jazz, Blues, Latin, Pop, Electronic, Cinematic, Ambient, Classical and Live) to the
+read-only folder `ProgramData/MetaGLSL/ArpeVST Pro/Factory Presets`. They cover every improviser style, every
+combination of bass, comping and drums, and every interaction mode. The 20 presets of version 1 are kept with matching
+instruments; their voices and arpeggio play exactly as before.
 
 ## Chord strip
 
@@ -94,7 +97,7 @@ Path styles:
 |---------|-------------|
 | Progression text | Type the chords separated by spaces or `|`, then press **Return** or click **Apply**. |
 | Apply | Applies the text. An unknown chord is outlined in magenta, highlighted in the text and named under the field. |
-| Factory progressions | Replaces the progression with one of four built-in progressions. |
+| Factory progressions | Replaces the progression with one of 18 named built-in progressions, from a ii-V-I to a 12-bar blues, a bossa and a modulating cinematic sequence. |
 | Chord tiles | One tile per chord. Click a tile to select that chord. |
 | − / + | Shortens or lengthens the selected chord by one beat, from 1 to 16 beats. |
 | Delete | Removes the selected chord. A progression keeps at least two chords. |

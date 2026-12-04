@@ -71,7 +71,10 @@ ProgressionEditor::ProgressionEditor(PluginProcessor& processor, MetalLookAndFee
     applyButton.onClick = [this] { apply(); };
 
     for (int index = 0; index < static_cast<int>(kFactoryProgressions.size()); ++index)
-        factory.addItem(kFactoryProgressions[static_cast<std::size_t>(index)], kFirstFactoryId + index);
+    {
+        const auto& progression = kFactoryProgressions[static_cast<std::size_t>(index)];
+        factory.addItem(juce::String(progression.name) + "  " + progression.text, kFirstFactoryId + index);
+    }
     factory.setTextWhenNothingSelected("Factory progressions");
     ParameterControl::describe(factory, "Factory progressions", "Load one of the factory progressions");
     factory.onChange = [this] {

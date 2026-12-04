@@ -818,7 +818,7 @@ TEST_CASE("progression editor applies, highlights errors and edits tiles", "[ui]
     REQUIRE(factory != nullptr);
     factory->setSelectedId(2, juce::sendNotificationSync);
     CHECK(rig.processor->progressionText() ==
-          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[1]));
+          arpe::StateSerializer::canonicalProgression(arpe::kFactoryProgressions[1].text));
     CHECK(editor.textField().getText() == rig.processor->progressionText());
 }
 

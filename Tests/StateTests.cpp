@@ -32,13 +32,11 @@ constexpr double kPlaySeconds = 1.0;
 
 const juce::Identifier kParametersType{"Parameters"};
 
-juce::File firstPreset()
+juce::File schemaOnePreset()
 {
-    auto files = juce::File{ARPE_PRESET_DIR}.findChildFiles(juce::File::findFiles, false,
-                                                            "*" + arpe::StateSerializer::presetExtension);
-    files.sort();
-    REQUIRE(!files.isEmpty());
-    return files.getFirst();
+    const juce::File file{ARPE_SCHEMA_ONE_PRESET};
+    REQUIRE(file.existsAsFile());
+    return file;
 }
 
 float valueOf(arpe::PluginProcessor& processor, const juce::String& identifier)
@@ -167,7 +165,7 @@ TEST_CASE("parameter versions: 1.x ids stay version 1 and new ids are version 2"
     CHECK(versionOne == kVersionOneCount);
     CHECK(versionTwo == kVersionTwoCount);
 
-    const auto xml = juce::XmlDocument::parse(firstPreset());
+    const auto xml = juce::XmlDocument::parse(schemaOnePreset());
     REQUIRE(xml != nullptr);
     const auto* stored = xml->getChildByName("Parameters");
     REQUIRE(stored != nullptr);
@@ -221,7 +219,7 @@ TEST_CASE("the parameter table is written to Scripts/parameter_table.json", "[st
 TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[state][migration]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
-    auto xml = juce::XmlDocument::parse(firstPreset());
+    auto xml = juce::XmlDocument::parse(schemaOnePreset());
     REQUIRE(xml != nullptr);
     REQUIRE(xml->getStringAttribute("schema") == "1");
 
@@ -259,7 +257,7 @@ TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[sta
 TEST_CASE("an unknown future schema leaves the current state untouched", "[state][migration]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
-    auto xml = juce::XmlDocument::parse(firstPreset());
+    auto xml = juce::XmlDocument::parse(schemaOnePreset());
     REQUIRE(xml != nullptr);
     xml->setAttribute("schema", "3");
     CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
