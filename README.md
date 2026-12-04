@@ -1,19 +1,67 @@
 # ArpeVST Pro
 
-ArpeVST Pro is a VST3 instrument and standalone application for Windows. It receives the current chord and the next
-chord, moves each voice of the chord along its own path to a note of the next chord, plays an arpeggio over the moving
-voices and improvises a melody from the chord scales and tensions. Everything is drawn in motion in real time with
-OpenGL.
+**Voice leading, arpeggios and improvisation you can see.**
 
-## Free of charge
+ArpeVST Pro is a free VST3 instrument and standalone application for Windows. Give it a chord progression, or play
+chords live, and it turns them into three musical parts: voices that glide to the next chord, an arpeggio over the
+moving voices and an improvised melody. Everything is drawn in motion on a real-time OpenGL canvas.
 
-ArpeVST Pro is free of charge. It has no activation, trial, payment or licence key.
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20x64-ffb347?style=for-the-badge)](https://github.com/MetaGLSL3/ArpeVSTPro/releases/latest)
+![VST3](https://img.shields.io/badge/format-VST3%20%7C%20Standalone-5bc8ff?style=for-the-badge)
+![Free](https://img.shields.io/badge/price-free-b8f26b?style=for-the-badge)
 
-## Install
+![ArpeVST Pro main window](docs/images/main_window.png)
 
-Download `ArpeVSTPro-1.0.0-Setup.exe` from the GitHub release and run it. The installer puts the VST3 plug-in in
-`C:\Program Files\Common Files\VST3` and the standalone application in `C:\Program Files\MetaGLSL\ArpeVST Pro`. Both
-components can be chosen in a custom installation. The user manual is `docs/UserManual.md`.
+## Features
+
+### Harmony
+
+- Type a chord progression as text, with 18 chord qualities, slash bass notes and chord lengths in beats, or pick one
+  of the factory progressions.
+- Play chords live on a MIDI keyboard, with quantised chord changes.
+- Voice leading for 3 to 8 voices in three modes: Proximity, Resolution Rules and Probabilistic.
+- An individual path for each voice to its note in the next chord, in seven styles: Auto, Direct, Scale Walk,
+  Chromatic, Approach, Enclosure and Suspension.
+
+### Performance
+
+- Arpeggiator with 10 modes, 9 rates, 1 to 4 octaves, gate, ratchet, swing and 6 velocity patterns.
+- Improviser driven by chord tones, scale, tensions and chromaticism, with phrases, rests, chord-change targeting and
+  a lockable seed for repeatable melodies.
+- MIDI output by part, by voice or on a single channel, ready to drive any instrument in your DAW.
+- Built-in preview synth to hear the result straight away.
+- Every sounding note is released on stop, jump, routing change, bypass, panic, device change and quit: no stuck
+  notes.
+
+### Interface
+
+- Real-time canvas with the harmonic grid, voice trails, planned voice paths, arpeggio arcs, improvisation comets and
+  playhead glows.
+- Brushed metal editor, resizable from 75 % to 200 %, with full keyboard navigation and tooltips.
+- Presets saved in `Documents/ArpeVST Pro/Presets`.
+
+## Screenshots
+
+### The canvas
+
+Time flows from right to left past the amber playhead. Each voice draws its trail and the dashed path to its target in
+the next chord; cyan arcs are the arpeggio and magenta comets the improvised melody.
+
+![Real-time canvas](docs/images/canvas.png)
+
+### Controls
+
+The Harmony, Arp, Improv and Output tabs.
+
+![Harmony, Arp, Improv and Output tabs](docs/images/control_tabs.png)
+
+## Download and install
+
+1. Download `ArpeVSTPro-1.0.0-Setup.exe` from the
+   [latest release](https://github.com/MetaGLSL3/ArpeVSTPro/releases/latest).
+2. Run the installer. It puts the VST3 plug-in in `C:\Program Files\Common Files\VST3` and the standalone
+   application in `C:\Program Files\MetaGLSL\ArpeVST Pro`. Both components can be chosen in a custom installation.
+3. Rescan your plug-ins in your DAW, or launch **ArpeVST Pro** from the Start menu.
 
 ### Windows SmartScreen
 
@@ -31,7 +79,65 @@ Get-FileHash .\ArpeVSTPro-1.0.0-Setup.exe -Algorithm SHA256
 
 Both values must be identical. If they differ, delete the file and download it again from the GitHub release.
 
-## Requirements
+## System requirements
+
+| | |
+|---|---|
+| Operating system | Windows 10 version 1607 or later, 64-bit |
+| Plug-in host | Any DAW that loads VST3 instruments with MIDI output |
+| Graphics | OpenGL 3.2 for the canvas; without it, MIDI and sound still work and the canvas shows a notice |
+
+## Quick start
+
+### In a DAW
+
+1. Insert **ArpeVST Pro** as a VST3 instrument on a track.
+2. Turn on **Preview Synth** in the Output tab to hear it on its own, or route its MIDI output to other instruments.
+3. Start the host transport: with **Host Sync** on, ArpeVST Pro follows the host tempo and position.
+
+Routing steps for each host are in the [DAW setup guide](docs/DawSetup.md).
+
+### Standalone application
+
+The standalone application plays through its internal clock with the preview synth on: press **Play** or the
+**Space** key. Click **Options** to choose the audio device, the MIDI inputs and the MIDI output. Audio runs through
+Windows Audio (WASAPI) or DirectSound; ASIO is not included. The audio and MIDI settings and the last plug-in state are
+saved on quit and restored on the next launch.
+
+To record or play the standalone MIDI output in a DAW, install a virtual MIDI port such as loopMIDI, create a port,
+select it as the MIDI output in **Options**, then enable the same port as a MIDI input in the DAW. Windows has no
+built-in virtual MIDI cable.
+
+### MIDI channels
+
+| MIDI Routing | Voices | Arpeggio | Improvisation |
+|--------------|--------|----------|---------------|
+| By Part | 3 | 1 | 2 |
+| By Voice | voice N on channel N | 9 | 10 |
+| Single Channel | 1 | 1 | 1 |
+
+## Documentation
+
+- [User manual](docs/UserManual.md): every control, the chord syntax and the canvas explained.
+- [DAW setup](docs/DawSetup.md): routing the parts to other instruments in each host.
+- [Changelog](CHANGELOG.md)
+
+## Free of charge
+
+ArpeVST Pro is free of charge. It has no activation, trial, payment or licence key.
+
+## License
+
+ArpeVST Pro is distributed under the ArpeVST Pro Free Source-Available License. You may use it free of charge,
+including to make music for any purpose, and share it free of charge under the same license. Selling it, including it
+in a paid product or removing the attribution to Patrick JAILLET - MetaGLSL is not allowed. See [LICENSE](LICENSE)
+for the full terms and [NOTICE](NOTICE) for third-party components.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+## Building from source
+
+### Requirements
 
 - Windows 10 version 1607 or later, x64
 - Visual Studio 2022 or later with the C++ desktop workload and the Windows SDK
@@ -39,7 +145,7 @@ Both values must be identical. If they differ, delete the file and download it a
 - Git for Windows
 - Python 3 with Pillow
 
-## Build
+### Build
 
 ```
 cmake --preset release
@@ -49,7 +155,7 @@ ctest --preset release
 
 The VST3 plug-in and the standalone application are written to `build/release/ArpeVSTPro_artefacts/Release`.
 
-## Quality checks
+### Quality checks
 
 ```
 cmake --preset asan
@@ -61,40 +167,13 @@ python Scripts/check_comments.py
 
 The `asan` preset runs the tests in Debug with AddressSanitizer, without the allocation, benchmark and soak tests,
 whose results depend on optimised code. `validate_plugin.py` builds the Steinberg `validator` from the VST3 SDK
-sources, downloads pluginval 1.0.4 and runs both on the release VST3 at strictness level 10. Routing steps for each
-host are in `docs/DawSetup.md`.
+sources, downloads pluginval 1.0.4 and runs both on the release VST3 at strictness level 10.
 
-## Standalone application
-
-The standalone application plays through the internal clock with the preview synth on. Click **Options** to choose
-the audio device, the MIDI inputs and the MIDI output. Audio runs through Windows Audio (WASAPI) or DirectSound; ASIO
-is not included. The audio and MIDI settings and the last plug-in state are saved on quit and restored on the next
-launch. Every sounding note is released when the audio or MIDI device changes and when the application quits.
-
-### Sending the standalone MIDI into a DAW
-
-Windows has no built-in virtual MIDI cable. To record or play the standalone MIDI output in a DAW, install a virtual
-MIDI port such as loopMIDI, create a port, select it as the MIDI output in **Options**, then enable the same port as a
-MIDI input in the DAW.
-
-### MIDI channels
-
-| MIDI Routing | Voices | Arpeggio | Improvisation |
-|--------------|--------|----------|---------------|
-| By Part | 3 | 1 | 2 |
-| By Voice | voice N on channel N | 9 | 10 |
-| Single Channel | 1 | 1 | 1 |
-
-## License
-
-ArpeVST Pro is distributed under the ArpeVST Pro Free Source-Available License. You may use it free of charge,
-including to make music for any purpose, and share it free of charge under the same license. Selling it, including it
-in a paid product or removing the attribution to Patrick JAILLET - MetaGLSL is not allowed. See `LICENSE` for the full
-terms and `NOTICE` for third-party components.
-
-## JUCE licensing
+### JUCE licensing
 
 ArpeVST Pro is built with JUCE, which CMake fetches during configuration. Anyone who modifies, builds or distributes
 ArpeVST Pro must hold the JUCE licence that applies to them. See https://juce.com/legal/juce-9-licence/.
+
+---
 
 Copyright (c) 2026 Patrick JAILLET - MetaGLSL
