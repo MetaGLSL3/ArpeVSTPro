@@ -86,7 +86,9 @@ if(ARPE_BUILD_TESTS)
     target_link_libraries(ArpeTests PRIVATE ArpeVSTPro ArpeCore Catch2::Catch2WithMain)
     target_include_directories(ArpeTests PRIVATE Source $<TARGET_PROPERTY:ArpeVSTPro,INCLUDE_DIRECTORIES>)
     target_compile_definitions(ArpeTests PRIVATE $<TARGET_PROPERTY:ArpeVSTPro,COMPILE_DEFINITIONS>
-                                         ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets")
+                                         ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets"
+                                         ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
+                                         ARPE_SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Scripts")
     if(ARPE_SANITIZE_ADDRESS)
         get_filename_component(ARPE_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
         set(ARPE_ASAN_RUNTIME "${ARPE_COMPILER_DIR}/clang_rt.asan_dynamic-x86_64.dll")
