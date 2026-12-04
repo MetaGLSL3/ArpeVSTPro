@@ -1,0 +1,508 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "Core/Improv/PhrasePlanner.h"
+#include "Core/Random.h"
+#include "Core/Theory/ChordParser.h"
+
+namespace
+{
+using arpe::PhrasePlan;
+using arpe::PhrasePlanner;
+using arpe::PhraseRequest;
+using arpe::PhraseSlot;
+using arpe::PlannedNote;
+
+constexpr double kEpsilon = 1.0e-6;
+constexpr int kBarsChecked = 400;
+constexpr int kLocatePositions = 37;
+constexpr int kLocateBars = 24;
+constexpr double kBlockBeats = 1.0;
+constexpr double kBenchmarkMicroseconds = 200.0;
+constexpr int kBenchmarkRuns = 300;
+
+const char* const kSevenths = "Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7alt Gm6:8";
+const char* const kStandards = "Dm7 G7 Cmaj7 A7b9";
+
+struct Package
+{
+    Package(const std::string& text)
+    {
+        const auto parsed = arpe::ChordParser::parseProgression(text);
+        REQUIRE_FALSE(parsed.error.has_value());
+        data = std::make_unique<arpe::AnalyzedProgression>();
+        data->progression = parsed.progression;
+        data->progression.revision = 1;
+        data->analysis = arpe::KeyAnalyzer::analyze(data->progression);
+    }
+
+    PhraseRequest request() const
+    {
+        PhraseRequest result;
+        result.source = data.get();
+        result.settings.rest = 0.25f;
+        result.settings.phraseBars = 2;
+        result.settings.density = 0.55f;
+        result.settings.seed = 4242;
+        result.settings.low = 60;
+        result.settings.high = 96;
+        return result;
+    }
+
+    std::unique_ptr<arpe::AnalyzedProgression> data;
+};
+
+std::vector<PhrasePlan> planBars(const PhraseRequest& request, int bars)
+{
+    std::vector<PhrasePlan> plans;
+    std::int64_t bar = 0;
+    while (bar < bars)
+    {
+        const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, bar);
+        PhrasePlan plan;
+        PhrasePlanner::plan(request, slot, plan);
+        plans.push_back(plan);
+        bar = slot.nextStartBar;
+    }
+    return plans;
+}
+
+using NoteKey = std::tuple<double, int, int, float>;
+
+NoteKey keyOf(const PlannedNote& note)
+{
+    return {note.ppq, note.note, note.velocity, note.length};
+}
+
+std::vector<PlannedNote> runStraight(const PhraseRequest& request, double fromPpq, double toPpq)
+{
+    PhrasePlanner planner;
+    std::vector<PlannedNote> notes;
+    for (double ppq = fromPpq; ppq < toPpq; ppq += kBlockBeats)
+        planner.generate(request, ppq, ppq + kBlockBeats, [&](const PlannedNote& note) { notes.push_back(note); });
+    return notes;
+}
+}
+
+TEST_CASE("phrase slots tile the bar axis with lengths around phraseBars", "[improv][phrase]")
+{
+    const Package package{kStandards};
+    auto request = package.request();
+    request.settings.phraseBars = 4;
+
+    std::map<int, int> lengths;
+    std::int64_t bar = 0;
+    int phrases = 0;
+    while (bar < PhrasePlanner::kFrameBars * 200)
+    {
+        const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, bar);
+        REQUIRE(slot.startBar == bar);
+        REQUIRE(slot.nextStartBar > slot.startBar);
+        REQUIRE(slot.lengthBars >= 1);
+        REQUIRE(slot.lengthBars <= 5);
+
+        const double gapBeats = static_cast<double>(slot.nextStartBar - slot.startBar - slot.lengthBars) * 4.0;
+        const bool frameEnd = slot.nextStartBar % PhrasePlanner::kFrameBars == 0;
+        if (!frameEnd)
+            CHECK(gapBeats >= 1.0 - kEpsilon);
+
+        const PhraseSlot again = PhrasePlanner::slotAt(request.settings, slot.nextStartBar - 1);
+        CHECK(again.index == slot.index);
+        if (!frameEnd)
+        {
+            ++lengths[slot.lengthBars];
+            ++phrases;
+        }
+        bar = slot.nextStartBar;
+    }
+
+    CHECK(lengths[3] > phrases / 10);
+    CHECK(lengths[4] > lengths[3]);
+    CHECK(lengths[4] > lengths[5]);
+    CHECK(lengths[2] == 0);
+}
+
+TEST_CASE("phrase lengths are clamped between one and eight bars", "[improv][phrase]")
+{
+    const Package package{kStandards};
+    auto request = package.request();
+    for (const int bars : {1, 8})
+    {
+        request.settings.phraseBars = bars;
+        for (std::int64_t bar = 0; bar < PhrasePlanner::kFrameBars * 50;)
+        {
+            const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, bar);
+            REQUIRE(slot.lengthBars >= 1);
+            REQUIRE(slot.lengthBars <= 8);
+            bar = slot.nextStartBar;
+        }
+    }
+
+    request.settings.rest = 0.0f;
+    request.settings.phraseBars = 3;
+    const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, 0);
+    CHECK(slot.nextStartBar == slot.startBar + slot.lengthBars);
+}
+
+TEST_CASE("phrase boundaries are identical after locating to random positions", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    const auto request = package.request();
+    constexpr double kBarBeats = 4.0;
+    constexpr double kStraightBars = 700;
+
+    std::map<std::int64_t, double> boundaries;
+    PhrasePlanner straight;
+    for (double ppq = 0.0; ppq < kStraightBars * kBarBeats; ppq += kBlockBeats)
+    {
+        straight.generate(request, ppq, ppq + kBlockBeats, [](const PlannedNote&) {});
+        boundaries[straight.currentPlan().slot.index] = straight.currentPlan().startPpq;
+    }
+    const auto reference = runStraight(request, 0.0, kStraightBars * kBarBeats);
+    std::set<NoteKey> referenceKeys;
+    for (const auto& note : reference)
+        referenceKeys.insert(keyOf(note));
+
+    arpe::Random random{99};
+    for (int position = 0; position < kLocatePositions; ++position)
+    {
+        const double from = std::floor(static_cast<double>(random.nextFloat()) * (kStraightBars - 60) * kBarBeats);
+        PhrasePlanner located;
+        const double to = from + kLocateBars * kBarBeats;
+        for (double ppq = from; ppq < to; ppq += kBlockBeats)
+        {
+            located.generate(request, ppq, ppq + kBlockBeats, [&](const PlannedNote& note) {
+                REQUIRE(referenceKeys.count(keyOf(note)) == 1);
+            });
+            const auto found = boundaries.find(located.currentPlan().slot.index);
+            REQUIRE(found != boundaries.end());
+            REQUIRE(found->second == located.currentPlan().startPpq);
+        }
+
+        std::set<NoteKey> locatedKeys;
+        for (const auto& note : runStraight(request, from, to))
+            locatedKeys.insert(keyOf(note));
+        for (const auto& note : reference)
+            if (note.ppq >= from && note.ppq < to)
+                REQUIRE(locatedKeys.count(keyOf(note)) == 1);
+    }
+}
+
+TEST_CASE("structural targets are chord tones and mostly guide tones", "[improv][phrase]")
+{
+    int targets = 0;
+    int guides = 0;
+    for (const char* text : {kSevenths, kStandards, "Cmaj7 Am7 Dm7 G7 Em7 A7 Dm7 G7"})
+    {
+        const Package package{text};
+        auto request = package.request();
+        for (std::uint64_t seed = 1; seed <= 6; ++seed)
+        {
+            request.settings.seed = seed;
+            request.settings.approach = seed % 2 == 0;
+            for (const auto& plan : planBars(request, 96))
+            {
+                for (const auto& note : plan.notes)
+                {
+                    if (!note.structural)
+                        continue;
+                    const auto span = arpe::ProgressionTimeline::at(package.data->progression, note.ppq);
+                    const auto& chord = package.data->progression.slots[static_cast<std::size_t>(span.index)].chord;
+                    INFO("note " << int(note.note) << " at " << note.ppq);
+                    REQUIRE((arpe::pitchClassMask(chord) >> (note.note % 12) & 1u) == 1u);
+                    ++targets;
+                    guides += (arpe::ChordScaleSelector::guideToneMask(chord) >> (note.note % 12) & 1u) != 0 ? 1 : 0;
+                }
+            }
+        }
+    }
+
+    REQUIRE(targets > 200);
+    INFO("guide tone share " << static_cast<double>(guides) / targets);
+    CHECK(static_cast<double>(guides) >= 0.8 * targets);
+}
+
+TEST_CASE("targets exist on every chord change inside a phrase", "[improv][phrase]")
+{
+    const Package package{kStandards};
+    auto request = package.request();
+    request.settings.phraseBars = 8;
+    int changes = 0;
+    for (const auto& plan : planBars(request, 128))
+    {
+        for (double ppq = std::ceil(plan.startPpq); ppq < plan.endPpq - 1.0; ppq += 1.0)
+        {
+            const auto span = arpe::ProgressionTimeline::at(package.data->progression, ppq);
+            if (std::abs(span.start - ppq) > kEpsilon)
+                continue;
+            ++changes;
+            const bool found = std::any_of(plan.notes.begin(), plan.notes.end(), [&](const PlannedNote& note) {
+                return note.structural && std::abs(note.ppq - ppq) < kEpsilon;
+            });
+            CHECK(found);
+        }
+    }
+    CHECK(changes > 20);
+}
+
+TEST_CASE("the climax is the highest note of an arch phrase", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    auto request = package.request();
+    request.style.contourWeights = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    int checked = 0;
+    for (std::uint64_t seed = 1; seed <= 8; ++seed)
+    {
+        request.settings.seed = seed;
+        request.settings.phraseBars = 1 + static_cast<int>(seed % 4);
+        for (const auto& plan : planBars(request, 128))
+        {
+            REQUIRE(plan.contour == arpe::Contour::Arch);
+            if (plan.climaxIndex < 0)
+                continue;
+            int highest = 0;
+            for (const auto& note : plan.notes)
+                highest = std::max<int>(highest, note.note);
+            const auto& climax = plan.notes[static_cast<std::size_t>(plan.climaxIndex)];
+            CHECK(climax.note == highest);
+
+            const auto span = arpe::ProgressionTimeline::at(package.data->progression, climax.ppq);
+            const auto& chord = package.data->progression.slots[static_cast<std::size_t>(span.index)].chord;
+            const auto& function = package.data->analysis.functions[static_cast<std::size_t>(span.index)];
+            const arpe::Chord* target =
+                function.resolvesTo >= 0
+                    ? &package.data->progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
+                    : nullptr;
+            const auto classes = arpe::ChordScaleSelector::classify(
+                chord, arpe::ChordScaleSelector::select(
+                           chord, function, package.data->analysis.keys[static_cast<std::size_t>(span.index)], target));
+            const auto noteClass = arpe::ChordScaleSelector::classOf(classes, climax.note);
+            CHECK((noteClass == arpe::NoteClass::ChordTone || noteClass == arpe::NoteClass::GuideTone ||
+                   noteClass == arpe::NoteClass::Tension));
+            ++checked;
+        }
+    }
+    CHECK(checked > 40);
+}
+
+TEST_CASE("no planned note leaves the improvisation range", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    auto request = package.request();
+    for (const auto& [low, high] : {std::pair{60, 96}, {48, 72}, {36, 108}, {72, 96}})
+    {
+        request.settings.low = low;
+        request.settings.high = high;
+        for (const double intensity : {0.0, 0.5, 1.0})
+        {
+            request.intensity = intensity;
+            for (std::uint64_t seed = 1; seed <= 4; ++seed)
+            {
+                request.settings.seed = seed;
+                request.settings.density = 0.2f + 0.2f * static_cast<float>(seed);
+                request.settings.approach = seed % 2 == 1;
+                request.settings.chromatic = 1.0f;
+                for (const auto& plan : planBars(request, 64))
+                    for (const auto& note : plan.notes)
+                    {
+                        REQUIRE(note.note >= low);
+                        REQUIRE(note.note <= high);
+                    }
+            }
+        }
+    }
+}
+
+TEST_CASE("phrases start on the downbeat or with a short pickup and end on a held tone", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    auto request = package.request();
+
+    request.style.pickupProbability = 0.0f;
+    for (const auto& plan : planBars(request, 96))
+    {
+        REQUIRE(plan.notes.size() > 0);
+        CHECK(plan.pickupEighths == 0);
+        CHECK(plan.notes[0].ppq >= plan.startPpq - kEpsilon);
+    }
+
+    request.style.pickupProbability = 1.0f;
+    request.settings.rest = 0.0f;
+    for (const auto& plan : planBars(request, 96))
+    {
+        REQUIRE(plan.pickupEighths >= 1);
+        REQUIRE(plan.pickupEighths <= 3);
+        CHECK(plan.notes[0].ppq == plan.startPpq - 0.5 * plan.pickupEighths);
+    }
+
+    request.style.pickupProbability = 0.35f;
+    request.settings.rest = 0.25f;
+    request.style.anticipationProbability = 0.0f;
+    for (const auto& plan : planBars(request, 128))
+    {
+        const auto& last = plan.notes[plan.notes.size() - 1];
+        CHECK(last.ppq <= plan.endPpq - 1.0 + kEpsilon);
+        CHECK(last.ppq + last.length >= plan.endPpq - 1.5 - kEpsilon);
+        CHECK(last.length >= 1.0f - 1.0e-4f);
+    }
+}
+
+TEST_CASE("an anticipation is tied over the next chord", "[improv][phrase]")
+{
+    const Package package{"Cmaj7:4 Fmaj7:4 G7:4 Cmaj7:4"};
+    auto request = package.request();
+    request.style.anticipationProbability = 1.0f;
+    request.style.pickupProbability = 0.0f;
+    request.settings.phraseBars = 1;
+    int anticipations = 0;
+    for (const auto& plan : planBars(request, 96))
+    {
+        const auto& last = plan.notes[plan.notes.size() - 1];
+        const bool hasGap = plan.nextStartPpq > plan.endPpq + kEpsilon;
+        if (hasGap && std::abs(last.ppq - (plan.endPpq - 0.5)) < kEpsilon)
+        {
+            ++anticipations;
+            CHECK(last.ppq + last.length > plan.endPpq);
+        }
+    }
+    CHECK(anticipations > 10);
+}
+
+TEST_CASE("planned notes are ordered, never overlap and stay inside the phrase", "[improv][phrase]")
+{
+    const Package package{kStandards};
+    auto request = package.request();
+    request.settings.density = 0.9f;
+    request.settings.rate = arpe::GridRate::ThirtySecond;
+    for (const auto& plan : planBars(request, 160))
+    {
+        REQUIRE(plan.valid);
+        REQUIRE(plan.notes.size() <= static_cast<std::size_t>(arpe::kMaxPhraseNotes));
+        for (std::size_t index = 0; index < plan.notes.size(); ++index)
+        {
+            const auto& note = plan.notes[index];
+            CHECK(note.ppq >= plan.startPpq - 1.5 - kEpsilon);
+            CHECK(note.ppq < plan.endPpq);
+            CHECK(note.length > 0.0f);
+            CHECK(note.velocity >= 1);
+            if (index + 1 < plan.notes.size())
+            {
+                CHECK(plan.notes[index + 1].ppq > note.ppq);
+                CHECK(note.ppq + note.length <= plan.notes[index + 1].ppq + 1.0e-4);
+            }
+        }
+    }
+}
+
+TEST_CASE("target next chord approaches the target by a semitone", "[improv][phrase]")
+{
+    const Package package{kStandards};
+    const auto fractionApproached = [&](bool approach) {
+        auto request = package.request();
+        request.settings.phraseBars = 8;
+        request.settings.approach = approach;
+        request.settings.density = 0.8f;
+        int total = 0;
+        int approached = 0;
+        for (std::uint64_t seed = 1; seed <= 6; ++seed)
+        {
+            request.settings.seed = seed;
+            for (const auto& plan : planBars(request, 160))
+            {
+                for (std::size_t index = 1; index < plan.notes.size(); ++index)
+                {
+                    const auto& target = plan.notes[index];
+                    const auto& before = plan.notes[index - 1];
+                    if (!target.structural || target.ppq <= plan.startPpq + kEpsilon ||
+                        target.ppq - before.ppq > 1.0 + kEpsilon)
+                        continue;
+                    ++total;
+                    approached += std::abs(static_cast<int>(target.note) - static_cast<int>(before.note)) == 1 ? 1 : 0;
+                }
+            }
+        }
+        REQUIRE(total > 100);
+        return static_cast<double>(approached) / total;
+    };
+
+    CHECK(fractionApproached(true) > 0.85);
+    CHECK(fractionApproached(false) < 0.5);
+}
+
+TEST_CASE("planning is a pure function of the request", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    const auto request = package.request();
+    const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, 40);
+    PhrasePlan first;
+    PhrasePlan second;
+    PhrasePlanner::plan(request, slot, first);
+    PhrasePlanner::plan(request, slot, second);
+    REQUIRE(first.notes.size() == second.notes.size());
+    for (std::size_t index = 0; index < first.notes.size(); ++index)
+        CHECK(first.notes[index] == second.notes[index]);
+
+    auto other = request;
+    other.settings.seed += 1;
+    PhrasePlan different;
+    PhrasePlanner::plan(other, PhrasePlanner::slotAt(other.settings, 40), different);
+    bool same = different.notes.size() == first.notes.size();
+    for (std::size_t index = 0; same && index < first.notes.size(); ++index)
+        same = first.notes[index] == different.notes[index];
+    CHECK_FALSE(same);
+}
+
+TEST_CASE("the planner replans when the settings or the progression change", "[improv][phrase]")
+{
+    const Package package{kSevenths};
+    auto request = package.request();
+    PhrasePlanner planner;
+    planner.generate(request, 0.0, 1.0, [](const PlannedNote&) {});
+    const int first = planner.planCount();
+    planner.generate(request, 1.0, 2.0, [](const PlannedNote&) {});
+    CHECK(planner.planCount() == first);
+
+    request.settings.seed += 1;
+    planner.generate(request, 2.0, 3.0, [](const PlannedNote&) {});
+    CHECK(planner.planCount() == 1 + (planner.upcomingPlan().valid ? 1 : 0));
+}
+
+TEST_CASE("an eight bar phrase is planned in under 200 microseconds", "[improv][phrase][benchmark]")
+{
+    const Package package{kSevenths};
+    auto request = package.request();
+    request.settings.phraseBars = 8;
+    request.settings.density = 0.7f;
+    request.settings.rest = 0.1f;
+
+    PhraseSlot slot = PhrasePlanner::slotAt(request.settings, 0);
+    for (std::int64_t bar = 0; bar < PhrasePlanner::kFrameBars && slot.lengthBars < 8;)
+    {
+        slot = PhrasePlanner::slotAt(request.settings, bar);
+        bar = slot.nextStartBar;
+    }
+    REQUIRE(slot.lengthBars >= 7);
+
+    auto plan = std::make_unique<PhrasePlan>();
+    double best = 1.0e9;
+    for (int run = 0; run < kBenchmarkRuns; ++run)
+    {
+        const auto begin = std::chrono::steady_clock::now();
+        PhrasePlanner::plan(request, slot, *plan);
+        const auto finish = std::chrono::steady_clock::now();
+        best = std::min(best, std::chrono::duration<double, std::micro>(finish - begin).count());
+    }
+    INFO("best " << best << " us");
+    CHECK(plan->valid);
+    CHECK(best < kBenchmarkMicroseconds);
+}
