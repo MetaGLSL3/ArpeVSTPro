@@ -569,7 +569,8 @@ TEST_CASE("editor layout matches the design grid and scales uniformly", "[ui][ed
 
     CHECK(arpe::PluginEditor::headerArea == juce::Rectangle<int>(0, 0, 1280, 72));
     CHECK(arpe::PluginEditor::controlArea == juce::Rectangle<int>(0, 72, 300, 728));
-    CHECK(arpe::PluginEditor::chordStripArea == juce::Rectangle<int>(300, 72, 980, 48));
+    CHECK(arpe::PluginEditor::chordStripArea == juce::Rectangle<int>(300, 72, 560, 48));
+    CHECK(arpe::PluginEditor::legendArea == juce::Rectangle<int>(860, 72, 420, 48));
     CHECK(arpe::PluginEditor::rulerArea == juce::Rectangle<int>(300, 120, 56, 480));
     CHECK(arpe::PluginEditor::canvasArea == juce::Rectangle<int>(356, 120, 924, 480));
     CHECK(arpe::PluginEditor::voicePathArea == juce::Rectangle<int>(300, 600, 980, 88));
@@ -577,6 +578,7 @@ TEST_CASE("editor layout matches the design grid and scales uniformly", "[ui][ed
     CHECK(editor.headerBar().getBounds() == arpe::PluginEditor::headerArea);
     CHECK(editor.controlPanel().getBounds() == arpe::PluginEditor::controlArea);
     CHECK(editor.chordStrip().getBounds() == arpe::PluginEditor::chordStripArea);
+    CHECK(editor.partLegend().getBounds() == arpe::PluginEditor::legendArea);
     CHECK(editor.keyboardRuler().getBounds() == arpe::PluginEditor::rulerArea);
     CHECK(editor.voicePathPanel().getBounds() == arpe::PluginEditor::voicePathArea);
     CHECK(editor.progressionEditor().getBounds() == arpe::PluginEditor::progressionArea);

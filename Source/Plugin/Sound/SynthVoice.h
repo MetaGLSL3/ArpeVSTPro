@@ -38,7 +38,7 @@ public:
     bool active() const noexcept;
     bool releasing() const noexcept;
     float next() noexcept;
-    void render(const MixGains& gains, const MixTargets& targets, int start, int end) noexcept;
+    float render(const MixGains& gains, const MixTargets& targets, int start, int end) noexcept;
 
 private:
     enum class Engine : std::uint8_t

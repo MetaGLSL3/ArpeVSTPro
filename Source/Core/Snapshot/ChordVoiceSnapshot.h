@@ -24,6 +24,17 @@ struct VoiceState
     std::array<SnapshotWaypoint, kMaxWaypoints> waypoints;
 };
 
+struct PlannedPhraseNote
+{
+    double ppq;
+    float length;
+    std::uint8_t note;
+    std::uint8_t motif;
+    bool structural;
+};
+
+inline constexpr int kMaxPlannedNotes = 48;
+
 struct ChordVoiceSnapshot
 {
     double ppq;
@@ -43,5 +54,7 @@ struct ChordVoiceSnapshot
     std::uint8_t voiceCount;
     bool playing;
     std::array<VoiceState, kMaxVoices> voices;
+    std::uint8_t plannedCount;
+    std::array<PlannedPhraseNote, kMaxPlannedNotes> planned;
 };
 }

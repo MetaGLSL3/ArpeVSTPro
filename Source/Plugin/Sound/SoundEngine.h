@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -49,6 +50,7 @@ public:
                 const OutputLayout& outputs) noexcept;
 
     int activeVoices() const noexcept;
+    float takeLevel(PartId part) noexcept;
     bool isSounding(int channel, int note) const noexcept;
 
 private:
@@ -78,10 +80,13 @@ private:
     void clearSlice() noexcept;
     void writeSlice(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept;
     void writeParts(juce::AudioBuffer<float>& buffer, int offset, int length) noexcept;
+    void publishLevels() noexcept;
     bool hasOwnOutput(std::size_t part) const noexcept { return layout.partChannels[part] != kMainOutput; }
 
     std::vector<Slot> slots;
     std::array<PartMix, kPartCount> mixes{};
+    std::array<float, kPartCount> blockPeaks{};
+    std::array<std::atomic<float>, kPartCount> levels{};
     Slice left{};
     Slice right{};
     Slice reverbSend{};

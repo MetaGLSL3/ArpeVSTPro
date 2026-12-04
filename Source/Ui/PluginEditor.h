@@ -10,6 +10,7 @@
 #include "Ui/HeaderBar.h"
 #include "Ui/KeyboardRuler.h"
 #include "Ui/MetalLookAndFeel.h"
+#include "Ui/PartLegend.h"
 #include "Ui/ProgressionEditor.h"
 #include "Ui/VoicePathPanel.h"
 #include "Visual/VisualCanvas.h"
@@ -31,6 +32,7 @@ public:
     static const juce::Rectangle<int> headerArea;
     static const juce::Rectangle<int> controlArea;
     static const juce::Rectangle<int> chordStripArea;
+    static const juce::Rectangle<int> legendArea;
     static const juce::Rectangle<int> rulerArea;
     static const juce::Rectangle<int> canvasArea;
     static const juce::Rectangle<int> voicePathArea;
@@ -53,6 +55,7 @@ public:
     HeaderBar& headerBar() noexcept { return header; }
     ControlPanel& controlPanel() noexcept { return controls; }
     ChordStrip& chordStrip() noexcept { return chords; }
+    PartLegend& partLegend() noexcept { return legend; }
     KeyboardRuler& keyboardRuler() noexcept { return ruler; }
     VoicePathPanel& voicePathPanel() noexcept { return voicePaths; }
     ProgressionEditor& progressionEditor() noexcept { return progression; }
@@ -86,6 +89,7 @@ private:
     HeaderBar header;
     ControlPanel controls;
     ChordStrip chords;
+    PartLegend legend{theme};
     KeyboardRuler ruler;
     VoicePathPanel voicePaths;
     ProgressionEditor progression;

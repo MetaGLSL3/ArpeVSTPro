@@ -1,12 +1,16 @@
 #include "Plugin/Sound/SynthVoice.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace arpe
 {
 namespace
 {
 template <typename Voice>
-void renderVoice(Voice& voice, const MixGains& gains, const MixTargets& targets, int start, int end) noexcept
+float renderVoice(Voice& voice, const MixGains& gains, const MixTargets& targets, int start, int end) noexcept
 {
+    float peak = 0.0f;
     for (int index = start; index < end && voice.active(); ++index)
     {
         const float value = voice.next();
@@ -14,7 +18,9 @@ void renderVoice(Voice& voice, const MixGains& gains, const MixTargets& targets,
         targets.right[index] += value * gains.right;
         targets.reverb[index] += value * gains.reverb;
         targets.delay[index] += value * gains.delay;
+        peak = std::max(peak, std::abs(value));
     }
+    return peak * std::max(gains.left, gains.right);
 }
 }
 
@@ -157,30 +163,25 @@ float SynthVoice::next() noexcept
     return drum.next();
 }
 
-void SynthVoice::render(const MixGains& gains, const MixTargets& targets, int start, int end) noexcept
+float SynthVoice::render(const MixGains& gains, const MixTargets& targets, int start, int end) noexcept
 {
     if (!sounding)
-        return;
+        return 0.0f;
     switch (engine)
     {
     case Engine::Fm:
-        renderVoice(fm, gains, targets, start, end);
-        break;
+        return renderVoice(fm, gains, targets, start, end);
     case Engine::Additive:
-        renderVoice(additive, gains, targets, start, end);
-        break;
+        return renderVoice(additive, gains, targets, start, end);
     case Engine::Subtractive:
-        renderVoice(subtractive, gains, targets, start, end);
-        break;
+        return renderVoice(subtractive, gains, targets, start, end);
     case Engine::Modal:
-        renderVoice(modal, gains, targets, start, end);
-        break;
+        return renderVoice(modal, gains, targets, start, end);
     case Engine::Karplus:
-        renderVoice(karplus, gains, targets, start, end);
-        break;
+        return renderVoice(karplus, gains, targets, start, end);
     case Engine::Drum:
-        renderVoice(drum, gains, targets, start, end);
         break;
     }
+    return renderVoice(drum, gains, targets, start, end);
 }
 }

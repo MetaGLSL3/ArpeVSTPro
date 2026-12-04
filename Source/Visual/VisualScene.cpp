@@ -53,6 +53,33 @@ constexpr float kGlowAlpha = 0.8f;
 constexpr float kMaximumVelocity = 127.0f;
 constexpr double kNoteMarginBeats = 1.0;
 
+constexpr float kBassHalfWidth = 3.0f;
+constexpr float kBassAlpha = 0.85f;
+constexpr float kBassNodeRadius = 3.0f;
+constexpr double kBassJoinBeats = 4.0;
+constexpr float kCompRowFill = 0.4f;
+constexpr float kCompAlpha = 0.35f;
+constexpr double kMinimumBlockBeats = 0.125;
+constexpr float kDrumHalfWidth = 1.5f;
+constexpr float kDrumAlpha = 0.9f;
+constexpr float kDrumTickFloor = 0.35f;
+constexpr float kLaneMargin = 2.0f;
+
+constexpr float kPlannedPhraseAlpha = 0.3f;
+constexpr float kPlannedPhraseHalfWidth = 4.0f;
+constexpr float kStructuralRingRadius = 6.0f;
+constexpr float kStructuralAlpha = 0.7f;
+constexpr float kMotifRingRadius = 9.0f;
+constexpr float kMotifAlpha = 0.85f;
+constexpr float kGoldenRatioConjugate = 0.618034f;
+constexpr float kMotifSaturation = 0.7f;
+constexpr float kMotifBrightness = 1.0f;
+
+constexpr float kLeadNodeRadius = 5.0f;
+constexpr float kLinkHalfWidth = 2.0f;
+constexpr float kLinkAlpha = 0.7f;
+constexpr float kLinkLiftRows = 2.0f;
+
 Rgba rgba(juce::Colour colour, float alpha) noexcept
 {
     return {colour.getFloatRed(), colour.getFloatGreen(), colour.getFloatBlue(), alpha};
@@ -60,11 +87,22 @@ Rgba rgba(juce::Colour colour, float alpha) noexcept
 
 juce::Colour sourceColour(const NoteVisualEvent& event) noexcept
 {
-    if (event.source == static_cast<std::uint8_t>(PartId::Arp))
-        return Palette::arpCyan;
-    if (event.source == static_cast<std::uint8_t>(PartId::Improv))
-        return Palette::improvMagenta;
-    return Palette::voices[static_cast<std::size_t>(event.voice % kMaxVoices)];
+    if (event.source == kLeadVisualSource)
+        return juce::Colours::white;
+    if (event.source == static_cast<std::uint8_t>(PartId::Voices))
+        return Palette::voices[static_cast<std::size_t>(event.voice % kMaxVoices)];
+    return Palette::parts[static_cast<std::size_t>(event.source % kPartCount)];
+}
+
+juce::Colour partColour(PartId part) noexcept
+{
+    return Palette::parts[indexOf(part)];
+}
+
+juce::Colour motifColour(std::uint8_t motif) noexcept
+{
+    const float hue = std::fmod(static_cast<float>(motif) * kGoldenRatioConjugate, 1.0f);
+    return juce::Colour::fromHSV(hue, kMotifSaturation, kMotifBrightness, 1.0f);
 }
 
 float velocityAmount(const NoteVisualEvent& event) noexcept
@@ -125,8 +163,11 @@ void VisualScene::build(const ChordVoiceSnapshot& snapshot, const ViewTransform&
     addTrails(snapshot, transform, pixelScale);
     addPlannedPaths(snapshot, transform, pixelScale);
     addChordNodes(snapshot, transform, pixelScale);
+    addBand(transform, pixelScale);
     addArpeggio(transform, pixelScale);
+    addPlannedPhrase(snapshot, transform, pixelScale);
     addImprovisation(transform, pixelScale);
+    addInteraction(transform, pixelScale);
     addPlayhead(transform, pixelScale);
     addGlows(transform, pixelScale);
 }
@@ -297,6 +338,149 @@ void VisualScene::addImprovisation(const ViewTransform& transform, float pixelSc
             addNode(transform.point(event.ppq, event.note),
                     (kCometMinimumRadius + kCometVelocityRadius * velocityAmount(event)) * pixelScale, false,
                     rgba(Palette::improvMagenta, kOpaque));
+    }
+    finishCommand();
+}
+
+float VisualScene::drumLaneBottom(const ViewTransform& transform) const noexcept
+{
+    return transform.height() - kLaneMargin;
+}
+
+float VisualScene::bassLaneY(int note, const ViewTransform& transform) const noexcept
+{
+    const float drumLane = transform.height() * kDrumLaneFraction;
+    const float laneBottom = transform.height() - drumLane - kLaneMargin;
+    const float laneHeight = transform.height() * kBassLaneFraction;
+    const float position = static_cast<float>(std::clamp(note, kBassLowestNote, kBassHighestNote) - kBassLowestNote) /
+                           static_cast<float>(kBassHighestNote - kBassLowestNote);
+    return laneBottom - position * laneHeight;
+}
+
+void VisualScene::addBand(const ViewTransform& transform, float pixelScale) noexcept
+{
+    beginCommand(DrawKind::Paths, kBassHalfWidth * pixelScale, kNoDash);
+    const NoteVisualEvent* previous = nullptr;
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (!isSource(event, PartId::Bass))
+            continue;
+        if (previous != nullptr && isVisible(event.ppq, transform) && event.ppq - previous->ppq <= kBassJoinBeats)
+        {
+            const ViewPoint from{transform.x(previous->ppq), bassLaneY(previous->note, transform)};
+            const ViewPoint corner{transform.x(event.ppq), bassLaneY(previous->note, transform)};
+            const ViewPoint to{transform.x(event.ppq), bassLaneY(event.note, transform)};
+            addPath(PathGeometry::line(from, corner), rgba(partColour(PartId::Bass), kBassAlpha));
+            addPath(PathGeometry::line(corner, to), rgba(partColour(PartId::Bass), kBassAlpha));
+        }
+        previous = &event;
+    }
+    finishCommand();
+
+    beginCommand(DrawKind::Nodes, kUnusedWidth, kNoDash);
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (isSource(event, PartId::Bass) && isVisible(event.ppq, transform))
+            addNode({transform.x(event.ppq), bassLaneY(event.note, transform)}, kBassNodeRadius * pixelScale, false,
+                    rgba(partColour(PartId::Bass), kOpaque));
+    }
+    finishCommand();
+
+    beginCommand(DrawKind::Paths, transform.rowHeight() * kCompRowFill, kNoDash);
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (!isSource(event, PartId::Comp) || !isVisible(event.ppq, transform))
+            continue;
+        const double length = std::max(static_cast<double>(event.lengthBeats), kMinimumBlockBeats);
+        const auto note = static_cast<float>(event.note);
+        addPath(PathGeometry::line(transform.point(event.ppq, note), transform.point(event.ppq + length, note)),
+                rgba(partColour(PartId::Comp), kCompAlpha));
+    }
+    finishCommand();
+
+    beginCommand(DrawKind::Paths, kDrumHalfWidth * pixelScale, kNoDash);
+    const float laneHeight = transform.height() * kDrumLaneFraction;
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (!isSource(event, PartId::Drums) || !isVisible(event.ppq, transform))
+            continue;
+        const float x = transform.x(event.ppq);
+        const float tick = laneHeight * (kDrumTickFloor + (kUnitScale - kDrumTickFloor) * velocityAmount(event));
+        addPath(PathGeometry::line({x, drumLaneBottom(transform)}, {x, drumLaneBottom(transform) - tick}),
+                rgba(partColour(PartId::Drums), kDrumAlpha));
+    }
+    finishCommand();
+}
+
+void VisualScene::addPlannedPhrase(const ChordVoiceSnapshot& snapshot, const ViewTransform& transform,
+                                   float pixelScale) noexcept
+{
+    const int count = std::min<int>(snapshot.plannedCount, kMaxPlannedNotes);
+    const double playhead = transform.playhead();
+    beginCommand(DrawKind::Paths, kPlannedPhraseHalfWidth * pixelScale, kNoDash);
+    for (int index = 0; index < count; ++index)
+    {
+        const auto& note = snapshot.planned[static_cast<std::size_t>(index)];
+        if (note.ppq < playhead || !isVisible(note.ppq, transform))
+            continue;
+        const double length = std::max(static_cast<double>(note.length), kMinimumTailBeats);
+        const auto pitch = static_cast<float>(note.note);
+        addPath(PathGeometry::line(transform.point(note.ppq, pitch), transform.point(note.ppq + length, pitch)),
+                rgba(Palette::improvMagenta, kPlannedPhraseAlpha));
+    }
+    finishCommand();
+
+    beginCommand(DrawKind::Nodes, kUnusedWidth, kNoDash);
+    for (int index = 0; index < count; ++index)
+    {
+        const auto& note = snapshot.planned[static_cast<std::size_t>(index)];
+        if (note.ppq < playhead || !isVisible(note.ppq, transform))
+            continue;
+        const auto centre = transform.point(note.ppq, static_cast<float>(note.note));
+        if (note.structural)
+            addNode(centre, kStructuralRingRadius * pixelScale, true, rgba(Palette::improvMagenta, kStructuralAlpha));
+        if (note.motif > 0)
+            addNode(centre, kMotifRingRadius * pixelScale, true, rgba(motifColour(note.motif), kMotifAlpha));
+    }
+    finishCommand();
+}
+
+void VisualScene::addInteraction(const ViewTransform& transform, float pixelScale) noexcept
+{
+    beginCommand(DrawKind::Paths, kLinkHalfWidth * pixelScale, kDashed);
+    const float lift = transform.rowHeight() * kLinkLiftRows;
+    const NoteVisualEvent* lead = nullptr;
+    bool answered = true;
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (event.source == kLeadVisualSource)
+        {
+            lead = &event;
+            answered = false;
+            continue;
+        }
+        if (!isSource(event, PartId::Improv) || lead == nullptr || answered || event.ppq < lead->ppq)
+            continue;
+        answered = true;
+        if (event.ppq - lead->ppq > kAnswerWindowBeats || !isVisible(event.ppq, transform))
+            continue;
+        addPath(PathGeometry::arc(transform.point(lead->ppq, lead->note), transform.point(event.ppq, event.note), lift),
+                rgba(juce::Colours::white, kLinkAlpha));
+    }
+    finishCommand();
+
+    beginCommand(DrawKind::Nodes, kUnusedWidth, kNoDash);
+    for (int index = 0; index < glows.size(); ++index)
+    {
+        const auto& event = glows.at(index);
+        if (event.source == kLeadVisualSource && isVisible(event.ppq, transform))
+            addNode(transform.point(event.ppq, event.note), kLeadNodeRadius * pixelScale, false,
+                    rgba(juce::Colours::white, kOpaque));
     }
     finishCommand();
 }

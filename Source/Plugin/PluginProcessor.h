@@ -93,6 +93,7 @@ public:
     PluginScanner* pluginScanner() noexcept { return scanner.get(); }
     void setPartMidiDevice(PartId part, const juce::String& identifier);
     SnapshotPublisher& snapshots() noexcept { return publisher; }
+    float takePartLevel(PartId part) noexcept { return synth.takeLevel(part); }
 
     enum class CompareSlot
     {

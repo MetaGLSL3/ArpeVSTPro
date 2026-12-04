@@ -4,6 +4,8 @@
 
 namespace arpe
 {
+inline constexpr std::uint8_t kLeadVisualSource = 6;
+
 struct NoteVisualEvent
 {
     double ppq;

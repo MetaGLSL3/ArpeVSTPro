@@ -416,7 +416,8 @@ void PerformanceEngine::renderImprovisation(const EngineSettings& settings, cons
 {
     const std::int64_t blockStart = improvSample;
     improvSample += segment.numSamples;
-    if (!settings.parts[indexOf(PartId::Improv)].enabled || segment.numSamples <= 0 || samplesPerQuarter <= 0.0)
+    improvActive = settings.parts[indexOf(PartId::Improv)].enabled;
+    if (!improvActive || segment.numSamples <= 0 || samplesPerQuarter <= 0.0)
         return;
 
     syncLiveChord(settings);
@@ -438,7 +439,20 @@ void PerformanceEngine::renderImprovisation(const EngineSettings& settings, cons
     improvSettings.meter = clockBlock.meter;
     const StageTiming timing{anchorSamplesPerQuarter, sampleRate, anchorSample, anchorPpq};
     improv.render(improvSettings, timing, blockStart, segment.numSamples, leads.data(), leadCount, improvEvents);
+    recordLeads(leads.data(), leadCount);
     emitImprovisation(settings, segment, blockStart, output);
+}
+
+void PerformanceEngine::recordLeads(const LeadEvent* leads, int count) noexcept
+{
+    for (int index = 0; index < count; ++index)
+    {
+        const LeadEvent& lead = leads[index];
+        if (!lead.on)
+            continue;
+        const double ppq = anchorPpq + static_cast<double>(lead.sample - anchorSample) / anchorSamplesPerQuarter;
+        visuals.push_back({ppq, kHeldLengthUnknown, lead.note, lead.velocity, kLeadVisualSource, 0});
+    }
 }
 
 void PerformanceEngine::updateAnchor(const ClockSegment& segment, double samplesPerQuarter,
@@ -589,6 +603,24 @@ double PerformanceEngine::tempo() const noexcept
     return kSecondsPerMinute * sampleRate / clockBlock.samplesPerQuarter;
 }
 
+void PerformanceEngine::fillPlannedPhrase(ChordVoiceSnapshot& snapshot, double ppq) const noexcept
+{
+    snapshot.plannedCount = 0;
+    if (!improvActive)
+        return;
+    improv.stage().visitPlanned(ppq, ppq + kPlanLookaheadBeats, [&snapshot](const PlannedNote& note) {
+        if (snapshot.plannedCount >= kMaxPlannedNotes)
+            return;
+        for (int index = 0; index < snapshot.plannedCount; ++index)
+        {
+            const auto& existing = snapshot.planned[static_cast<std::size_t>(index)];
+            if (existing.ppq == note.ppq && existing.note == note.note)
+                return;
+        }
+        snapshot.planned[snapshot.plannedCount++] = {note.ppq, note.length, note.note, note.motif, note.structural};
+    });
+}
+
 void PerformanceEngine::fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, std::uint32_t revision) const noexcept
 {
     snapshot = ChordVoiceSnapshot{};
@@ -618,6 +650,8 @@ void PerformanceEngine::fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, s
     snapshot.nextRoot = next.root;
     snapshot.nextQuality = static_cast<std::uint8_t>(next.quality);
     snapshot.voiceCount = static_cast<std::uint8_t>(sounding.size());
+
+    fillPlannedPhrase(snapshot, ppq);
 
     for (std::size_t voice = 0; voice < sounding.size(); ++voice)
     {

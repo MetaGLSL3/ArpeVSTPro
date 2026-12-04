@@ -29,6 +29,7 @@ public:
     static constexpr int kMaxVisualEvents = 512;
     static constexpr int kMaxLeadEvents = 256;
     static constexpr double kAnchorToleranceBeats = 0.01;
+    static constexpr double kPlanLookaheadBeats = 8.0;
 
     using VisualEvents = FixedVector<NoteVisualEvent, kMaxVisualEvents>;
 
@@ -105,6 +106,8 @@ private:
     void releaseVoices(double ppq, const BlockTiming& timing, MidiNoteMessages& output) noexcept;
     void clearHeldVoices() noexcept;
     void recordVisual(const NoteEvent& event) noexcept;
+    void recordLeads(const LeadEvent* leads, int count) noexcept;
+    void fillPlannedPhrase(ChordVoiceSnapshot& snapshot, double ppq) const noexcept;
     double tempo() const noexcept;
 
     TransportClock clock;
@@ -120,6 +123,7 @@ private:
     ProgramChangeSender programSender;
     Chord improvChord{};
     bool hasImprovChord = false;
+    bool improvActive = false;
     std::int64_t improvSample = 0;
     std::int64_t anchorSample = 0;
     double anchorPpq = 0.0;

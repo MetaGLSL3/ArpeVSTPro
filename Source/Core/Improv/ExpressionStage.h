@@ -40,6 +40,19 @@ public:
     void flush(std::int64_t blockStart, Events& output) noexcept;
     const InteractionStage& interactionStage() const noexcept { return interaction; }
 
+    template <typename Visit>
+    void visitPlanned(double fromPpq, double toPpq, Visit&& visit) const noexcept
+    {
+        for (std::size_t index = 0; index < plans.size(); ++index)
+        {
+            if (!used[index] || !plans[index].valid)
+                continue;
+            for (const PlannedNote& note : plans[index].notes)
+                if (!note.ghost && note.ppq >= fromPpq && note.ppq < toPpq)
+                    visit(note);
+        }
+    }
+
     static int bendValue(double semitones, int bendRange) noexcept;
     static double swungPpq(double ppq, double swing) noexcept;
 

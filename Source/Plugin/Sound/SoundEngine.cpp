@@ -175,8 +175,13 @@ void SoundEngine::renderSpan(int start, int end) noexcept
         const MixTargets targets = hasOwnOutput(part) ? MixTargets{partLeft[part].data(), partRight[part].data(),
                                                                    reverbSend.data(), delaySend.data()}
                                                       : mainTargets;
-        slot.voice.render(mixes[part].gains, targets, start, end);
+        blockPeaks[part] = std::max(blockPeaks[part], slot.voice.render(mixes[part].gains, targets, start, end));
     }
+}
+
+float SoundEngine::takeLevel(PartId part) noexcept
+{
+    return levels[indexOf(part)].exchange(0.0f, std::memory_order_relaxed);
 }
 
 void SoundEngine::clearSlice() noexcept
@@ -266,6 +271,18 @@ void SoundEngine::render(juce::AudioBuffer<float>& buffer, const MidiNoteMessage
         effects.process(reverbSend.data(), delaySend.data(), left.data(), right.data(), length);
         writeSlice(buffer, sliceStart, length);
         writeParts(buffer, sliceStart, length);
+    }
+    publishLevels();
+}
+
+void SoundEngine::publishLevels() noexcept
+{
+    for (std::size_t part = 0; part < blockPeaks.size(); ++part)
+    {
+        const float peak = std::tanh(blockPeaks[part] * masterGain);
+        if (peak > levels[part].load(std::memory_order_relaxed))
+            levels[part].store(peak, std::memory_order_relaxed);
+        blockPeaks[part] = 0.0f;
     }
 }
 }

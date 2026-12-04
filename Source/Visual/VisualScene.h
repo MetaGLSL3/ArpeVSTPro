@@ -105,12 +105,19 @@ class VisualScene
 {
 public:
     static constexpr int kTrailCapacity = 1024;
-    static constexpr int kGlowCapacity = 512;
+    static constexpr int kGlowCapacity = 2048;
     static constexpr int kCometSlices = 4;
-    static constexpr int kPathCapacity = kMaxVoices * kTrailCapacity + kMaxVoices * kMaxWaypoints + kGlowCapacity +
-                                         kGlowCapacity * kCometSlices + 1;
-    static constexpr int kNodeCapacity = kMaxVoices * 2 + kGlowCapacity * 3;
-    static constexpr int kCommandCapacity = 16;
+    static constexpr int kGlowPathKinds = 5;
+    static constexpr int kGlowNodeKinds = 5;
+    static constexpr int kPathCapacity = kMaxVoices * kTrailCapacity + kMaxVoices * kMaxWaypoints +
+                                         kGlowCapacity * (kGlowPathKinds + kCometSlices) + kMaxPlannedNotes + 1;
+    static constexpr int kNodeCapacity = kMaxVoices * 2 + kGlowCapacity * kGlowNodeKinds + kMaxPlannedNotes * 2;
+    static constexpr int kCommandCapacity = 32;
+    static constexpr int kBassLowestNote = 28;
+    static constexpr int kBassHighestNote = 60;
+    static constexpr float kBassLaneFraction = 0.14f;
+    static constexpr float kDrumLaneFraction = 0.06f;
+    static constexpr double kAnswerWindowBeats = 8.0;
     static constexpr double kJumpToleranceBeats = 0.5;
     static constexpr float kNodeGlowExtent = 3.0f;
 
@@ -125,6 +132,8 @@ public:
     const GridState& grid() const noexcept { return gridState; }
     int trailSize(int voice) const noexcept { return trails[static_cast<std::size_t>(voice)].size(); }
     int glowSize() const noexcept { return glows.size(); }
+    float bassLaneY(int note, const ViewTransform& transform) const noexcept;
+    float drumLaneBottom(const ViewTransform& transform) const noexcept;
 
 private:
     void recordTrails(const ChordVoiceSnapshot& snapshot, double playhead) noexcept;
@@ -135,6 +144,10 @@ private:
     void addChordNodes(const ChordVoiceSnapshot& snapshot, const ViewTransform& transform, float pixelScale) noexcept;
     void addArpeggio(const ViewTransform& transform, float pixelScale) noexcept;
     void addImprovisation(const ViewTransform& transform, float pixelScale) noexcept;
+    void addBand(const ViewTransform& transform, float pixelScale) noexcept;
+    void addPlannedPhrase(const ChordVoiceSnapshot& snapshot, const ViewTransform& transform,
+                          float pixelScale) noexcept;
+    void addInteraction(const ViewTransform& transform, float pixelScale) noexcept;
     void addPlayhead(const ViewTransform& transform, float pixelScale) noexcept;
     void addGlows(const ViewTransform& transform, float pixelScale) noexcept;
 

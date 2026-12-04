@@ -14,6 +14,7 @@ namespace
 constexpr int kHeaderHeight = 72;
 constexpr int kControlWidth = 300;
 constexpr int kChordStripHeight = 48;
+constexpr int kLegendWidth = 420;
 constexpr int kRulerWidth = 56;
 constexpr int kStageHeight = 480;
 constexpr int kVoicePathHeight = 88;
@@ -30,7 +31,10 @@ constexpr float kNoValue = 0.0f;
 
 const juce::Rectangle<int> PluginEditor::headerArea{0, 0, kDefaultWidth, kHeaderHeight};
 const juce::Rectangle<int> PluginEditor::controlArea{0, kHeaderHeight, kControlWidth, kDefaultHeight - kHeaderHeight};
-const juce::Rectangle<int> PluginEditor::chordStripArea{kControlWidth, kHeaderHeight, kMainWidth, kChordStripHeight};
+const juce::Rectangle<int> PluginEditor::chordStripArea{kControlWidth, kHeaderHeight, kMainWidth - kLegendWidth,
+                                                       kChordStripHeight};
+const juce::Rectangle<int> PluginEditor::legendArea{PluginEditor::kDefaultWidth - kLegendWidth, kHeaderHeight,
+                                                    kLegendWidth, kChordStripHeight};
 const juce::Rectangle<int> PluginEditor::rulerArea{kControlWidth, kStageTop, kRulerWidth, kStageHeight};
 const juce::Rectangle<int> PluginEditor::canvasArea{kCanvasLeft, kStageTop, kCanvasWidth, kStageHeight};
 const juce::Rectangle<int> PluginEditor::voicePathArea{kControlWidth, kVoicePathTop, kMainWidth, kVoicePathHeight};
@@ -58,12 +62,14 @@ PluginEditor::PluginEditor(PluginProcessor& processor)
     header.setBounds(headerArea);
     controls.setBounds(controlArea);
     chords.setBounds(chordStripArea);
+    legend.setBounds(legendArea);
     ruler.setBounds(rulerArea);
     voicePaths.setBounds(voicePathArea);
     progression.setBounds(progressionArea);
     canvas.setBounds(canvasArea);
     for (juce::Component* child : {static_cast<juce::Component*>(&header), static_cast<juce::Component*>(&controls),
-                                   static_cast<juce::Component*>(&chords), static_cast<juce::Component*>(&ruler),
+                                   static_cast<juce::Component*>(&chords), static_cast<juce::Component*>(&legend),
+                                   static_cast<juce::Component*>(&ruler),
                                    static_cast<juce::Component*>(&voicePaths),
                                    static_cast<juce::Component*>(&progression),
                                    static_cast<juce::Component*>(&canvas)})
@@ -195,6 +201,7 @@ void PluginEditor::refresh()
                  latest.voiceCount > 0 ? latest.currentChordMask : std::uint16_t{0});
     voicePaths.update(latest, settings.voicing.voiceCount);
     progression.refreshFromProcessor();
+    legend.update(PartLegend::describe(audioProcessor));
     canvas.setRenderingActive(isShowing());
 }
 

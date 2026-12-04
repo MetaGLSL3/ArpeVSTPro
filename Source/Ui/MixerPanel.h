@@ -9,6 +9,7 @@
 
 #include "Core/Parts/PartId.h"
 #include "Plugin/Parameters.h"
+#include "Ui/PartLegend.h"
 
 namespace arpe
 {
@@ -69,6 +70,7 @@ public:
 
     static juce::StringArray columnTitles();
     juce::Component* controlFor(PartField field) noexcept;
+    LevelMeter& levelMeter() noexcept { return *meter; }
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -84,6 +86,7 @@ private:
     PartId part;
     MetalLookAndFeel& lookAndFeel;
     juce::Label name;
+    std::unique_ptr<LevelMeter> meter;
     std::vector<std::pair<PartField, juce::Component*>> columns;
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;

@@ -1,5 +1,6 @@
 #include "Ui/MixerPanel.h"
 
+#include "Plugin/PluginProcessor.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/ParameterControl.h"
 
@@ -45,12 +46,16 @@ constexpr std::array<Column, 14> kColumns{{
     {PartField::Delay, "Delay", 84},
 }};
 
+constexpr int kMeterWidth = 84;
+constexpr int kMeterHeight = 10;
+const char* const kMeterTitle = "Meter";
+
 int totalWidth() noexcept
 {
     int width = kPadding * 2 + kSwatchWidth + kColumnGap + kNameWidth;
     for (const Column& column : kColumns)
         width += kColumnGap + column.width;
-    return width;
+    return width + kColumnGap + kMeterWidth;
 }
 
 juce::String partName(PartId part);
@@ -169,6 +174,12 @@ void ProgramBrowser::returnKeyPressed(int row)
 MixerRow::MixerRow(juce::AudioProcessorValueTreeState& state, PartId partId, MetalLookAndFeel& theme)
     : part(partId), lookAndFeel(theme)
 {
+    auto* processor = dynamic_cast<PluginProcessor*>(&state.processor);
+    meter = std::make_unique<LevelMeter>(Palette::parts[indexOf(part)], [processor, partId] {
+        return processor != nullptr ? processor->takePartLevel(partId) : 0.0f;
+    });
+    meter->setComponentID("meter" + partName(part));
+    addAndMakeVisible(*meter);
     name.setText(partName(part), juce::dontSendNotification);
     name.setFont(juce::Font(juce::FontOptions(kNameFontHeight, juce::Font::bold)));
     name.setColour(juce::Label::textColourId, Palette::steelLight);
@@ -306,6 +317,8 @@ void MixerRow::resized()
         area.removeFromLeft(kColumnGap);
         columns[index].second->setBounds(area.removeFromLeft(kColumns[index].width));
     }
+    area.removeFromLeft(kColumnGap);
+    meter->setBounds(area.removeFromLeft(kMeterWidth).withSizeKeepingCentre(kMeterWidth, kMeterHeight));
 }
 
 MixerPanel::MixerPanel(juce::AudioProcessorValueTreeState& state, MetalLookAndFeel& theme) : lookAndFeel(theme)
@@ -342,6 +355,7 @@ void MixerPanel::paint(juce::Graphics& g)
         g.drawText(column.title, x, kPadding, column.width, kHeaderHeight, juce::Justification::centredLeft);
         x += column.width;
     }
+    g.drawText(kMeterTitle, x + kColumnGap, kPadding, kMeterWidth, kHeaderHeight, juce::Justification::centredLeft);
 }
 
 void MixerPanel::resized()
