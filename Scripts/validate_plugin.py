@@ -69,13 +69,15 @@ def run_validator():
     return run([VALIDATOR, PLUGIN])
 
 
-def run_pluginval():
+def run_pluginval(skip_gui_tests):
+    options = ["--skip-gui-tests"] if skip_gui_tests else []
     return run(
         [
             PLUGINVAL,
             "--strictness-level",
             STRICTNESS_LEVEL,
             "--validate-in-process",
+            *options,
             "--vst3validator",
             VALIDATOR,
             "--output-dir",
@@ -89,6 +91,7 @@ def run_pluginval():
 def main():
     parser = argparse.ArgumentParser(description="Validate the ArpeVST Pro VST3 with the Steinberg validator and pluginval")
     parser.add_argument("--vst3-sdk", default=os.environ.get(SDK_ENVIRONMENT), help="Path to the VST3 SDK sources")
+    parser.add_argument("--skip-gui-tests", action="store_true", help="Skip the pluginval editor tests")
     arguments = parser.parse_args()
 
     if not PLUGIN.exists():
@@ -102,7 +105,7 @@ def main():
         ("build validator", lambda: build_validator(arguments.vst3_sdk)),
         ("fetch pluginval", fetch_pluginval),
         ("Steinberg validator", run_validator),
-        ("pluginval", run_pluginval),
+        ("pluginval", lambda: run_pluginval(arguments.skip_gui_tests)),
     ]
     for name, step in steps:
         if step() != SUCCESS:

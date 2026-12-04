@@ -11,6 +11,7 @@
 #include "Core/Performance/EventScheduler.h"
 #include "Core/Improv/ImprovEngine.h"
 #include "Core/Improv/ImprovSettings.h"
+#include "Core/Performance/NoteStreamGuard.h"
 #include "Core/Performance/NoteTracker.h"
 #include "Core/Snapshot/ChordVoiceSnapshot.h"
 #include "Core/Snapshot/NoteVisualEvent.h"
@@ -61,6 +62,10 @@ public:
     static int channelOf(const EngineSettings& settings, PartId part, int voice) noexcept;
 
 private:
+    void processNotes(const EngineSettings& settings, const HostTransport& host, int numSamples,
+                      std::size_t messageBudget, MidiNoteMessages& output) noexcept;
+    void releaseNotes(int sampleOffset, MidiNoteMessages& output) noexcept;
+
     enum class ActionKind : std::uint8_t
     {
         Release,
@@ -130,6 +135,7 @@ private:
     double anchorSamplesPerQuarter = 0.0;
     bool anchored = false;
     EventScheduler scheduler;
+    NoteStreamGuard stream;
     ClockBlock clockBlock{};
     FixedVector<Action, kMaxActions> actions;
     std::array<HeldVoice, kMaxVoices> heldVoices{};

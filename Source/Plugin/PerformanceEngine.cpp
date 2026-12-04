@@ -113,6 +113,13 @@ void PerformanceEngine::clearHeldVoices() noexcept
 
 void PerformanceEngine::releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept
 {
+    const std::size_t first = output.size();
+    releaseNotes(sampleOffset, output);
+    stream.apply(output, first);
+}
+
+void PerformanceEngine::releaseNotes(int sampleOffset, MidiNoteMessages& output) noexcept
+{
     scheduler.releaseAll(sampleOffset, output);
     clearHeldVoices();
     restartImprovisation();
@@ -144,6 +151,14 @@ void PerformanceEngine::applySettings(const EngineSettings& settings) noexcept
 void PerformanceEngine::process(const EngineSettings& settings, const HostTransport& host, int numSamples,
                                 std::size_t messageBudget, MidiNoteMessages& output) noexcept
 {
+    const std::size_t first = output.size();
+    processNotes(settings, host, numSamples, messageBudget, output);
+    stream.apply(output, first);
+}
+
+void PerformanceEngine::processNotes(const EngineSettings& settings, const HostTransport& host, int numSamples,
+                                     std::size_t messageBudget, MidiNoteMessages& output) noexcept
+{
     scheduler.setMessageBudget(messageBudget);
     controls.clear();
     programs.clear();
@@ -159,7 +174,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
 
     if (releaseRequested)
     {
-        releaseAll(0, output);
+        releaseNotes(0, output);
         releaseRequested = false;
     }
 
@@ -173,7 +188,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
     const bool stopped = wasPlaying && !clockBlock.isPlaying;
     if (clockBlock.didJump || stopped)
     {
-        releaseAll(0, output);
+        releaseNotes(0, output);
     }
     wasPlaying = clockBlock.isPlaying;
 
@@ -190,7 +205,7 @@ void PerformanceEngine::process(const EngineSettings& settings, const HostTransp
     {
         const auto& segment = clockBlock.segments[static_cast<std::size_t>(index)];
         if (index > 0)
-            releaseAll(segment.sampleStart, output);
+            releaseNotes(segment.sampleStart, output);
         processSegment(settings, segment, clockBlock.samplesPerQuarter, output);
         renderImprovisation(settings, segment, clockBlock.samplesPerQuarter, output);
     }

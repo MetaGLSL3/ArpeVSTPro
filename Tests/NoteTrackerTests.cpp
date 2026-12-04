@@ -4,6 +4,7 @@
 
 #include "Core/Constants.h"
 #include "Core/Performance/EventScheduler.h"
+#include "Core/Performance/NoteStreamGuard.h"
 #include "Core/Performance/NoteTracker.h"
 
 namespace
@@ -42,6 +43,76 @@ TEST_CASE("retrigger emits note-off then note-on at the same offset", "[tracker]
 
     tracker.noteOff(50, 3, 60, output);
     CHECK(output.size() == 4);
+}
+
+TEST_CASE("the stream guard orders a block and keeps every note on and off paired", "[tracker][guard]")
+{
+    constexpr int kChannel = 1;
+    constexpr int kNote = 72;
+    auto guard = std::make_unique<arpe::NoteStreamGuard>();
+    auto block = std::make_unique<arpe::MidiNoteMessages>();
+    block->push_back({100, kChannel, kNote, 90, true, arpe::PartId::Arp});
+    block->push_back({50, kChannel, kNote, 0, false, arpe::PartId::Improv});
+    block->push_back({50, kChannel, kNote, 80, true, arpe::PartId::Improv});
+    block->push_back({300, kChannel, kNote, 0, false, arpe::PartId::Improv});
+    block->push_back({400, kChannel, kNote, 0, false, arpe::PartId::Arp});
+    guard->apply(*block, 0);
+
+    REQUIRE(block->size() == 4);
+    const auto& messages = *block;
+    CHECK((messages[0].sampleOffset == 50 && messages[0].isNoteOn));
+    CHECK((messages[1].sampleOffset == 100 && !messages[1].isNoteOn));
+    CHECK((messages[2].sampleOffset == 100 && messages[2].isNoteOn));
+    CHECK((messages[3].sampleOffset == 300 && !messages[3].isNoteOn));
+    CHECK_FALSE(guard->isSounding(kChannel, kNote));
+
+    block->clear();
+    block->push_back({10, kChannel, kNote, 0, false, arpe::PartId::Arp});
+    guard->apply(*block, 0);
+    CHECK(block->size() == 0);
+}
+
+TEST_CASE("the stream guard never emits a note of zero length", "[tracker][guard]")
+{
+    constexpr int kChannel = 3;
+    constexpr int kNote = 65;
+    auto guard = std::make_unique<arpe::NoteStreamGuard>();
+    auto block = std::make_unique<arpe::MidiNoteMessages>();
+    block->push_back({200, kChannel, kNote, 90, true, arpe::PartId::Voices});
+    block->push_back({200, kChannel, kNote, 0, false, arpe::PartId::Voices});
+    block->push_back({200, kChannel, kNote, 90, true, arpe::PartId::Voices});
+    block->push_back({400, kChannel, kNote, 0, false, arpe::PartId::Voices});
+    guard->apply(*block, 0);
+
+    REQUIRE(block->size() == 2);
+    CHECK(((*block)[0].isNoteOn && (*block)[0].sampleOffset == 200));
+    CHECK((!(*block)[1].isNoteOn && (*block)[1].sampleOffset == 400));
+    CHECK_FALSE(guard->isSounding(kChannel, kNote));
+
+    block->clear();
+    block->push_back({10, kChannel, kNote, 90, true, arpe::PartId::Voices});
+    block->push_back({10, kChannel, kNote, 90, true, arpe::PartId::Arp});
+    guard->apply(*block, 0);
+    CHECK(block->size() == 1);
+    CHECK(guard->isSounding(kChannel, kNote));
+}
+
+TEST_CASE("the stream guard leaves a consistent block untouched", "[tracker][guard]")
+{
+    auto guard = std::make_unique<arpe::NoteStreamGuard>();
+    auto block = std::make_unique<arpe::MidiNoteMessages>();
+    block->push_back({0, 2, 60, 0, false, arpe::PartId::Voices});
+    block->push_back({10, 1, 60, 100, true, arpe::PartId::Voices});
+    block->push_back({20, 1, 60, 0, false, arpe::PartId::Voices});
+    block->push_back({20, 1, 60, 100, true, arpe::PartId::Voices});
+    block->push_back({30, 1, 64, 100, true, arpe::PartId::Arp});
+    guard->apply(*block, 1);
+
+    REQUIRE(block->size() == 5);
+    CHECK((*block)[0].channel == 2);
+    CHECK((*block)[3].isNoteOn);
+    CHECK(guard->isSounding(1, 60));
+    CHECK(guard->isSounding(1, 64));
 }
 
 TEST_CASE("release all silences every channel", "[tracker]")

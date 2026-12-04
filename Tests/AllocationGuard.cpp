@@ -1,5 +1,7 @@
 #include "AllocationGuard.h"
 
+#include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <malloc.h>
 #include <new>
@@ -8,6 +10,39 @@ namespace
 {
 thread_local int guardDepth = 0;
 thread_local std::size_t guardedAllocations = 0;
+std::atomic<std::int64_t> liveHeapBytes{0};
+constexpr std::size_t kNoOffset = 0;
+
+void* counted(void* memory) noexcept
+{
+    if (memory != nullptr)
+        liveHeapBytes += static_cast<std::int64_t>(_msize(memory));
+    return memory;
+}
+
+void* countedAligned(void* memory, std::align_val_t alignment) noexcept
+{
+    if (memory != nullptr)
+        liveHeapBytes += static_cast<std::int64_t>(
+            _aligned_msize(memory, static_cast<std::size_t>(alignment), kNoOffset));
+    return memory;
+}
+
+void release(void* memory) noexcept
+{
+    if (memory == nullptr)
+        return;
+    liveHeapBytes -= static_cast<std::int64_t>(_msize(memory));
+    std::free(memory);
+}
+
+void releaseAligned(void* memory, std::align_val_t alignment) noexcept
+{
+    if (memory == nullptr)
+        return;
+    liveHeapBytes -= static_cast<std::int64_t>(_aligned_msize(memory, static_cast<std::size_t>(alignment), kNoOffset));
+    _aligned_free(memory);
+}
 
 void noteAllocation() noexcept
 {
@@ -18,7 +53,7 @@ void noteAllocation() noexcept
 void* allocate(std::size_t size)
 {
     noteAllocation();
-    if (void* memory = std::malloc(size == 0 ? 1 : size))
+    if (void* memory = counted(std::malloc(size == 0 ? 1 : size)))
         return memory;
     throw std::bad_alloc{};
 }
@@ -26,7 +61,8 @@ void* allocate(std::size_t size)
 void* allocateAligned(std::size_t size, std::align_val_t alignment)
 {
     noteAllocation();
-    if (void* memory = _aligned_malloc(size == 0 ? 1 : size, static_cast<std::size_t>(alignment)))
+    if (void* memory = countedAligned(_aligned_malloc(size == 0 ? 1 : size, static_cast<std::size_t>(alignment)),
+                                      alignment))
         return memory;
     throw std::bad_alloc{};
 }
@@ -34,13 +70,13 @@ void* allocateAligned(std::size_t size, std::align_val_t alignment)
 void* allocateNoThrow(std::size_t size) noexcept
 {
     noteAllocation();
-    return std::malloc(size == 0 ? 1 : size);
+    return counted(std::malloc(size == 0 ? 1 : size));
 }
 
 void* allocateAlignedNoThrow(std::size_t size, std::align_val_t alignment) noexcept
 {
     noteAllocation();
-    return _aligned_malloc(size == 0 ? 1 : size, static_cast<std::size_t>(alignment));
+    return countedAligned(_aligned_malloc(size == 0 ? 1 : size, static_cast<std::size_t>(alignment)), alignment);
 }
 }
 
@@ -59,6 +95,11 @@ AllocationGuard::~AllocationGuard()
 std::size_t AllocationGuard::allocations() noexcept
 {
     return guardedAllocations;
+}
+
+std::int64_t AllocationGuard::liveBytes() noexcept
+{
+    return liveHeapBytes.load();
 }
 
 void AllocationGuard::resetCount() noexcept
@@ -109,60 +150,60 @@ void* operator new[](std::size_t size, std::align_val_t alignment, const std::no
 
 void operator delete(void* memory) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete[](void* memory) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete(void* memory, std::size_t) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete[](void* memory, std::size_t) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete(void* memory, const std::nothrow_t&) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete[](void* memory, const std::nothrow_t&) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
-void operator delete(void* memory, std::align_val_t) noexcept
+void operator delete(void* memory, std::align_val_t alignment) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }
 
-void operator delete[](void* memory, std::align_val_t) noexcept
+void operator delete[](void* memory, std::align_val_t alignment) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }
 
-void operator delete(void* memory, std::size_t, std::align_val_t) noexcept
+void operator delete(void* memory, std::size_t, std::align_val_t alignment) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }
 
-void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
+void operator delete[](void* memory, std::size_t, std::align_val_t alignment) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }
 
-void operator delete(void* memory, std::align_val_t, const std::nothrow_t&) noexcept
+void operator delete(void* memory, std::align_val_t alignment, const std::nothrow_t&) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }
 
-void operator delete[](void* memory, std::align_val_t, const std::nothrow_t&) noexcept
+void operator delete[](void* memory, std::align_val_t alignment, const std::nothrow_t&) noexcept
 {
-    _aligned_free(memory);
+    releaseAligned(memory, alignment);
 }

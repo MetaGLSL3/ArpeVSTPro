@@ -331,3 +331,42 @@ TEST_CASE("ten thousand random xml trees never crash setStateInformation", "[sta
     rig.runSeconds(kPlaySeconds);
     CHECK_NOTHROW(stateBlock(*rig.processor));
 }
+
+TEST_CASE("random schema 1 states always load into schema 2 without a crash", "[state][migration][fuzz]")
+{
+    constexpr int kMigrationCases = 3000;
+    constexpr int kCheckBlock = 256;
+    constexpr int kParameterMutations = 6;
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const auto fixture = juce::XmlDocument::parse(schemaOnePreset());
+    REQUIRE(fixture != nullptr);
+
+    arpetest::PluginRig rig{kCheckBlock};
+    juce::Random random{static_cast<juce::int64>(kFuzzSeed + 1)};
+    int migrated = 0;
+    for (int iteration = 0; iteration < kMigrationCases; ++iteration)
+    {
+        auto tree = mutated(*fixture, random);
+        if (auto* stored = tree->getChildByName("Parameters"))
+            for (int change = random.nextInt(kParameterMutations + 1); change > 0; --change)
+                if (auto* element = stored->getChildElement(random.nextInt(std::max(1, stored->getNumChildElements()))))
+                    element->setAttribute(random.nextBool() ? "value" : "id", pick(attributeValues(), random));
+        tree->setAttribute("schema", "1");
+
+        const bool accepted = arpe::StateSerializer::fromXml(*tree, kParametersType).has_value();
+        load(*rig.processor, binaryOf(*tree));
+        migrated += accepted ? 1 : 0;
+
+        const auto saved = stateBlock(*rig.processor);
+        const auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+        REQUIRE(xml != nullptr);
+        CHECK(xml->getStringAttribute("schema") == "2");
+        for (auto* parameter : rig.processor->getParameters())
+        {
+            const float value = parameter->getValue();
+            CHECK((value >= 0.0f && value <= 1.0f));
+        }
+        rig.process(kCheckBlock);
+    }
+    CHECK(migrated > kMigrationCases / 4);
+}

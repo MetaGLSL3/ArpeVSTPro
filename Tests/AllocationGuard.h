@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace arpe::testing
 {
@@ -15,5 +16,6 @@ public:
 
     static std::size_t allocations() noexcept;
     static void resetCount() noexcept;
+    static std::int64_t liveBytes() noexcept;
 };
 }

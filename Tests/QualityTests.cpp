@@ -9,6 +9,7 @@
 
 #include <juce_opengl/juce_opengl.h>
 
+#include "AllocationGuard.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/StateSerializer.h"
@@ -17,7 +18,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <psapi.h>
 #include <tlhelp32.h>
 
 namespace
@@ -32,8 +32,12 @@ constexpr double kSoakHours = 8.0;
 constexpr double kSecondsPerHour = 3600.0;
 constexpr int kSoakBlock = 512;
 constexpr double kSettingsChangeSeconds = 600.0;
-constexpr std::int64_t kMaximumMemoryGrowthBytes = 1 << 20;
+constexpr std::int64_t kMaximumMemoryGrowthBytes = 64 * 1024;
 constexpr int kInstanceCount = 8;
+constexpr int kSmallBlock = 64;
+constexpr double kDenseBenchmarkSeconds = 10.0;
+constexpr double kMaximumDenseShare = 0.15;
+constexpr double kMaximumEightInstanceShare = 0.60;
 
 using EventKey = std::tuple<std::int64_t, bool, int, int, int>;
 
@@ -66,12 +70,45 @@ void setHeavySettings(arpe::PluginProcessor& processor)
     setParameter(processor, Ids::rest, 0.0f);
 }
 
-std::int64_t privateBytes()
+void setDenseBand(PluginRig& rig)
 {
-    PROCESS_MEMORY_COUNTERS_EX counters{};
-    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
-                         sizeof(counters));
-    return static_cast<std::int64_t>(counters.PrivateUsage);
+    rig.set(Ids::improvOn, 1.0f);
+    rig.set(Ids::density, 100.0f);
+    rig.set(Ids::rest, 0.0f);
+    rig.set(Ids::arpRate, 5.0f);
+    rig.set(Ids::compDensity, 100.0f);
+    rig.set(Ids::drumComplexity, 100.0f);
+    rig.set(Ids::voiceCount, 8.0f);
+    for (int part = 0; part < arpe::kPartCount; ++part)
+    {
+        const auto id = static_cast<arpe::PartId>(part);
+        rig.set(arpe::ParameterIds::part(id, arpe::PartField::Enabled), 1.0f);
+        rig.set(arpe::ParameterIds::part(id, arpe::PartField::Delay), 30.0f);
+        rig.set(arpe::ParameterIds::part(id, arpe::PartField::Reverb), 30.0f);
+    }
+}
+
+double realTimeShare(std::vector<std::unique_ptr<PluginRig>>& rigs, double seconds)
+{
+    const int blocks = static_cast<int>(seconds * kSampleRate / kSmallBlock);
+    const auto start = juce::Time::getHighResolutionTicks();
+    for (int block = 0; block < blocks; ++block)
+        for (auto& rig : rigs)
+            rig->process(kSmallBlock);
+    const double elapsed = juce::Time::highResolutionTicksToSeconds(juce::Time::getHighResolutionTicks() - start);
+    return elapsed / (static_cast<double>(blocks) * kSmallBlock / kSampleRate);
+}
+
+std::vector<std::unique_ptr<PluginRig>> denseRigs(int count)
+{
+    std::vector<std::unique_ptr<PluginRig>> rigs;
+    for (int instance = 0; instance < count; ++instance)
+    {
+        rigs.push_back(std::make_unique<PluginRig>(kSmallBlock, kSampleRate));
+        setDenseBand(*rigs.back());
+        rigs.back()->runSeconds(1.0);
+    }
+    return rigs;
 }
 
 int threadCount()
@@ -197,6 +234,29 @@ TEST_CASE("MIDI processing stays under 3 percent of real time at 48 kHz and 128 
     CHECK(share < kMaximumRealTimeShare);
 }
 
+TEST_CASE("all parts dense with internal sound stay under 15 percent of real time at 48 kHz and 64 samples",
+          "[quality][benchmark]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto rigs = denseRigs(1);
+    const double share = realTimeShare(rigs, kDenseBenchmarkSeconds);
+    INFO("real-time share " << share * 100.0 << " %");
+    CHECK(rigs.front()->peak > 0.0f);
+    CHECK(share <= kMaximumDenseShare);
+}
+
+TEST_CASE("eight dense instances together stay under 60 percent of real time at 48 kHz and 64 samples",
+          "[quality][benchmark]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    auto rigs = denseRigs(kInstanceCount);
+    const double share = realTimeShare(rigs, kDenseBenchmarkSeconds);
+    INFO("real-time share of eight instances " << share * 100.0 << " %");
+    for (const auto& rig : rigs)
+        CHECK(rig->peak > 0.0f);
+    CHECK(share <= kMaximumEightInstanceShare);
+}
+
 TEST_CASE("eight simulated hours leave no hanging note and no memory growth", "[quality][soak]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
@@ -204,6 +264,9 @@ TEST_CASE("eight simulated hours leave no hanging note and no memory growth", "[
     auto& processor = *harness.processor;
     setParameter(processor, Ids::play, 1.0f);
     setParameter(processor, Ids::synthOn, 0.0f);
+    setParameter(processor, Ids::improvOn, 1.0f);
+    for (const auto part : {arpe::PartId::Bass, arpe::PartId::Comp, arpe::PartId::Drums})
+        setParameter(processor, arpe::ParameterIds::part(part, arpe::PartField::Enabled), 1.0f);
 
     const auto blocksPerHour = static_cast<std::int64_t>(kSecondsPerHour * kSampleRate / kSoakBlock);
     const auto totalBlocks = static_cast<std::int64_t>(kSoakHours) * blocksPerHour;
@@ -222,6 +285,8 @@ TEST_CASE("eight simulated hours leave no hanging note and no memory growth", "[
             setParameter(processor, Ids::voiceCount, static_cast<float>(3 + change % 6));
             setParameter(processor, Ids::arpMode, static_cast<float>(change % 10));
             setParameter(processor, Ids::improvRate, static_cast<float>(change % 9));
+            setParameter(processor, Ids::improvStyle, static_cast<float>(change % 12));
+            setParameter(processor, Ids::improvInteraction, static_cast<float>(change % 5));
             setParameter(processor, Ids::play, 0.0f);
             harness.block();
             ++stops;
@@ -231,12 +296,12 @@ TEST_CASE("eight simulated hours leave no hanging note and no memory growth", "[
 
         harness.block();
         if (block == blocksPerHour)
-            memoryAfterFirstHour = privateBytes();
+            memoryAfterFirstHour = arpe::testing::AllocationGuard::liveBytes();
     }
 
     setParameter(processor, Ids::play, 0.0f);
     harness.block();
-    const std::int64_t growth = privateBytes() - memoryAfterFirstHour;
+    const std::int64_t growth = arpe::testing::AllocationGuard::liveBytes() - memoryAfterFirstHour;
 
     INFO("memory growth " << growth << " bytes over " << stops << " stops, " << totalBlocks << " blocks, "
                            << harness.balance.noteOns << " note-ons");

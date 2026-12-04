@@ -22,16 +22,22 @@ jobs:
       - name: Build
         run: cmake --build --preset release --parallel 4
       - name: Test
-        run: ctest --preset release --output-on-failure
+        run: ctest --preset release --output-on-failure -LE "soak|benchmark"
+      - name: VST3 SDK
+        run: git clone --depth 1 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git build/vst3sdk-src
       - name: Validate VST3
-        shell: pwsh
-        run: |
-          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
-          Expand-Archive pluginval.zip -DestinationPath pluginval
-          $plugin = (Resolve-Path "build/release/ArpeVSTPro_artefacts/Release/VST3/ArpeVST Pro.vst3").Path
-          $process = Start-Process pluginval/pluginval.exe -ArgumentList "--strictness-level 10 --skip-gui-tests --validate `"$plugin`"" -Wait -PassThru -NoNewWindow
-          exit $process.ExitCode
+        run: python Scripts/validate_plugin.py --vst3-sdk build/vst3sdk-src --skip-gui-tests
       - uses: actions/upload-artifact@v4
         with:
           name: ArpeVSTPro-Windows
           path: build/release/ArpeVSTPro_artefacts/Release
+  sanitizer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset asan
+      - name: Build
+        run: cmake --build --preset asan --target ArpeTests --parallel 4
+      - name: Test
+        run: ctest --preset asan --output-on-failure -LE "soak|benchmark"

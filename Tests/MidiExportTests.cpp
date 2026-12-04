@@ -176,6 +176,36 @@ TEST_CASE("the MIDI export reads back with its tracks, tempo, meter, markers and
     CHECK(sameNotes(exported, played));
 }
 
+TEST_CASE("offline export equals the real-time output for every corpus progression", "[midi][export][determinism]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    constexpr int kRealTimeBlock = 128;
+    constexpr int kChoruses = 1;
+    constexpr double kTailSeconds = 0.1;
+
+    juce::StringArray corpus;
+    juce::File{ARPE_IMPROV_CORPUS}.readLines(corpus);
+    corpus.removeEmptyStrings();
+    REQUIRE(!corpus.isEmpty());
+    for (const auto& line : corpus)
+    {
+        const auto text = line.fromFirstOccurrenceOf("|", false, false);
+        INFO(line.toStdString());
+        PluginRig rig{kRealTimeBlock, kRate};
+        configure(rig);
+        REQUIRE(rig.processor->setProgressionText(text));
+
+        const auto score = arpe::MidiExport::render(stateOf(*rig.processor), kChoruses);
+        const auto file = readBack(arpe::MidiFileExporter::build(score));
+        const auto endTick = static_cast<int>(score.endPpq * kTicks);
+        rig.runSeconds(score.endPpq * kSamplesPerQuarter / kRate + kTailSeconds);
+
+        const auto exported = notesOf(file, endTick);
+        CHECK_FALSE(exported.empty());
+        CHECK(sameNotes(exported, notesOf(rig, endTick)));
+    }
+}
+
 TEST_CASE("the MIDI export is identical across runs with a locked seed", "[midi][export]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

@@ -25,6 +25,7 @@ public:
     }
 
     void clear() noexcept { count = 0; }
+    void truncate(std::size_t newSize) noexcept { count = newSize < count ? newSize : count; }
 
     T& operator[](std::size_t index) noexcept { return items[index]; }
     const T& operator[](std::size_t index) const noexcept { return items[index]; }

@@ -14,6 +14,7 @@ add_compile_options(/utf-8)
 
 option(ARPE_SANITIZE_ADDRESS "Build with AddressSanitizer" OFF)
 if(ARPE_SANITIZE_ADDRESS)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
     add_compile_options(/fsanitize=address /Zi)
     add_link_options(/INCREMENTAL:NO /DEBUG)
     foreach(flags CMAKE_C_FLAGS_DEBUG CMAKE_CXX_FLAGS_DEBUG)

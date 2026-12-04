@@ -242,6 +242,7 @@ TEST_CASE("building the band scene never allocates", "[visual][band][realtime]")
     auto scene = std::make_unique<arpe::VisualScene>();
     const auto snapshot = snapshotWithPlan();
     std::size_t allocations = 0;
+    arpe::testing::AllocationGuard::resetCount();
     {
         const arpe::testing::AllocationGuard guard;
         for (int frame = 0; frame < kBuildFrames; ++frame)
