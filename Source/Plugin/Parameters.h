@@ -104,6 +104,11 @@ inline constexpr const char* splitNote = "splitNote";
 inline constexpr const char* bassStyle = "bassStyle";
 inline constexpr const char* bassLow = "bassLow";
 inline constexpr const char* bassHigh = "bassHigh";
+inline constexpr const char* compVoicing = "compVoicing";
+inline constexpr const char* compPattern = "compPattern";
+inline constexpr const char* compLow = "compLow";
+inline constexpr const char* compHigh = "compHigh";
+inline constexpr const char* compDensity = "compDensity";
 
 juce::String voiceStyle(int voiceIndex);
 juce::String part(PartId partId, PartField field);

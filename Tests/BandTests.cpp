@@ -5,11 +5,14 @@
 #include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "Core/Band/BassEngine.h"
+#include "Core/Band/CompEngine.h"
 #include "ImprovCorpus.h"
 #include "PluginRig.h"
 
@@ -47,7 +50,7 @@ int pitchClassOf(int pitch)
 {
     return pitch % kPitchClassCount;
 }
-} // namespace
+}
 
 TEST_CASE("walking bass plays one note per beat with roots on chord starts and approaches before changes",
           "[band][bass]")
@@ -221,4 +224,178 @@ TEST_CASE("the bass part plays on its channel inside its range below the voices"
         }
     }
     CHECK(bassNotes >= 12);
+}
+
+TEST_CASE("every comp voicing type gives its exact notes for Dm7, G7 and Cmaj7", "[band][comp]")
+{
+    using arpe::CompVoicing;
+    const std::map<std::string, std::map<CompVoicing, std::vector<int>>> expected{
+        {"Dm7",
+         {{CompVoicing::Shell, {62, 65, 72}},
+          {CompVoicing::RootlessA, {53, 57, 60, 64}},
+          {CompVoicing::RootlessB, {60, 64, 65, 69}},
+          {CompVoicing::Close, {62, 65, 69, 72}},
+          {CompVoicing::Drop2, {57, 62, 65, 72}},
+          {CompVoicing::Quartal, {50, 55, 60, 65}},
+          {CompVoicing::Triad, {62, 65, 69}}}},
+        {"G7",
+         {{CompVoicing::Shell, {55, 59, 65}},
+          {CompVoicing::RootlessA, {59, 62, 65, 69}},
+          {CompVoicing::RootlessB, {53, 57, 59, 62}},
+          {CompVoicing::Close, {55, 59, 62, 65}},
+          {CompVoicing::Drop2, {62, 67, 71, 77}},
+          {CompVoicing::Quartal, {59, 64, 69, 74}},
+          {CompVoicing::Triad, {55, 59, 62}}}},
+        {"Cmaj7",
+         {{CompVoicing::Shell, {60, 64, 71}},
+          {CompVoicing::RootlessA, {64, 67, 71, 74}},
+          {CompVoicing::RootlessB, {59, 62, 64, 67}},
+          {CompVoicing::Close, {60, 64, 67, 71}},
+          {CompVoicing::Drop2, {55, 60, 64, 71}},
+          {CompVoicing::Quartal, {52, 57, 62, 67}},
+          {CompVoicing::Triad, {60, 64, 67}}}},
+    };
+
+    for (const auto& [name, voicings] : expected)
+    {
+        const arpetest::Package package{name};
+        const auto& chord = package.data->progression.slots[0].chord;
+        REQUIRE(voicings.size() == static_cast<std::size_t>(arpe::kCompVoicingCount));
+        for (const auto& [type, notes] : voicings)
+        {
+            const auto placed =
+                arpe::CompEngine::place(chord, type, arpe::CompSettings::kDefaultLow, arpe::CompSettings::kDefaultHigh);
+            INFO(name << " voicing " << static_cast<int>(type));
+            CHECK(std::vector<int>(placed.begin(), placed.end()) == notes);
+        }
+    }
+}
+
+TEST_CASE("every comp note stays in the comp range and belongs to its chord or tensions", "[band][comp]")
+{
+    const std::vector<std::pair<int, int>> ranges{{48, 79}, {40, 64}, {72, 96}, {60, 70}};
+    for (const auto& text : arpetest::corpusProgressions())
+    {
+        const arpetest::Package package{text};
+        for (int voicing = 0; voicing < arpe::kCompVoicingCount; ++voicing)
+            for (int pattern = 0; pattern < arpe::kCompPatternCount; ++pattern)
+                for (const auto& [low, high] : ranges)
+                {
+                    arpe::CompSettings settings;
+                    settings.voicing = static_cast<arpe::CompVoicing>(voicing);
+                    settings.pattern = static_cast<arpe::CompPattern>(pattern);
+                    settings.low = low;
+                    settings.high = high;
+                    settings.density = 1.0f;
+                    int normalizedLow = low;
+                    int normalizedHigh = high;
+                    arpe::CompEngine::normalizeRange(normalizedLow, normalizedHigh);
+                    auto engine = std::make_unique<arpe::CompEngine>();
+                    int count = 0;
+                    engine->generate(
+                        settings, *package.data, 0.0, settings.meter.barStart(16), [&](const arpe::CompNote& note) {
+                            ++count;
+                            INFO(text << " voicing " << voicing << " pattern " << pattern << " range " << low << "-"
+                                      << high << " ppq " << note.ppq);
+                            CHECK(note.pitch >= normalizedLow);
+                            CHECK(note.pitch <= normalizedHigh);
+                            const double barEnd = settings.meter.barStart(settings.meter.barIndex(note.ppq) + 1);
+                            const auto belongs = [&](const arpe::Chord& chord) {
+                                const auto colours =
+                                    static_cast<std::uint16_t>(arpe::pitchClassMask(chord) | arpe::tensionMask(chord));
+                                return ((colours >> pitchClassOf(note.pitch)) & 1u) != 0;
+                            };
+                            const bool anticipation = note.ppq + 0.5 >= barEnd - kEpsilon;
+                            CHECK((belongs(package.chordAt(note.ppq)) ||
+                                   (anticipation && belongs(package.chordAt(barEnd)))));
+                        });
+                    CHECK(count > 0);
+                }
+    }
+}
+
+TEST_CASE("comp voicings move at most three semitones per voice on average", "[band][comp]")
+{
+    for (int voicing = 0; voicing < arpe::kCompVoicingCount; ++voicing)
+    {
+        double motion = 0.0;
+        int voices = 0;
+        for (const auto& text : arpetest::corpusProgressions())
+        {
+            const arpetest::Package package{text};
+            arpe::CompSettings settings;
+            settings.voicing = static_cast<arpe::CompVoicing>(voicing);
+            auto engine = std::make_unique<arpe::CompEngine>();
+            engine->prepare(settings, *package.data);
+            const auto slots = static_cast<int>(package.data->progression.slots.size());
+            for (int slot = 1; slot < slots; ++slot)
+            {
+                const auto& before = engine->voicingOf(slot - 1);
+                const auto& after = engine->voicingOf(slot);
+                if (before.size() != after.size())
+                    continue;
+                for (std::size_t voice = 0; voice < after.size(); ++voice)
+                    motion += std::abs(after[voice] - before[voice]);
+                voices += static_cast<int>(after.size());
+            }
+        }
+        INFO("voicing " << voicing << " motion " << motion / voices);
+        REQUIRE(voices > 0);
+        CHECK(motion / voices <= 3.0);
+    }
+}
+
+TEST_CASE("comp patterns follow the style, the density and stay the same for every block size", "[band][comp]")
+{
+    CHECK(arpe::CompEngine::resolve(arpe::CompPattern::FollowStyle, arpe::ImprovStyle::Bebop) ==
+          arpe::CompPattern::SwingComp);
+    CHECK(arpe::CompEngine::resolve(arpe::CompPattern::FollowStyle, arpe::ImprovStyle::Latin) ==
+          arpe::CompPattern::Bossa);
+    CHECK(arpe::CompEngine::resolve(arpe::CompPattern::FollowStyle, arpe::ImprovStyle::Pop) ==
+          arpe::CompPattern::PopEighths);
+    CHECK(arpe::CompEngine::resolve(arpe::CompPattern::Stabs, arpe::ImprovStyle::Pop) == arpe::CompPattern::Stabs);
+
+    const arpetest::Package package{"Dm7:2 G7:2 Cmaj7 A7b9"};
+    for (int pattern = 0; pattern < arpe::kCompPatternCount; ++pattern)
+    {
+        arpe::CompSettings settings;
+        settings.pattern = static_cast<arpe::CompPattern>(pattern);
+        const auto collect = [&](float density, double step, double from) {
+            settings.density = density;
+            auto engine = std::make_unique<arpe::CompEngine>();
+            std::vector<std::pair<double, int>> notes;
+            for (double start = from; start < 64.0; start += step)
+                engine->generate(settings, *package.data, start, std::min(64.0, start + step),
+                                 [&](const arpe::CompNote& note) { notes.emplace_back(note.ppq, note.pitch); });
+            return notes;
+        };
+        INFO("pattern " << pattern);
+        const auto whole = collect(0.5f, 64.0, 0.0);
+        CHECK(collect(0.5f, 0.37, 0.0) == whole);
+        auto tail = whole;
+        std::erase_if(tail, [](const auto& note) { return note.first < 40.0; });
+        CHECK(collect(0.5f, 0.5, 40.0) == tail);
+        CHECK(collect(0.0f, 64.0, 0.0).size() <= whole.size());
+        CHECK(collect(1.0f, 64.0, 0.0).size() >= whole.size());
+    }
+}
+
+TEST_CASE("the comp part plays its voicings on its channel", "[band][comp][processor]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig rig;
+    rig.onlyPart("");
+    rig.set(arpe::ParameterIds::part(arpe::PartId::Comp, arpe::PartField::Enabled), 1.0f);
+    rig.set(arpe::ParameterIds::compPattern, static_cast<float>(arpe::CompPattern::Sustained));
+    rig.runSeconds(8.0);
+
+    constexpr int kCompChannel = 5;
+    REQUIRE(rig.noteOnCount() >= 12);
+    CHECK(rig.noteOnChannels() == std::set<int>{kCompChannel});
+    for (const auto& event : rig.events)
+        if (event.isNoteOn)
+        {
+            CHECK(event.note >= arpe::CompSettings::kDefaultLow);
+            CHECK(event.note <= arpe::CompSettings::kDefaultHigh);
+        }
 }

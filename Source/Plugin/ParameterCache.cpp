@@ -96,7 +96,9 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       leadInputChannel(rawValue(state, ParameterIds::leadInputChannel)),
       splitNote(rawValue(state, ParameterIds::splitNote)),
       bassStyle(rawValue(state, ParameterIds::bassStyle)), bassLow(rawValue(state, ParameterIds::bassLow)),
-      bassHigh(rawValue(state, ParameterIds::bassHigh))
+      bassHigh(rawValue(state, ParameterIds::bassHigh)), compVoicing(rawValue(state, ParameterIds::compVoicing)),
+      compPattern(rawValue(state, ParameterIds::compPattern)), compLow(rawValue(state, ParameterIds::compLow)),
+      compHigh(rawValue(state, ParameterIds::compHigh)), compDensity(rawValue(state, ParameterIds::compDensity))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -227,6 +229,15 @@ EngineSettings ParameterCache::build() const noexcept
     BassEngine::normalizeRange(settings.bass.low, settings.bass.high);
     settings.bass.meter = settings.meter;
     settings.bass.seed = seedValue;
+    settings.comp.voicing = enumOf<CompVoicing>(readInt(compVoicing), kCompVoicingCount);
+    settings.comp.pattern = enumOf<CompPattern>(readInt(compPattern), kCompPatternCount);
+    settings.comp.followed = settings.improv.style;
+    settings.comp.low = readInt(compLow);
+    settings.comp.high = readInt(compHigh);
+    CompEngine::normalizeRange(settings.comp.low, settings.comp.high);
+    settings.comp.density = readFraction(compDensity);
+    settings.comp.meter = settings.meter;
+    settings.comp.seed = seedValue;
     if (settings.parts[indexOf(PartId::Bass)].enabled)
         settings.voicing.low =
             std::max(settings.voicing.low, std::min(settings.bass.high + 1, settings.voicing.high - kMinimumRangeWidth));

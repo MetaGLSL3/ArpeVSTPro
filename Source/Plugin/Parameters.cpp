@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "Core/Band/BassEngine.h"
+#include "Core/Band/CompEngine.h"
 
 namespace arpe
 {
@@ -68,6 +69,13 @@ constexpr int kBassLowMaximum = 48;
 constexpr int kBassHighMinimum = 43;
 constexpr int kBassHighMaximum = 72;
 constexpr int kFollowStyleBass = 7;
+constexpr int kCompLowMinimum = 40;
+constexpr int kCompLowMaximum = 72;
+constexpr int kCompHighMinimum = 60;
+constexpr int kCompHighMaximum = 96;
+constexpr int kRootlessAVoicing = 1;
+constexpr int kFollowStyleComp = 8;
+constexpr float kDefaultCompDensityPercent = 50.0f;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -152,6 +160,17 @@ juce::StringArray improvStyleNames()
 juce::StringArray bassStyleNames()
 {
     return {"Walking", "Two-Feel", "Root Eighths", "Bossa", "Tumbao", "Funk", "Pedal", "Follow Style"};
+}
+
+juce::StringArray compVoicingNames()
+{
+    return {"Shell", "Rootless A", "Rootless B", "Close", "Drop 2", "Quartal", "Triad"};
+}
+
+juce::StringArray compPatternNames()
+{
+    return {"Sustained", "Charleston", "Swing Comp",      "Bossa",       "Pop Eighths",
+            "Stabs",     "Offbeat Skank", "Arpeggiated Pad", "Follow Style"};
 }
 
 juce::StringArray interactionNames()
@@ -453,6 +472,14 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(integer(Ids::bassLow, "Bass Low", kBassLowMinimum, kBassLowMaximum, BassSettings::kDefaultLow,
                             Ids::kVersionTwo));
     table.push_back(integer(Ids::bassHigh, "Bass High", kBassHighMinimum, kBassHighMaximum, BassSettings::kDefaultHigh,
+                            Ids::kVersionTwo));
+    table.push_back(choice(Ids::compVoicing, "Voicing", compVoicingNames(), kRootlessAVoicing, Ids::kVersionTwo));
+    table.push_back(choice(Ids::compPattern, "Comp Pattern", compPatternNames(), kFollowStyleComp, Ids::kVersionTwo));
+    table.push_back(integer(Ids::compLow, "Comp Low", kCompLowMinimum, kCompLowMaximum, CompSettings::kDefaultLow,
+                            Ids::kVersionTwo));
+    table.push_back(integer(Ids::compHigh, "Comp High", kCompHighMinimum, kCompHighMaximum, CompSettings::kDefaultHigh,
+                            Ids::kVersionTwo));
+    table.push_back(percent(Ids::compDensity, "Comp Density", kNoPercent, kFullPercent, kDefaultCompDensityPercent,
                             Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));

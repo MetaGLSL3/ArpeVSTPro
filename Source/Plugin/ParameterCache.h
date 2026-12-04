@@ -6,6 +6,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "Core/Band/BassEngine.h"
+#include "Core/Band/CompEngine.h"
 #include "Core/Constants.h"
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Performance/Arpeggiator.h"
@@ -29,6 +30,7 @@ struct EngineSettings
     ImprovSettings improv{};
     Meter meter{};
     BassSettings bass{};
+    CompSettings comp{};
     PartSettingsSet parts{};
     MidiRouting routing = MidiRouting::ByPart;
     bool synthOn = true;
@@ -113,6 +115,11 @@ private:
     Value bassStyle;
     Value bassLow;
     Value bassHigh;
+    Value compVoicing;
+    Value compPattern;
+    Value compLow;
+    Value compHigh;
+    Value compDensity;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

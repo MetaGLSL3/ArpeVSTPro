@@ -206,6 +206,7 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
 
     addArpeggioActions(settings, start, end);
     addBassActions(settings, start, end);
+    addCompActions(settings, start, end);
     sortActions();
     performActions(timing, output);
 }
@@ -316,6 +317,30 @@ void PerformanceEngine::addBassActions(const EngineSettings& settings, double st
                               PartId::Bass,
                               note.length,
                               0};
+        actions.push_back({ActionKind::Timed, event});
+    });
+}
+
+void PerformanceEngine::addCompActions(const EngineSettings& settings, double start, double end) noexcept
+{
+    const PartSettings& part = settings.parts[indexOf(PartId::Comp)];
+    if (!part.enabled || !isAudible(settings.parts, PartId::Comp))
+        return;
+    syncLiveChord(settings);
+    const AnalyzedProgression* source = improv.source();
+    if (source == nullptr)
+        return;
+
+    CompSettings compSettings = settings.comp;
+    compSettings.meter = clockBlock.meter;
+    comp.generate(compSettings, *source, start, end, [&](const CompNote& note) {
+        const NoteEvent event{note.ppq,
+                              static_cast<std::uint8_t>(transposedNote(part, note.pitch)),
+                              static_cast<std::uint8_t>(scaledVelocity(part, note.velocity)),
+                              static_cast<std::uint8_t>(channelOf(settings, PartId::Comp, note.voice)),
+                              PartId::Comp,
+                              note.length,
+                              note.voice};
         actions.push_back({ActionKind::Timed, event});
     });
 }

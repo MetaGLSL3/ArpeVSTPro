@@ -890,6 +890,74 @@
       "choices": []
     },
     {
+      "id": "compVoicing",
+      "name": "Voicing",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 6.0,
+      "default": 1.0,
+      "choices": [
+        "Shell",
+        "Rootless A",
+        "Rootless B",
+        "Close",
+        "Drop 2",
+        "Quartal",
+        "Triad"
+      ]
+    },
+    {
+      "id": "compPattern",
+      "name": "Comp Pattern",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 8.0,
+      "choices": [
+        "Sustained",
+        "Charleston",
+        "Swing Comp",
+        "Bossa",
+        "Pop Eighths",
+        "Stabs",
+        "Offbeat Skank",
+        "Arpeggiated Pad",
+        "Follow Style"
+      ]
+    },
+    {
+      "id": "compLow",
+      "name": "Comp Low",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 40.0,
+      "maximum": 72.0,
+      "default": 48.0,
+      "choices": []
+    },
+    {
+      "id": "compHigh",
+      "name": "Comp High",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 60.0,
+      "maximum": 96.0,
+      "default": 79.0,
+      "choices": []
+    },
+    {
+      "id": "compDensity",
+      "name": "Comp Density",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
       "id": "voicesMute",
       "name": "Voices Mute",
       "version": 2,

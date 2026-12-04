@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Core/Band/CompEngine.h"
 #include "Core/Constants.h"
 #include "Core/FixedVector.h"
 #include "Core/Harmony/ProgressionPlayer.h"
@@ -104,6 +105,7 @@ private:
     ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
     void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
     void addBassActions(const EngineSettings& settings, double start, double end) noexcept;
+    void addCompActions(const EngineSettings& settings, double start, double end) noexcept;
     void syncLiveChord(const EngineSettings& settings) noexcept;
     void renderImprovisation(const EngineSettings& settings, const ClockSegment& segment, double samplesPerQuarter,
                              MidiNoteMessages& output) noexcept;
@@ -123,6 +125,7 @@ private:
     HarmonicAnalysis analysis;
     LiveKeyTracker liveKeys;
     ImprovEngine improv;
+    CompEngine comp;
     StageEvents improvEvents;
     FixedVector<LeadEvent, kMaxLeadEvents> leadInput;
     MidiControlMessages controls;
