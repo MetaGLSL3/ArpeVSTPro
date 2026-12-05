@@ -9,6 +9,7 @@
 
 #include "Core/Song/HarmonyPlanner.h"
 #include "Core/Song/SectionProfile.h"
+#include "Core/Song/SongConductor.h"
 #include "Core/Song/TransitionPlanner.h"
 #include "Core/Song/SongTemplates.h"
 #include "Core/Theory/ProgressionScript.h"
@@ -445,6 +446,7 @@ void SongBuilder::build(const SongInputs& inputs, SongPlan& plan)
     plan.key = settings.key;
     plan.end = settings.end;
     plan.blues = settings.style == ImprovStyle::Blues;
+    plan.meter = inputs.meter;
 
     std::vector<SongSection> sections;
     std::vector<std::vector<ChordSlot>> written;
@@ -513,5 +515,6 @@ void SongBuilder::build(const SongInputs& inputs, SongPlan& plan)
     }
     plan.totalBars = static_cast<std::uint16_t>(firstBar);
     HarmonyPlanner::annotate(plan);
+    SongConductor::index(plan);
 }
 }

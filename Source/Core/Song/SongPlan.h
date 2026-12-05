@@ -8,6 +8,7 @@
 #include "Core/Song/SongTypes.h"
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/HarmonicAnalysis.h"
+#include "Core/Theory/Meter.h"
 
 namespace arpe
 {
@@ -54,5 +55,8 @@ struct SongPlan
     SongKey key{0, SongMode::Major};
     SongEnd end = SongEnd::Stop;
     bool blues = false;
+    Meter meter{};
+    FixedVector<std::uint16_t, kMaxSongSections + 1> sectionStarts;
+    FixedVector<std::uint16_t, kMaxSongBars> barChords;
 };
 }
