@@ -14,4 +14,5 @@ inline constexpr int kDefaultLowNote = 48;
 inline constexpr int kDefaultHighNote = 84;
 inline constexpr int kMaxSongSections = 64;
 inline constexpr int kMaxSongBars = 4096;
+inline constexpr int kMaxSongChords = 8192;
 }
