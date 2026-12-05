@@ -9,6 +9,7 @@
 
 #include "Core/Song/HarmonyPlanner.h"
 #include "Core/Song/SectionProfile.h"
+#include "Core/Song/TransitionPlanner.h"
 #include "Core/Song/SongTemplates.h"
 #include "Core/Theory/ProgressionScript.h"
 
@@ -473,6 +474,7 @@ void SongBuilder::build(const SongInputs& inputs, SongPlan& plan)
     plan.fitStatus = settings.fit ? fit(sections, target, settings.form) : FitStatus::Exact;
     trimToMaximumBars(sections);
     SectionProfile::assignIntensities(sections);
+    TransitionPlanner::assign(sections);
     if (inputs.modulation)
         HarmonyPlanner::assignKeyShifts(sections, settings);
 
