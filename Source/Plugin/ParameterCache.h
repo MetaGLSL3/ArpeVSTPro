@@ -13,6 +13,7 @@
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Improv/ImprovSettings.h"
 #include "Core/Parts/PartSettings.h"
+#include "Core/Song/SongSettings.h"
 #include "Core/Theory/Meter.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/Sound/SoundSettings.h"
@@ -37,6 +38,7 @@ struct EngineSettings
     PartSettingsSet parts{};
     MidiRouting routing = MidiRouting::ByPart;
     SoundSettings sound{};
+    SongSettings song{};
 };
 
 class ParameterCache
@@ -56,6 +58,7 @@ private:
     int readInt(Value value) const noexcept;
     float readFraction(Value value) const noexcept;
     PartSettingsSet readParts() const noexcept;
+    SongSettings readSong() const noexcept;
 
     Value play;
     Value hostSync;
@@ -128,6 +131,33 @@ private:
     Value reverbLevel;
     Value delayTime;
     Value delayFeedback;
+    Value songOn;
+    Value songSource;
+    Value songStyle;
+    Value songRoot;
+    Value songMode;
+    Value songForm;
+    Value songLengthUnit;
+    Value songSeconds;
+    Value songBarsTarget;
+    Value songFit;
+    Value songIntroBars;
+    Value songVerses;
+    Value songVerseBars;
+    Value songPreChorus;
+    Value songPreChorusBars;
+    Value songChoruses;
+    Value songChorusBars;
+    Value songBridges;
+    Value songBridgeBars;
+    Value songSolos;
+    Value songSoloBars;
+    Value songBreakdown;
+    Value songBreakdownBars;
+    Value songOutroBars;
+    Value songEnd;
+    Value songSeed;
+    Value songSeedLock;
     std::array<std::array<Value, kPartFieldCount>, kPartCount> partValues{};
 };
 }

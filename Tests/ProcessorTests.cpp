@@ -640,7 +640,8 @@ TEST_CASE("factory preset files load every parameter exactly", "[processor][stat
         INFO(file.getFileName());
         const auto xml = juce::XmlDocument::parse(file);
         REQUIRE(xml != nullptr);
-        CHECK(xml->getIntAttribute("schema") == arpe::StateMigration::kCurrentSchema);
+        const int schema = xml->getIntAttribute("schema");
+        CHECK((schema == arpe::StateMigration::kSecondSchema || schema == arpe::StateMigration::kCurrentSchema));
         const auto* stored = xml->getChildByName("Parameters");
         REQUIRE(stored != nullptr);
 
@@ -664,6 +665,12 @@ TEST_CASE("factory preset files load every parameter exactly", "[processor][stat
             REQUIRE(ranged != nullptr);
             INFO(ranged->getParameterID());
             const auto* element = stored->getChildByAttribute("id", ranged->getParameterID());
+            const bool addedBySchemaThree = ranged->getParameterID().startsWith("song");
+            if (element == nullptr && schema == arpe::StateMigration::kSecondSchema && addedBySchemaThree)
+            {
+                CHECK(ranged->getValue() == ranged->getDefaultValue());
+                continue;
+            }
             REQUIRE(element != nullptr);
             const auto expected = static_cast<float>(element->getDoubleAttribute("value"));
             CHECK(std::abs(ranged->convertFrom0to1(ranged->getValue()) - expected) < kTolerance);

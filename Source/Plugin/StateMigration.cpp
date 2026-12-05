@@ -18,6 +18,7 @@ constexpr bool kDefaultHostSync = true;
 constexpr int kMaximumSchemaDigits = 6;
 const juce::String kDigits{"0123456789"};
 const juce::String kNumberCharacters{"0123456789+-.eE"};
+const juce::String kSongPrefix{"song"};
 
 bool isFiniteNumber(const juce::var& value)
 {
@@ -35,6 +36,13 @@ void useClassicPreview(juce::ValueTree& parameters)
         node.setProperty(kParameterValueProperty, static_cast<double>(InstrumentId::ClassicPreview), nullptr);
         parameters.appendChild(node, nullptr);
     }
+}
+
+void resetSongParameters(juce::ValueTree& parameters)
+{
+    for (int index = parameters.getNumChildren() - 1; index >= 0; --index)
+        if (parameters.getChild(index).getProperty(kParameterIdProperty).toString().startsWith(kSongPrefix))
+            parameters.removeChild(index, nullptr);
 }
 }
 
@@ -86,7 +94,7 @@ void StateMigration::fillMissingParameters(juce::ValueTree& parameters)
 juce::ValueTree StateMigration::fromSchema1(const juce::ValueTree& root, const juce::Identifier& parameterType)
 {
     auto migrated = root.createCopy();
-    migrated.setProperty(schemaProperty, juce::String(kCurrentSchema), nullptr);
+    migrated.setProperty(schemaProperty, juce::String(kSecondSchema), nullptr);
 
     auto parameters = migrated.getChildWithName(parameterType);
     if (parameters.isValid())
@@ -94,6 +102,31 @@ juce::ValueTree StateMigration::fromSchema1(const juce::ValueTree& root, const j
         useClassicPreview(parameters);
         fillMissingParameters(parameters);
     }
+    return migrated;
+}
+
+juce::ValueTree StateMigration::fromSchema2(const juce::ValueTree& root, const juce::Identifier& parameterType)
+{
+    auto migrated = root.createCopy();
+    migrated.setProperty(schemaProperty, juce::String(kCurrentSchema), nullptr);
+
+    auto parameters = migrated.getChildWithName(parameterType);
+    if (parameters.isValid())
+    {
+        resetSongParameters(parameters);
+        fillMissingParameters(parameters);
+    }
+    return migrated;
+}
+
+juce::ValueTree StateMigration::toCurrentSchema(const juce::ValueTree& root, int schema,
+                                                const juce::Identifier& parameterType)
+{
+    auto migrated = root;
+    if (schema == kFirstSchema)
+        migrated = fromSchema1(migrated, parameterType);
+    if (schema <= kSecondSchema)
+        migrated = fromSchema2(migrated, parameterType);
     return migrated;
 }
 }

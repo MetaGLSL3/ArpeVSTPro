@@ -59,6 +59,24 @@ int fillBarsAt(int index) noexcept
     return kFillBars[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(kFillBars.size()) - 1))];
 }
 
+constexpr std::array<int, 5> kIntroOutroBars{0, 2, 4, 8, 16};
+constexpr std::array<int, 6> kMainSectionBars{4, 8, 12, 16, 24, 32};
+constexpr std::array<int, 3> kPreChorusBars{2, 4, 8};
+constexpr std::array<int, 3> kShortSectionBars{4, 8, 16};
+constexpr std::array<int, 4> kSoloBars{4, 8, 16, 32};
+constexpr int kRootChoiceOffset = 9;
+
+template <std::size_t Count>
+int barsAt(const std::array<int, Count>& choices, int index) noexcept
+{
+    return choices[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(Count) - 1))];
+}
+
+std::uint8_t rootOfChoice(int index) noexcept
+{
+    return static_cast<std::uint8_t>((std::clamp(index, 0, kPitchClasses - 1) + kRootChoiceOffset) % kPitchClasses);
+}
+
 int tradeBarsAt(int index) noexcept
 {
     return kTradeBarChoices[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(kTradeBarChoices.size()) - 1))];
@@ -122,7 +140,34 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       drumGroove(rawValue(state, ParameterIds::drumGroove)), drumFillBars(rawValue(state, ParameterIds::drumFillBars)),
       drumComplexity(rawValue(state, ParameterIds::drumComplexity)),
       reverbSize(rawValue(state, ParameterIds::reverbSize)), reverbLevel(rawValue(state, ParameterIds::reverbLevel)),
-      delayTime(rawValue(state, ParameterIds::delayTime)), delayFeedback(rawValue(state, ParameterIds::delayFeedback))
+      delayTime(rawValue(state, ParameterIds::delayTime)), delayFeedback(rawValue(state, ParameterIds::delayFeedback)),
+      songOn(rawValue(state, ParameterIds::songOn)),
+      songSource(rawValue(state, ParameterIds::songSource)),
+      songStyle(rawValue(state, ParameterIds::songStyle)),
+      songRoot(rawValue(state, ParameterIds::songRoot)),
+      songMode(rawValue(state, ParameterIds::songMode)),
+      songForm(rawValue(state, ParameterIds::songForm)),
+      songLengthUnit(rawValue(state, ParameterIds::songLengthUnit)),
+      songSeconds(rawValue(state, ParameterIds::songSeconds)),
+      songBarsTarget(rawValue(state, ParameterIds::songBarsTarget)),
+      songFit(rawValue(state, ParameterIds::songFit)),
+      songIntroBars(rawValue(state, ParameterIds::songIntroBars)),
+      songVerses(rawValue(state, ParameterIds::songVerses)),
+      songVerseBars(rawValue(state, ParameterIds::songVerseBars)),
+      songPreChorus(rawValue(state, ParameterIds::songPreChorus)),
+      songPreChorusBars(rawValue(state, ParameterIds::songPreChorusBars)),
+      songChoruses(rawValue(state, ParameterIds::songChoruses)),
+      songChorusBars(rawValue(state, ParameterIds::songChorusBars)),
+      songBridges(rawValue(state, ParameterIds::songBridges)),
+      songBridgeBars(rawValue(state, ParameterIds::songBridgeBars)),
+      songSolos(rawValue(state, ParameterIds::songSolos)),
+      songSoloBars(rawValue(state, ParameterIds::songSoloBars)),
+      songBreakdown(rawValue(state, ParameterIds::songBreakdown)),
+      songBreakdownBars(rawValue(state, ParameterIds::songBreakdownBars)),
+      songOutroBars(rawValue(state, ParameterIds::songOutroBars)),
+      songEnd(rawValue(state, ParameterIds::songEnd)),
+      songSeed(rawValue(state, ParameterIds::songSeed)),
+      songSeedLock(rawValue(state, ParameterIds::songSeedLock))
 {
     for (int voice = 0; voice < kMaxVoices; ++voice)
         voiceStyles[static_cast<std::size_t>(voice)] = rawValue(state, ParameterIds::voiceStyle(voice));
@@ -179,6 +224,41 @@ int ParameterCache::readInt(Value value) const noexcept
 float ParameterCache::readFraction(Value value) const noexcept
 {
     return read(value) * kPercentScale;
+}
+
+SongSettings ParameterCache::readSong() const noexcept
+{
+    SongSettings song;
+    song.on = readBool(songOn);
+    song.source = enumOf<SongSource>(readInt(songSource), kSongSourceCount);
+    song.style = enumOf<ImprovStyle>(readInt(songStyle), kImprovStyleCount);
+    song.key = SongKey{rootOfChoice(readInt(songRoot)), enumOf<SongMode>(readInt(songMode), kSongModeCount)};
+    song.form = enumOf<SongForm>(readInt(songForm), kSongFormCount);
+    song.lengthUnit = enumOf<SongLengthUnit>(readInt(songLengthUnit), kSongLengthUnitCount);
+    song.seconds = std::clamp(readInt(songSeconds), SongSettings::kMinimumSeconds, SongSettings::kMaximumSeconds);
+    song.barsTarget =
+        std::clamp(readInt(songBarsTarget), SongSettings::kMinimumBarsTarget, SongSettings::kMaximumBarsTarget);
+    song.fit = readBool(songFit);
+    song.introBars = barsAt(kIntroOutroBars, readInt(songIntroBars));
+    song.verses = std::clamp(readInt(songVerses), 0, SongSettings::kMaximumVerses);
+    song.verseBars = barsAt(kMainSectionBars, readInt(songVerseBars));
+    song.preChorus = readBool(songPreChorus);
+    song.preChorusBars = barsAt(kPreChorusBars, readInt(songPreChorusBars));
+    song.choruses = std::clamp(readInt(songChoruses), 0, SongSettings::kMaximumChoruses);
+    song.chorusBars = barsAt(kMainSectionBars, readInt(songChorusBars));
+    song.bridges = std::clamp(readInt(songBridges), 0, SongSettings::kMaximumBridges);
+    song.bridgeBars = barsAt(kShortSectionBars, readInt(songBridgeBars));
+    song.solos = std::clamp(readInt(songSolos), 0, SongSettings::kMaximumSolos);
+    song.soloBars = barsAt(kSoloBars, readInt(songSoloBars));
+    song.breakdown = readBool(songBreakdown);
+    song.breakdownBars = barsAt(kShortSectionBars, readInt(songBreakdownBars));
+    song.outroBars = barsAt(kIntroOutroBars, readInt(songOutroBars));
+    song.end = enumOf<SongEnd>(readInt(songEnd), kSongEndCount);
+    const double seedValue = std::clamp(static_cast<double>(read(songSeed)), 0.0,
+                                        static_cast<double>(SongSettings::kMaximumSeed));
+    song.seed = static_cast<std::uint32_t>(std::llround(seedValue));
+    song.seedLock = readBool(songSeedLock);
+    return song;
 }
 
 EngineSettings ParameterCache::build() const noexcept
@@ -290,6 +370,7 @@ EngineSettings ParameterCache::build() const noexcept
     settings.sound.reverbLevel = readFraction(reverbLevel);
     settings.sound.delayTime = enumOf<DelayTime>(readInt(delayTime), kDelayTimeCount);
     settings.sound.delayFeedback = readFraction(delayFeedback);
+    settings.song = readSong();
 
     return settings;
 }

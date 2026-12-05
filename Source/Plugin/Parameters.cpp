@@ -6,6 +6,7 @@
 
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/CompEngine.h"
+#include "Core/Song/SongSettings.h"
 #include "Plugin/Midi/GeneralMidi.h"
 #include "Plugin/Sound/InstrumentId.h"
 
@@ -145,6 +146,20 @@ constexpr float kMaximumFeedbackPercent = 90.0f;
 constexpr float kDefaultFeedbackPercent = 35.0f;
 constexpr int kMinimumChoruses = 1;
 constexpr int kMaximumChoruses = 16;
+constexpr int kPopStyle = 6;
+constexpr int kRootChoiceOfC = 3;
+constexpr int kVerseChorusBridgeForm = 1;
+constexpr int kDefaultSongSeconds = 180;
+constexpr int kDefaultSongBarsTarget = 96;
+constexpr int kDefaultSongVerses = 2;
+constexpr int kDefaultSongChoruses = 3;
+constexpr int kDefaultSongBridges = 1;
+constexpr int kDefaultSongSolos = 1;
+constexpr int kDefaultSongSeed = 1;
+constexpr float kWholeStep = 1.0f;
+constexpr int kFourBarsOfIntroOrOutro = 2;
+constexpr int kEightBarsOfSection = 1;
+constexpr int kFourBarsOfPreChorus = 1;
 
 constexpr int kWholeDecimals = 0;
 constexpr int kTenthDecimals = 1;
@@ -241,6 +256,31 @@ juce::StringArray leadChannelNames()
 juce::StringArray meterNames()
 {
     return {"2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"};
+}
+
+juce::StringArray songRootNames()
+{
+    return {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
+}
+
+juce::StringArray songFormNames()
+{
+    return {"Verse-Chorus", "Verse-Chorus-Bridge", "AABA", "Twelve Bar Blues", "Custom"};
+}
+
+juce::StringArray introOutroBarNames()
+{
+    return {"0", "2", "4", "8", "16"};
+}
+
+juce::StringArray mainSectionBarNames()
+{
+    return {"4", "8", "12", "16", "24", "32"};
+}
+
+juce::StringArray shortSectionBarNames()
+{
+    return {"4", "8", "16"};
 }
 
 const char* partPrefix(PartId partId) noexcept
@@ -434,6 +474,45 @@ void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
                             ParameterIds::kVersionTwo));
 }
 
+void addSongParameters(std::vector<ParameterSpec>& table)
+{
+    namespace Ids = ParameterIds;
+    constexpr int version = Ids::kVersionTwo;
+    table.push_back(toggle(Ids::songOn, "Song Mode", false, version));
+    table.push_back(choice(Ids::songSource, "Song Source", {"Style Template", "My Progression"}, 0, version));
+    table.push_back(choice(Ids::songStyle, "Song Style", improvStyleNames(), kPopStyle, version));
+    table.push_back(choice(Ids::songRoot, "Base Note", songRootNames(), kRootChoiceOfC, version));
+    table.push_back(choice(Ids::songMode, "Mode", {"Major", "Minor", "Dorian", "Mixolydian"}, 0, version));
+    table.push_back(choice(Ids::songForm, "Form", songFormNames(), kVerseChorusBridgeForm, version));
+    table.push_back(choice(Ids::songLengthUnit, "Length Unit", {"Time", "Bars"}, 0, version));
+    table.push_back(integer(Ids::songSeconds, "Length", SongSettings::kMinimumSeconds, SongSettings::kMaximumSeconds,
+                            kDefaultSongSeconds, version));
+    table.push_back(integer(Ids::songBarsTarget, "Length (bars)", SongSettings::kMinimumBarsTarget,
+                            SongSettings::kMaximumBarsTarget, kDefaultSongBarsTarget, version));
+    table.push_back(toggle(Ids::songFit, "Fit Duration", true, version));
+    table.push_back(choice(Ids::songIntroBars, "Intro Bars", introOutroBarNames(), kFourBarsOfIntroOrOutro, version));
+    table.push_back(integer(Ids::songVerses, "Verses", 0, SongSettings::kMaximumVerses, kDefaultSongVerses, version));
+    table.push_back(choice(Ids::songVerseBars, "Verse Bars", mainSectionBarNames(), kEightBarsOfSection, version));
+    table.push_back(toggle(Ids::songPreChorus, "Pre-Chorus", false, version));
+    table.push_back(choice(Ids::songPreChorusBars, "Pre-Chorus Bars", {"2", "4", "8"}, kFourBarsOfPreChorus, version));
+    table.push_back(integer(Ids::songChoruses, "Choruses", 0, SongSettings::kMaximumChoruses, kDefaultSongChoruses,
+                            version));
+    table.push_back(choice(Ids::songChorusBars, "Chorus Bars", mainSectionBarNames(), kEightBarsOfSection, version));
+    table.push_back(integer(Ids::songBridges, "Bridge", 0, SongSettings::kMaximumBridges, kDefaultSongBridges, version));
+    table.push_back(choice(Ids::songBridgeBars, "Bridge Bars", shortSectionBarNames(), kEightBarsOfSection, version));
+    table.push_back(integer(Ids::songSolos, "Solos", 0, SongSettings::kMaximumSolos, kDefaultSongSolos, version));
+    table.push_back(choice(Ids::songSoloBars, "Solo Bars", {"4", "8", "16", "32"}, kEightBarsOfSection, version));
+    table.push_back(toggle(Ids::songBreakdown, "Breakdown", false, version));
+    table.push_back(choice(Ids::songBreakdownBars, "Breakdown Bars", shortSectionBarNames(), kEightBarsOfSection,
+                           version));
+    table.push_back(choice(Ids::songOutroBars, "Outro Bars", introOutroBarNames(), kFourBarsOfIntroOrOutro, version));
+    table.push_back(choice(Ids::songEnd, "At The End", {"Stop", "Loop", "Hold Last Chord"}, 0, version));
+    table.push_back(number(Ids::songSeed, "Song Seed", 0.0f, static_cast<float>(SongSettings::kMaximumSeed),
+                           static_cast<float>(kDefaultSongSeed), kWholeStep, kLinearSkew, kWholeDecimals, kNoLabel,
+                           version));
+    table.push_back(toggle(Ids::songSeedLock, "Lock Seed", true, version));
+}
+
 std::unique_ptr<juce::RangedAudioParameter> parameterFor(const ParameterSpec& spec)
 {
     const juce::ParameterID identifier{spec.id, spec.version};
@@ -589,6 +668,7 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
                             kMinimumChoruses, Ids::kVersionTwo));
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
+    addSongParameters(table);
 
     return table;
 }

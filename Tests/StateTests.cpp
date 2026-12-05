@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -14,14 +15,20 @@
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/StateMigration.h"
 #include "Plugin/StateSerializer.h"
+#include "FactoryPresets.h"
 #include "PluginRig.h"
 
 namespace
 {
 constexpr int kVersionOneCount = 46;
-constexpr int kVersionTwoCount = 129;
+constexpr int kReleaseTwoCount = 129;
+constexpr int kSongParameterCount = 27;
+constexpr int kVersionTwoCount = kReleaseTwoCount + kSongParameterCount;
 constexpr int kRandomTreeCount = 10000;
 constexpr std::uint64_t kFuzzSeed = 20260;
+constexpr int kMinimumCasesPerSchema = 500;
+constexpr float kSongRootValue = 7.0f;
+constexpr float kSongSeedValue = 4242.0f;
 constexpr int kMaximumDepth = 3;
 constexpr int kMaximumChildren = 5;
 constexpr int kRandomByteCount = 64;
@@ -251,7 +258,7 @@ TEST_CASE("schema 1 presets migrate with defaults and keep stored values", "[sta
     const auto saved = stateBlock(*rig.processor);
     const auto resaved = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
     REQUIRE(resaved != nullptr);
-    CHECK(resaved->getStringAttribute("schema") == "2");
+    CHECK(resaved->getStringAttribute("schema") == juce::String(arpe::StateMigration::kCurrentSchema));
 }
 
 TEST_CASE("an unknown future schema leaves the current state untouched", "[state][migration]")
@@ -259,7 +266,7 @@ TEST_CASE("an unknown future schema leaves the current state untouched", "[state
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     auto xml = juce::XmlDocument::parse(schemaOnePreset());
     REQUIRE(xml != nullptr);
-    xml->setAttribute("schema", "3");
+    xml->setAttribute("schema", juce::String(arpe::StateMigration::kCurrentSchema + 1));
     CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
 
     arpetest::PluginRig rig;
@@ -274,11 +281,14 @@ TEST_CASE("an unknown future schema leaves the current state untouched", "[state
     CHECK_FALSE(arpe::StateSerializer::fromXml(*xml, kParametersType).has_value());
 }
 
-TEST_CASE("schema 2 state save, load and save is byte identical", "[state]")
+TEST_CASE("schema 3 state save, load and save is byte identical", "[state]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     arpetest::PluginRig source;
     source.set(arpetest::Ids::swing, kSwingValue);
+    source.set(arpe::ParameterIds::songOn, 1.0f);
+    source.set(arpe::ParameterIds::songRoot, kSongRootValue);
+    source.set(arpe::ParameterIds::songSeed, kSongSeedValue);
     source.set(arpetest::Ids::meter, kMeterValue);
     source.set(arpe::ParameterIds::part(arpe::PartId::Arp, arpe::PartField::Channel), kChannelValue);
     REQUIRE(source.processor->setProgressionText("Fmaj7#11 Em7 Dm7 Cmaj7"));
@@ -286,9 +296,9 @@ TEST_CASE("schema 2 state save, load and save is byte identical", "[state]")
     const auto first = stateBlock(*source.processor);
     const auto xml = juce::AudioProcessor::getXmlFromBinary(first.getData(), static_cast<int>(first.getSize()));
     REQUIRE(xml != nullptr);
-    CHECK(xml->getStringAttribute("schema") == "2");
+    CHECK(xml->getStringAttribute("schema") == juce::String(arpe::StateMigration::kCurrentSchema));
     for (const char* section : {"Parameters", "Progression", "Parts", "Form", "MidiLearn", "HostedInstruments",
-                                "Favorites"})
+                                "Favorites", "Song"})
         CHECK(xml->getChildByName(section) != nullptr);
 
     arpetest::PluginRig restored;
@@ -332,26 +342,32 @@ TEST_CASE("ten thousand random xml trees never crash setStateInformation", "[sta
     CHECK_NOTHROW(stateBlock(*rig.processor));
 }
 
-TEST_CASE("random schema 1 states always load into schema 2 without a crash", "[state][migration][fuzz]")
+TEST_CASE("random schema 1 and schema 2 states always load into schema 3 without a crash", "[state][migration][fuzz]")
 {
     constexpr int kMigrationCases = 3000;
     constexpr int kCheckBlock = 256;
     constexpr int kParameterMutations = 6;
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
-    const auto fixture = juce::XmlDocument::parse(schemaOnePreset());
-    REQUIRE(fixture != nullptr);
+    const auto schemaOne = juce::XmlDocument::parse(schemaOnePreset());
+    REQUIRE(schemaOne != nullptr);
+    const auto schemaTwo = juce::XmlDocument::parse(arpetest::factoryPresetFiles().getFirst());
+    REQUIRE(schemaTwo != nullptr);
+    REQUIRE(schemaTwo->getIntAttribute("schema") == arpe::StateMigration::kSecondSchema);
+    std::array<int, 2> perSchema{};
 
     arpetest::PluginRig rig{kCheckBlock};
     juce::Random random{static_cast<juce::int64>(kFuzzSeed + 1)};
     int migrated = 0;
     for (int iteration = 0; iteration < kMigrationCases; ++iteration)
     {
-        auto tree = mutated(*fixture, random);
+        const int schema = iteration % 2 == 0 ? arpe::StateMigration::kFirstSchema : arpe::StateMigration::kSecondSchema;
+        ++perSchema[static_cast<std::size_t>(schema - 1)];
+        auto tree = mutated(schema == arpe::StateMigration::kFirstSchema ? *schemaOne : *schemaTwo, random);
         if (auto* stored = tree->getChildByName("Parameters"))
             for (int change = random.nextInt(kParameterMutations + 1); change > 0; --change)
                 if (auto* element = stored->getChildElement(random.nextInt(std::max(1, stored->getNumChildElements()))))
                     element->setAttribute(random.nextBool() ? "value" : "id", pick(attributeValues(), random));
-        tree->setAttribute("schema", "1");
+        tree->setAttribute("schema", schema);
 
         const bool accepted = arpe::StateSerializer::fromXml(*tree, kParametersType).has_value();
         load(*rig.processor, binaryOf(*tree));
@@ -360,7 +376,7 @@ TEST_CASE("random schema 1 states always load into schema 2 without a crash", "[
         const auto saved = stateBlock(*rig.processor);
         const auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
         REQUIRE(xml != nullptr);
-        CHECK(xml->getStringAttribute("schema") == "2");
+        CHECK(xml->getStringAttribute("schema") == juce::String(arpe::StateMigration::kCurrentSchema));
         for (auto* parameter : rig.processor->getParameters())
         {
             const float value = parameter->getValue();
@@ -369,4 +385,6 @@ TEST_CASE("random schema 1 states always load into schema 2 without a crash", "[
         rig.process(kCheckBlock);
     }
     CHECK(migrated > kMigrationCases / 4);
+    CHECK(perSchema[0] >= kMinimumCasesPerSchema);
+    CHECK(perSchema[1] >= kMinimumCasesPerSchema);
 }

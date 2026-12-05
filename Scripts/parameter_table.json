@@ -2763,6 +2763,366 @@
       "maximum": 100.0,
       "default": 0.0,
       "choices": []
+    },
+    {
+      "id": "songOn",
+      "name": "Song Mode",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "songSource",
+      "name": "Song Source",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": [
+        "Style Template",
+        "My Progression"
+      ]
+    },
+    {
+      "id": "songStyle",
+      "name": "Song Style",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 11.0,
+      "default": 6.0,
+      "choices": [
+        "Bebop",
+        "Ballad",
+        "Blues",
+        "Modal",
+        "Latin",
+        "Funk",
+        "Pop",
+        "Rock",
+        "Ambient",
+        "Classical",
+        "Cinematic",
+        "Lo-Fi"
+      ]
+    },
+    {
+      "id": "songRoot",
+      "name": "Base Note",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 11.0,
+      "default": 3.0,
+      "choices": [
+        "A",
+        "A#",
+        "B",
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#"
+      ]
+    },
+    {
+      "id": "songMode",
+      "name": "Mode",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "default": 0.0,
+      "choices": [
+        "Major",
+        "Minor",
+        "Dorian",
+        "Mixolydian"
+      ]
+    },
+    {
+      "id": "songForm",
+      "name": "Form",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 4.0,
+      "default": 1.0,
+      "choices": [
+        "Verse-Chorus",
+        "Verse-Chorus-Bridge",
+        "AABA",
+        "Twelve Bar Blues",
+        "Custom"
+      ]
+    },
+    {
+      "id": "songLengthUnit",
+      "name": "Length Unit",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": [
+        "Time",
+        "Bars"
+      ]
+    },
+    {
+      "id": "songSeconds",
+      "name": "Length",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 30.0,
+      "maximum": 1200.0,
+      "default": 180.0,
+      "choices": []
+    },
+    {
+      "id": "songBarsTarget",
+      "name": "Length (bars)",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 8.0,
+      "maximum": 1024.0,
+      "default": 96.0,
+      "choices": []
+    },
+    {
+      "id": "songFit",
+      "name": "Fit Duration",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "songIntroBars",
+      "name": "Intro Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 4.0,
+      "default": 2.0,
+      "choices": [
+        "0",
+        "2",
+        "4",
+        "8",
+        "16"
+      ]
+    },
+    {
+      "id": "songVerses",
+      "name": "Verses",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 2.0,
+      "choices": []
+    },
+    {
+      "id": "songVerseBars",
+      "name": "Verse Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 5.0,
+      "default": 1.0,
+      "choices": [
+        "4",
+        "8",
+        "12",
+        "16",
+        "24",
+        "32"
+      ]
+    },
+    {
+      "id": "songPreChorus",
+      "name": "Pre-Chorus",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "songPreChorusBars",
+      "name": "Pre-Chorus Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "2",
+        "4",
+        "8"
+      ]
+    },
+    {
+      "id": "songChoruses",
+      "name": "Choruses",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 8.0,
+      "default": 3.0,
+      "choices": []
+    },
+    {
+      "id": "songChorusBars",
+      "name": "Chorus Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 5.0,
+      "default": 1.0,
+      "choices": [
+        "4",
+        "8",
+        "12",
+        "16",
+        "24",
+        "32"
+      ]
+    },
+    {
+      "id": "songBridges",
+      "name": "Bridge",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "songBridgeBars",
+      "name": "Bridge Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "4",
+        "8",
+        "16"
+      ]
+    },
+    {
+      "id": "songSolos",
+      "name": "Solos",
+      "version": 2,
+      "kind": "integer",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "songSoloBars",
+      "name": "Solo Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "default": 1.0,
+      "choices": [
+        "4",
+        "8",
+        "16",
+        "32"
+      ]
+    },
+    {
+      "id": "songBreakdown",
+      "name": "Breakdown",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "songBreakdownBars",
+      "name": "Breakdown Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 1.0,
+      "choices": [
+        "4",
+        "8",
+        "16"
+      ]
+    },
+    {
+      "id": "songOutroBars",
+      "name": "Outro Bars",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 4.0,
+      "default": 2.0,
+      "choices": [
+        "0",
+        "2",
+        "4",
+        "8",
+        "16"
+      ]
+    },
+    {
+      "id": "songEnd",
+      "name": "At The End",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "default": 0.0,
+      "choices": [
+        "Stop",
+        "Loop",
+        "Hold Last Chord"
+      ]
+    },
+    {
+      "id": "songSeed",
+      "name": "Song Seed",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 2.147483648e9,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "songSeedLock",
+      "name": "Lock Seed",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
     }
   ]
 }

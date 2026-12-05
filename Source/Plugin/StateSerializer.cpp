@@ -19,6 +19,7 @@ const juce::Identifier kFormType{"Form"};
 const juce::Identifier kMidiLearnType{"MidiLearn"};
 const juce::Identifier kHostedInstrumentsType{"HostedInstruments"};
 const juce::Identifier kFavoritesType{"Favorites"};
+const juce::Identifier kSongType{"Song"};
 const juce::Identifier kCategoryProperty{"category"};
 const juce::Identifier kTagsProperty{"tags"};
 const juce::Identifier kAuthorProperty{"author"};
@@ -35,6 +36,14 @@ juce::ValueTree readSection(const juce::ValueTree& root, const juce::Identifier&
     return sectionOrEmpty(root.getChildWithName(type), type);
 }
 
+juce::ValueTree songSection(const juce::ValueTree& stored)
+{
+    auto song = sectionOrEmpty(stored, kSongType);
+    if (!song.hasProperty(StateSerializer::songMatrixProperty))
+        song.setProperty(StateSerializer::songMatrixProperty, juce::String{}, nullptr);
+    return song;
+}
+
 std::optional<float> readScale(const juce::ValueTree& ui)
 {
     if (!ui.isValid() || !ui.hasProperty(kScaleProperty))
@@ -48,6 +57,7 @@ std::optional<float> readScale(const juce::ValueTree& ui)
 }
 
 const juce::String StateSerializer::presetExtension{".arpepreset"};
+const juce::Identifier StateSerializer::songMatrixProperty{"matrix"};
 
 juce::File StateSerializer::presetFolder()
 {
@@ -112,6 +122,7 @@ juce::ValueTree StateSerializer::toTree(const PluginState& state)
     root.appendChild(sectionOrEmpty(state.sections.midiLearn, kMidiLearnType), nullptr);
     root.appendChild(sectionOrEmpty(state.sections.hostedInstruments, kHostedInstrumentsType), nullptr);
     root.appendChild(sectionOrEmpty(state.sections.favorites, kFavoritesType), nullptr);
+    root.appendChild(songSection(state.sections.song), nullptr);
 
     if (state.uiScale.has_value())
     {
@@ -130,8 +141,7 @@ std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml,
     if (!schema.has_value() || *schema < StateMigration::kFirstSchema || *schema > StateMigration::kCurrentSchema)
         return std::nullopt;
 
-    if (*schema == StateMigration::kFirstSchema)
-        root = StateMigration::fromSchema1(root, parameterType);
+    root = StateMigration::toCurrentSchema(root, *schema, parameterType);
 
     const auto parameters = root.getChildWithName(parameterType);
     const auto progression = root.getChildWithName(kProgressionType);
@@ -147,7 +157,7 @@ std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml,
     StateMigration::fillMissingParameters(completed);
     const StateSections sections{readSection(root, kPartsType), readSection(root, kFormType),
                                  readSection(root, kMidiLearnType), readSection(root, kHostedInstrumentsType),
-                                 readSection(root, kFavoritesType)};
+                                 readSection(root, kFavoritesType), songSection(root.getChildWithName(kSongType))};
     return PluginState{completed, canonicalProgression(text), readScale(root.getChildWithName(kUiType)), sections,
                        readMetadata(xml)};
 }

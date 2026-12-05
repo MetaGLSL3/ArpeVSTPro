@@ -42,6 +42,7 @@ struct StateSections
     juce::ValueTree midiLearn;
     juce::ValueTree hostedInstruments;
     juce::ValueTree favorites;
+    juce::ValueTree song;
 };
 
 struct PresetMetadata
@@ -67,6 +68,7 @@ public:
     static constexpr float kMinimumUiScale = 0.5f;
     static constexpr float kMaximumUiScale = 3.0f;
     static const juce::String presetExtension;
+    static const juce::Identifier songMatrixProperty;
 
     static juce::ValueTree toTree(const PluginState& state);
     static std::optional<PluginState> fromXml(const juce::XmlElement& xml, const juce::Identifier& parameterType);
