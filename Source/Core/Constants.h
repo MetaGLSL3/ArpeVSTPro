@@ -12,4 +12,6 @@ inline constexpr int kMaxPendingEvents = 512;
 inline constexpr int kPitchClasses = 12;
 inline constexpr int kDefaultLowNote = 48;
 inline constexpr int kDefaultHighNote = 84;
+inline constexpr int kMaxSongSections = 64;
+inline constexpr int kMaxSongBars = 4096;
 }
