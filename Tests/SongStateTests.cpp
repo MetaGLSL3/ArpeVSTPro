@@ -235,6 +235,7 @@ TEST_CASE("schema 2 states load as schema 3 with Song Mode off and default song 
         const auto* song = xml->getChildByName("Song");
         REQUIRE(song != nullptr);
         CHECK(song->hasAttribute(arpe::StateSerializer::songMatrixProperty.toString()));
+        CHECK_FALSE(song->getBoolAttribute(arpe::StateSerializer::songModulationProperty.toString(), true));
     }
     CHECK(schemaTwoFiles > 0);
 }

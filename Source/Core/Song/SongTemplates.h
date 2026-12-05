@@ -14,7 +14,7 @@ namespace arpe
 {
 class SongTemplates
 {
-  public:
+public:
     static constexpr int kMaximumVariants = 2;
     static constexpr int kMinimumChords = 1;
     static constexpr int kMaximumChords = 8;

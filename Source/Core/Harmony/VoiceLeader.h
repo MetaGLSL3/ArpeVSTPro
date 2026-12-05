@@ -31,6 +31,7 @@ struct VoiceLeadingRequest
     LeadingMode mode;
     float temperature;
     std::uint64_t seed;
+    float registerPull = 0.0f;
 };
 
 struct VoiceLeadingResult

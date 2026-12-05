@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Core/Song/HarmonyPlanner.h"
 #include "Core/Song/SongTemplates.h"
 #include "Core/Theory/ProgressionScript.h"
 
@@ -337,20 +338,30 @@ std::vector<WrittenSection> writtenSections(const SongSettings& settings, std::s
     return sections;
 }
 
-void appendChords(SongPlan& plan, const std::vector<ChordSlot>& chords, std::size_t sectionIndex, int firstBar,
-                  SongKey key, const Meter& meter)
+void appendChords(SongPlan& plan, const SectionChords& chords, std::size_t sectionIndex, int firstBar,
+                  const Meter& meter)
 {
     const double beatsPerBar = meter.beatsPerBar();
     double beat = 0.0;
-    for (const auto& slot : chords)
+    for (const auto& planned : chords)
     {
+        const auto& slot = planned.slot;
         const double absolute = firstBar * beatsPerBar + beat;
         const auto bar = static_cast<int>(std::floor(absolute / beatsPerBar + kBeatEpsilon));
         const double inBar = std::max(0.0, absolute - bar * beatsPerBar);
         plan.chords.push_back(SongChord{slot.chord, static_cast<std::uint16_t>(bar), static_cast<float>(inBar),
-                                        slot.lengthInBeats, static_cast<std::uint8_t>(sectionIndex), key});
+                                        slot.lengthInBeats, static_cast<std::uint8_t>(sectionIndex), planned.key});
         beat += static_cast<double>(slot.lengthInBeats);
     }
+}
+
+SectionChords inSectionKey(const std::vector<ChordSlot>& slots, SongKey key)
+{
+    SectionChords chords;
+    chords.reserve(slots.size());
+    for (const auto& slot : slots)
+        chords.push_back(PlannedChord{slot, key});
+    return chords;
 }
 }
 
@@ -430,6 +441,8 @@ void SongBuilder::build(const SongInputs& inputs, SongPlan& plan)
     plan.sections.clear();
     plan.chords.clear();
     plan.key = settings.key;
+    plan.end = settings.end;
+    plan.blues = settings.style == ImprovStyle::Blues;
 
     std::vector<SongSection> sections;
     std::vector<std::vector<ChordSlot>> written;
@@ -458,32 +471,43 @@ void SongBuilder::build(const SongInputs& inputs, SongPlan& plan)
     plan.targetBars = static_cast<std::uint16_t>(std::clamp(target, 0, kMaxSongBars));
     plan.fitStatus = settings.fit ? fit(sections, target, settings.form) : FitStatus::Exact;
     trimToMaximumBars(sections);
+    if (inputs.modulation)
+        HarmonyPlanner::assignKeyShifts(sections, settings);
 
     std::array<int, kSectionTypeCount> typeCounts{};
     for (const auto& section : sections)
         ++typeCounts[static_cast<std::size_t>(section.type)];
 
-    int firstBar = 0;
+    std::vector<SectionChords> sectionChords;
     for (std::size_t index = 0; index < sections.size(); ++index)
     {
         const auto& section = sections[index];
-        plan.sections.push_back(section);
+        const SongKey key = HarmonyPlanner::sectionKey(settings.key, section);
         const double beats = static_cast<double>(section.bars) * inputs.meter.beatsPerBar();
         std::vector<ChordSlot> chords;
         if (settings.source == SongSource::MyProgression && index < written.size() && !written[index].empty())
         {
-            chords = SongTemplates::fillBeats(written[index], beats);
+            chords = SongTemplates::fillBeats(transposedChords(written[index], section.keyShift), beats);
         }
         else
         {
             const int variant = SongTemplates::pick(settings.style, section.type, section.repeatIndex, settings.seed,
                                                     typeCounts[static_cast<std::size_t>(section.type)]);
-            chords = SongTemplates::sectionChords(settings.style, section.type, variant, settings.key, section.bars,
-                                                  inputs.meter);
+            chords =
+                SongTemplates::sectionChords(settings.style, section.type, variant, key, section.bars, inputs.meter);
         }
-        appendChords(plan, chords, index, firstBar, settings.key, inputs.meter);
-        firstBar += section.bars;
+        sectionChords.push_back(inSectionKey(chords, key));
+    }
+    HarmonyPlanner::applyCadences(sections, sectionChords, settings.end, plan.blues, inputs.meter.beatsPerBar());
+
+    int firstBar = 0;
+    for (std::size_t index = 0; index < sections.size(); ++index)
+    {
+        plan.sections.push_back(sections[index]);
+        appendChords(plan, sectionChords[index], index, firstBar, inputs.meter);
+        firstBar += sections[index].bars;
     }
     plan.totalBars = static_cast<std::uint16_t>(firstBar);
+    HarmonyPlanner::annotate(plan);
 }
 }

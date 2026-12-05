@@ -4,8 +4,10 @@
 
 #include "Core/Constants.h"
 #include "Core/FixedVector.h"
+#include "Core/Song/SongSettings.h"
 #include "Core/Song/SongTypes.h"
 #include "Core/Theory/Chord.h"
+#include "Core/Theory/HarmonicAnalysis.h"
 
 namespace arpe
 {
@@ -16,6 +18,20 @@ enum class FitStatus : std::uint8_t
     Unreachable
 };
 
+enum class ChordTransition : std::uint8_t
+{
+    DominantResolution,
+    Plagal,
+    Deceptive,
+    StepUp,
+    StepDown,
+    Chromatic,
+    Pivot,
+    Repeat
+};
+
+inline constexpr int kChordTransitionCount = 8;
+
 struct SongChord
 {
     Chord chord;
@@ -24,6 +40,8 @@ struct SongChord
     float lengthInBeats;
     std::uint8_t sectionIndex;
     SongKey key;
+    ChordFunction function{};
+    ChordTransition transition = ChordTransition::Repeat;
 };
 
 struct SongPlan
@@ -34,5 +52,7 @@ struct SongPlan
     std::uint16_t targetBars = 0;
     FitStatus fitStatus = FitStatus::Exact;
     SongKey key{0, SongMode::Major};
+    SongEnd end = SongEnd::Stop;
+    bool blues = false;
 };
 }

@@ -41,6 +41,8 @@ juce::ValueTree songSection(const juce::ValueTree& stored)
     auto song = sectionOrEmpty(stored, kSongType);
     if (!song.hasProperty(StateSerializer::songMatrixProperty))
         song.setProperty(StateSerializer::songMatrixProperty, juce::String{}, nullptr);
+    if (!song.hasProperty(StateSerializer::songModulationProperty))
+        song.setProperty(StateSerializer::songModulationProperty, false, nullptr);
     return song;
 }
 
@@ -58,6 +60,7 @@ std::optional<float> readScale(const juce::ValueTree& ui)
 
 const juce::String StateSerializer::presetExtension{".arpepreset"};
 const juce::Identifier StateSerializer::songMatrixProperty{"matrix"};
+const juce::Identifier StateSerializer::songModulationProperty{"modulation"};
 
 juce::File StateSerializer::presetFolder()
 {
@@ -155,7 +158,7 @@ std::optional<PluginState> StateSerializer::fromXml(const juce::XmlElement& xml,
     auto completed = parameters.createCopy();
     StateMigration::removeInvalidParameters(completed);
     StateMigration::fillMissingParameters(completed);
-    const StateSections sections{readSection(root, kPartsType), readSection(root, kFormType),
+    const StateSections sections{readSection(root, kPartsType),     readSection(root, kFormType),
                                  readSection(root, kMidiLearnType), readSection(root, kHostedInstrumentsType),
                                  readSection(root, kFavoritesType), songSection(root.getChildWithName(kSongType))};
     return PluginState{completed, canonicalProgression(text), readScale(root.getChildWithName(kUiType)), sections,

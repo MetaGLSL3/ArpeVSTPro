@@ -17,6 +17,7 @@ struct SongInputs
     double bpm = 120.0;
     Meter meter{};
     std::string progression;
+    bool modulation = false;
 };
 
 struct SectionLimits
@@ -27,7 +28,7 @@ struct SectionLimits
 
 class SongBuilder
 {
-  public:
+public:
     static constexpr int kFitStep = 2;
     static constexpr int kBluesChorusBars = 12;
 

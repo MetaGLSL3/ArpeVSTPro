@@ -12,6 +12,7 @@ namespace arpe
 namespace
 {
 constexpr int kLeapThreshold = 7;
+constexpr float kHalf = 0.5f;
 constexpr float kLeapPenaltyFactor = 2.0f;
 constexpr float kCommonToneReward = -3.0f;
 constexpr float kSeventhResolutionReward = -4.0f;
@@ -87,6 +88,8 @@ float unaryCost(const VoiceLeadingRequest& request, int source, int target) noex
     const int motion = target - source;
     const int distance = std::abs(motion);
     float cost = static_cast<float>(distance) + kLeapPenaltyFactor * static_cast<float>(std::max(0, distance - kLeapThreshold));
+    if (request.registerPull > 0.0f)
+        cost += request.registerPull * kHalf * static_cast<float>(std::abs(2 * target - (request.low + request.high)));
 
     if (!usesRules(request.mode))
         return cost;

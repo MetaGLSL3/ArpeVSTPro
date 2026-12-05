@@ -69,6 +69,7 @@ public:
     static constexpr float kMaximumUiScale = 3.0f;
     static const juce::String presetExtension;
     static const juce::Identifier songMatrixProperty;
+    static const juce::Identifier songModulationProperty;
 
     static juce::ValueTree toTree(const PluginState& state);
     static std::optional<PluginState> fromXml(const juce::XmlElement& xml, const juce::Identifier& parameterType);
