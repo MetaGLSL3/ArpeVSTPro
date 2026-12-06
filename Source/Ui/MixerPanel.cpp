@@ -1,5 +1,7 @@
 #include "Ui/MixerPanel.h"
 
+#include <algorithm>
+
 #include "Plugin/PluginProcessor.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/ParameterControl.h"
@@ -373,7 +375,7 @@ MixerTab::MixerTab(juce::AudioProcessorValueTreeState& state, MetalLookAndFeel& 
     : lookAndFeel(theme), content(state, theme)
 {
     viewport.setViewedComponent(&content, false);
-    viewport.setScrollBarsShown(true, true);
+    viewport.setScrollBarsShown(false, true);
     addAndMakeVisible(viewport);
 }
 
@@ -384,7 +386,9 @@ void MixerTab::paint(juce::Graphics& g)
 
 void MixerTab::resized()
 {
-    viewport.setBounds(getLocalBounds());
-    content.setSize(std::max(content.preferredWidth(), viewport.getMaximumVisibleWidth()), content.preferredHeight());
+    const int contentHeight = content.preferredHeight();
+    const int viewportHeight = std::min(getHeight(), contentHeight + viewport.getScrollBarThickness());
+    viewport.setBounds(getLocalBounds().withHeight(viewportHeight));
+    content.setSize(std::max(content.preferredWidth(), viewport.getMaximumVisibleWidth()), contentHeight);
 }
 }

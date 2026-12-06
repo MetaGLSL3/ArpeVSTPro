@@ -341,6 +341,7 @@ Inspire, and saved with every preset and session.
 ## Mixer tab
 
 One row per part, in the colour of the part.
+The horizontal scrollbar sits directly below the rows; drag it to reach every mixer column.
 
 | Column | Range | Description |
 |--------|-------|-------------|

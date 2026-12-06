@@ -274,6 +274,14 @@ TEST_CASE("the mixer shows one row per part with every control", "[parts][mixer]
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     arpetest::PluginRig rig;
     arpe::MetalLookAndFeel theme;
+    arpe::MixerTab tab{rig.processor->parameters(), theme};
+    tab.setBounds(0, 0, 300, 700);
+    auto* viewport = dynamic_cast<juce::Viewport*>(tab.getChildComponent(0));
+    REQUIRE(viewport != nullptr);
+    CHECK(viewport->canScrollHorizontally());
+    CHECK(viewport->getHorizontalScrollBar().isVisible());
+    CHECK(viewport->getHeight() == tab.panel().preferredHeight() + viewport->getScrollBarThickness());
+
     arpe::MixerPanel mixer{rig.processor->parameters(), theme};
     CHECK(arpe::MixerRow::columnTitles().size() == 14);
     for (int part = 0; part < arpe::kPartCount; ++part)
