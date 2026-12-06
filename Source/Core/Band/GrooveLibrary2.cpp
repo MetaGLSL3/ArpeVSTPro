@@ -14,6 +14,7 @@ namespace
 using namespace GmDrum;
 
 constexpr float kThresholdEpsilon = 1.0e-4f;
+constexpr float kCoreThresholdLimit = 0.3f;
 constexpr std::uint8_t kGhostVelocity = 30;
 constexpr std::uint8_t kSoftVelocity = 55;
 constexpr std::uint8_t kMediumVelocity = 72;
@@ -397,6 +398,7 @@ void GrooveLibrary2::toKit(const GrooveBar2& source, KitBar& output) noexcept
         converted.limb = hit.limb;
         converted.flam = (hit.flags & GrooveFlag::kFlam) != 0;
         converted.lengthTicks = DrumKit::kDefaultLengthTicks;
+        converted.core = hit.threshold <= kCoreThresholdLimit;
         output.push_back(converted);
     }
 }

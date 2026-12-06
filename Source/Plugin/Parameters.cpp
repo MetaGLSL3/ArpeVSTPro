@@ -215,6 +215,11 @@ juce::StringArray compPatternNames()
             "Stabs",     "Offbeat Skank", "Arpeggiated Pad", "Follow Style"};
 }
 
+juce::StringArray fillStyleNames()
+{
+    return {"Auto", "Minimal", "Standard", "Busy"};
+}
+
 juce::StringArray drumGrooveNames()
 {
     return {"Swing", "Jazz Brushes", "Bossa",  "Samba", "Funk",          "Pop",         "Rock",
@@ -487,6 +492,14 @@ void addDrumFeelParameters(std::vector<ParameterSpec>& table)
                            kWholeDecimals, kMillisecondsLabel, version));
     table.push_back(percent(Ids::drumHumanize, "Humanize", kNoPercent, kFullPercent,
                             DrumSettings::kDefaultHumanize * kFullPercent, version));
+    table.push_back(toggle(Ids::drumSongAware, "Song Aware", true, version));
+    table.push_back(percent(Ids::drumLockBass, "Lock To Bass", kNoPercent, kFullPercent,
+                            DrumSettings::kDefaultLockBass * kFullPercent, version));
+    table.push_back(percent(Ids::drumGhost, "Ghost Notes", kNoPercent, kFullPercent,
+                            DrumSettings::kDefaultGhost * kFullPercent, version));
+    table.push_back(percent(Ids::drumHiHatOpen, "Open Hat", kNoPercent, kFullPercent,
+                            DrumSettings::kDefaultOpenHat * kFullPercent, version));
+    table.push_back(choice(Ids::drumFillStyle, "Fill Style", fillStyleNames(), 0, version));
 }
 
 void addSongParameters(std::vector<ParameterSpec>& table)

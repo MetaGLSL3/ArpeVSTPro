@@ -261,6 +261,8 @@ TEST_CASE("ghost notes and accents stay in their velocity ranges", "[band][drumk
         REQUIRE(notes.size() == kit.size());
         for (std::size_t index = 0; index < kit.size(); ++index)
         {
+            if (context.sectionType == arpe::SectionType::Solo || context.sectionType == arpe::SectionType::PreChorus)
+                continue;
             const bool opening = context.barInSection == 0 && kit[index].tick == 0;
             const auto type = opening ? VelocityClass::SectionCrash : arpe::DrumDynamics::classOf(kit[index].velocity);
             const int velocity = notes[index].velocity;

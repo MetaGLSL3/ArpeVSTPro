@@ -12,6 +12,20 @@ namespace
 {
 constexpr double kBeatTolerance = 1.0e-6;
 
+void assignDrumTransition(const TransitionSpec& spec, int sectionBars, BarContext& context) noexcept
+{
+    if (spec.drums == DrumTransition::None)
+        return;
+    const int barsLeft = sectionBars - context.barInSection;
+    const int total = spec.spanBars >= 1 ? std::min(spec.spanBars, sectionBars) : 1;
+    if (barsLeft > total)
+        return;
+    context.drumTransition = spec.drums;
+    context.transitionBarsLeft = static_cast<std::uint8_t>(barsLeft);
+    context.transitionBars = static_cast<std::uint8_t>(total);
+    context.drumSpanBeats = static_cast<std::uint8_t>(spec.spanBars >= 1 ? 0 : spec.spanBeats);
+}
+
 void addChordChanges(const SongPlan& plan, BarContext& context, double barStart, double barEnd) noexcept
 {
     for (std::size_t index = context.chordIndex; index < plan.chords.size(); ++index)
@@ -157,6 +171,7 @@ BarContext SongConductor::contextFor(const SongPlan& plan, int bar, int& compari
     context.intensityEnd = SectionProfile::intensityAt(plan, bar, beatsPerBar, beatsPerBar);
     const bool lastBarOfSection = context.barInSection + 1 == section.bars;
     context.transitionOut = lastBarOfSection ? section.transitionOut : TransitionKind::None;
+    assignDrumTransition(TransitionPlanner::specOf(plan, sectionIndex), section.bars, context);
 
     const std::size_t chordIndex = plan.barChords[static_cast<std::size_t>(bar)];
     const auto& chord = plan.chords[chordIndex];

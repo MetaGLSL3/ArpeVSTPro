@@ -32,6 +32,8 @@ struct KitHit
     bool anchor = false;
     bool protectedHit = false;
     bool flam = false;
+    bool core = true;
+    bool literal = false;
     int lengthTicks = 0;
 };
 

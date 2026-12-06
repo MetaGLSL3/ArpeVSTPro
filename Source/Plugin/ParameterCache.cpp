@@ -141,6 +141,10 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       drumComplexity(rawValue(state, ParameterIds::drumComplexity)),
       drumVariation(rawValue(state, ParameterIds::drumVariation)),
       drumFeel(rawValue(state, ParameterIds::drumFeel)), drumHumanize(rawValue(state, ParameterIds::drumHumanize)),
+      drumSongAware(rawValue(state, ParameterIds::drumSongAware)),
+      drumLockBass(rawValue(state, ParameterIds::drumLockBass)), drumGhost(rawValue(state, ParameterIds::drumGhost)),
+      drumHiHatOpen(rawValue(state, ParameterIds::drumHiHatOpen)),
+      drumFillStyle(rawValue(state, ParameterIds::drumFillStyle)),
       reverbSize(rawValue(state, ParameterIds::reverbSize)), reverbLevel(rawValue(state, ParameterIds::reverbLevel)),
       delayTime(rawValue(state, ParameterIds::delayTime)), delayFeedback(rawValue(state, ParameterIds::delayFeedback)),
       songOn(rawValue(state, ParameterIds::songOn)),
@@ -363,6 +367,11 @@ EngineSettings ParameterCache::build() const noexcept
     settings.drums.variation = readFraction(drumVariation);
     settings.drums.feelMs = read(drumFeel);
     settings.drums.humanize = readFraction(drumHumanize);
+    settings.drums.songAware = readBool(drumSongAware);
+    settings.drums.lockBass = readFraction(drumLockBass);
+    settings.drums.ghost = readFraction(drumGhost);
+    settings.drums.openHat = readFraction(drumHiHatOpen);
+    settings.drums.fillStyle = enumOf<FillStyle>(readInt(drumFillStyle), kFillStyleCount);
     settings.drums.swing = swingAmount;
     settings.drums.bpm = settings.bpm;
     settings.drums.meter = settings.meter;

@@ -3153,6 +3153,61 @@
       "maximum": 100.0,
       "default": 30.0,
       "choices": []
+    },
+    {
+      "id": "drumSongAware",
+      "name": "Song Aware",
+      "version": 2,
+      "kind": "toggle",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 1.0,
+      "choices": []
+    },
+    {
+      "id": "drumLockBass",
+      "name": "Lock To Bass",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 60.0,
+      "choices": []
+    },
+    {
+      "id": "drumGhost",
+      "name": "Ghost Notes",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 40.0,
+      "choices": []
+    },
+    {
+      "id": "drumHiHatOpen",
+      "name": "Open Hat",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 25.0,
+      "choices": []
+    },
+    {
+      "id": "drumFillStyle",
+      "name": "Fill Style",
+      "version": 2,
+      "kind": "choice",
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "default": 0.0,
+      "choices": [
+        "Auto",
+        "Minimal",
+        "Standard",
+        "Busy"
+      ]
     }
   ]
 }

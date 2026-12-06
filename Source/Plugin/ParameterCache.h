@@ -130,6 +130,11 @@ private:
     Value drumVariation;
     Value drumFeel;
     Value drumHumanize;
+    Value drumSongAware;
+    Value drumLockBass;
+    Value drumGhost;
+    Value drumHiHatOpen;
+    Value drumFillStyle;
     Value reverbSize;
     Value reverbLevel;
     Value delayTime;

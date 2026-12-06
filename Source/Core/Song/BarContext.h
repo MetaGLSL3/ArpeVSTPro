@@ -6,6 +6,7 @@
 #include "Core/FixedVector.h"
 #include "Core/Song/SongPlan.h"
 #include "Core/Song/SongTypes.h"
+#include "Core/Song/TransitionPlanner.h"
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/Meter.h"
 
@@ -33,6 +34,10 @@ struct BarContext
     float intensityStart = 0.0f;
     float intensityEnd = 0.0f;
     TransitionKind transitionOut = TransitionKind::None;
+    DrumTransition drumTransition = DrumTransition::None;
+    std::uint8_t transitionBarsLeft = 0;
+    std::uint8_t transitionBars = 0;
+    std::uint8_t drumSpanBeats = 0;
     std::uint16_t chordIndex = 0;
     Chord chord{};
     Chord nextChord{};

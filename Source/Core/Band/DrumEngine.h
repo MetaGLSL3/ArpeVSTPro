@@ -13,6 +13,16 @@
 
 namespace arpe
 {
+enum class FillStyle : std::uint8_t
+{
+    Auto,
+    Minimal,
+    Standard,
+    Busy
+};
+
+inline constexpr int kFillStyleCount = 4;
+
 struct DrumSettings
 {
     static constexpr int kDefaultFillBars = 8;
@@ -20,6 +30,9 @@ struct DrumSettings
     static constexpr float kDefaultHumanize = 0.3f;
     static constexpr float kDefaultVariation = 0.5f;
     static constexpr double kDefaultBpm = 120.0;
+    static constexpr float kDefaultLockBass = 0.6f;
+    static constexpr float kDefaultGhost = 0.4f;
+    static constexpr float kDefaultOpenHat = 0.25f;
 
     DrumGroove groove = DrumGroove::FollowStyle;
     ImprovStyle followed = ImprovStyle::Bebop;
@@ -32,6 +45,11 @@ struct DrumSettings
     float variation = kDefaultVariation;
     double swing = 0.0;
     double bpm = kDefaultBpm;
+    bool songAware = true;
+    float lockBass = kDefaultLockBass;
+    float ghost = kDefaultGhost;
+    float openHat = kDefaultOpenHat;
+    FillStyle fillStyle = FillStyle::Auto;
 
     friend bool operator==(const DrumSettings&, const DrumSettings&) = default;
 };
@@ -65,7 +83,6 @@ public:
     static bool followsFill(const DrumSettings& settings, std::int64_t bar) noexcept;
     static double fillStart(const DrumSettings& settings) noexcept;
     static constexpr float kIntensityComplexity = 0.5f;
-    static constexpr float kBassLockComplexity = 0.75f;
 
     static void planBar(const DrumSettings& settings, std::int64_t bar, DrumBar& output) noexcept;
     static void planBar(const DrumSettings& settings, const BarContext& context, const DrumAttackMaps& maps,
