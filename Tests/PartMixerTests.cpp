@@ -269,36 +269,43 @@ TEST_CASE("custom routing sends every part on its own channel", "[parts][mixer]"
     CHECK(channelsHeard(true) == std::set<int>{11, 12, 13, 14, 15, 16});
 }
 
-TEST_CASE("the mixer shows one row per part with every control", "[parts][mixer][ui]")
+TEST_CASE("the mixer shows vertical channel strips with every control", "[parts][mixer][ui]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     arpetest::PluginRig rig;
     arpe::MetalLookAndFeel theme;
     arpe::MixerTab tab{rig.processor->parameters(), theme};
-    tab.setBounds(0, 0, 300, 700);
+    tab.setBounds(0, 0, 300, 400);
     auto* viewport = dynamic_cast<juce::Viewport*>(tab.getChildComponent(0));
     REQUIRE(viewport != nullptr);
     CHECK(viewport->canScrollHorizontally());
+    CHECK(viewport->canScrollVertically());
     CHECK(viewport->getHorizontalScrollBar().isVisible());
-    CHECK(viewport->getHeight() == tab.panel().preferredHeight() + viewport->getScrollBarThickness());
+    CHECK(viewport->getVerticalScrollBar().isVisible());
+    CHECK(tab.panel().preferredWidth() > viewport->getMaximumVisibleWidth());
+    CHECK(tab.panel().preferredHeight() > viewport->getMaximumVisibleHeight());
 
     arpe::MixerPanel mixer{rig.processor->parameters(), theme};
-    CHECK(arpe::MixerRow::columnTitles().size() == 14);
     for (int part = 0; part < arpe::kPartCount; ++part)
     {
-        auto& row = mixer.row(static_cast<PartId>(part));
+        auto& strip = mixer.strip(static_cast<PartId>(part));
         for (const auto field : {PartField::Enabled, PartField::Mute, PartField::Solo, PartField::Channel,
                                  PartField::Program, PartField::Transpose, PartField::Velocity, PartField::Volume,
                                  PartField::Pan, PartField::Instrument, PartField::Level, PartField::PanInternal,
                                  PartField::Reverb, PartField::Delay})
         {
-            auto* control = row.controlFor(field);
+            auto* control = strip.controlFor(field);
             REQUIRE(control != nullptr);
             CHECK(control->getComponentID() == partId(static_cast<PartId>(part), field));
         }
+        auto* level = dynamic_cast<juce::Slider*>(strip.controlFor(PartField::Level));
+        REQUIRE(level != nullptr);
+        CHECK(level->getSliderStyle() == juce::Slider::LinearVertical);
+        CHECK(strip.levelMeter().getHeight() > strip.levelMeter().getWidth());
     }
+    CHECK(mixer.strip(PartId::Arp).getX() > mixer.strip(PartId::Voices).getX());
 
-    auto* picker = dynamic_cast<arpe::ProgramPicker*>(mixer.row(PartId::Comp).controlFor(PartField::Program));
+    auto* picker = dynamic_cast<arpe::ProgramPicker*>(mixer.strip(PartId::Comp).controlFor(PartField::Program));
     REQUIRE(picker != nullptr);
     const auto names = picker->names();
     CHECK(names.size() == 129);
@@ -309,7 +316,7 @@ TEST_CASE("the mixer shows one row per part with every control", "[parts][mixer]
     CHECK(picker->getButtonText() == "Acoustic Grand Piano");
     CHECK(rig.processor->parameters().getParameter(partId(PartId::Comp, PartField::Program))->getValue() > 0.0f);
 
-    auto* drums = dynamic_cast<arpe::ProgramPicker*>(mixer.row(PartId::Drums).controlFor(PartField::Program));
+    auto* drums = dynamic_cast<arpe::ProgramPicker*>(mixer.strip(PartId::Drums).controlFor(PartField::Program));
     REQUIRE(drums != nullptr);
     CHECK(drums->names().size() == 9);
     CHECK(drums->names()[7] == "Brush");

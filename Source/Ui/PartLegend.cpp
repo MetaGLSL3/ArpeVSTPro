@@ -15,6 +15,7 @@ constexpr int kRows = 2;
 constexpr int kPadding = 4;
 constexpr int kSwatchSize = 10;
 constexpr int kSwatchGap = 5;
+constexpr int kMeterSegments = 12;
 constexpr float kFontHeight = 12.0f;
 constexpr float kDisabledAlpha = 0.35f;
 constexpr float kSwatchCorner = 2.0f;
@@ -128,6 +129,21 @@ void LevelMeter::paint(juce::Graphics& g)
     g.setColour(barColour.withAlpha(kMeterTrackAlpha));
     g.fillRoundedRectangle(bounds, kMeterCorner);
     g.setColour(barColour);
-    g.fillRoundedRectangle(bounds.withWidth(bounds.getWidth() * shownLevel), kMeterCorner);
+    if (bounds.getHeight() > bounds.getWidth())
+    {
+        const float fillHeight = bounds.getHeight() * shownLevel;
+        g.fillRoundedRectangle(bounds.withY(bounds.getBottom() - fillHeight).withHeight(fillHeight), kMeterCorner);
+        g.setColour(Palette::ink.withAlpha(0.65f));
+        for (int segment = 1; segment < kMeterSegments; ++segment)
+        {
+            const float y = bounds.getBottom() -
+                            bounds.getHeight() * static_cast<float>(segment) / static_cast<float>(kMeterSegments);
+            g.drawLine(bounds.getX(), y, bounds.getRight(), y, 1.0f);
+        }
+    }
+    else
+    {
+        g.fillRoundedRectangle(bounds.withWidth(bounds.getWidth() * shownLevel), kMeterCorner);
+    }
 }
 }

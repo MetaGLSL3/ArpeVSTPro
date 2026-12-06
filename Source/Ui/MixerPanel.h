@@ -57,18 +57,18 @@ private:
     juce::ListBox list;
 };
 
-class MixerRow final : public juce::Component
+class MixerStrip final : public juce::Component
 {
 public:
-    static constexpr int kHeight = 34;
+    static constexpr int kPreferredWidth = 144;
+    static constexpr int kPreferredHeight = 492;
 
-    MixerRow(juce::AudioProcessorValueTreeState& state, PartId part, MetalLookAndFeel& theme);
-    ~MixerRow() override;
+    MixerStrip(juce::AudioProcessorValueTreeState& state, PartId part, MetalLookAndFeel& theme);
+    ~MixerStrip() override;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    static juce::StringArray columnTitles();
     juce::Component* controlFor(PartField field) noexcept;
     LevelMeter& levelMeter() noexcept { return *meter; }
 
@@ -78,7 +78,11 @@ private:
     using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
     juce::String tooltipOf(PartField field) const;
-    juce::ToggleButton& addToggle(juce::AudioProcessorValueTreeState& state, PartField field, const juce::String& text);
+    juce::ToggleButton& addToggle(juce::AudioProcessorValueTreeState& state, PartField field,
+                                  const juce::String& text);
+    void addCaption(PartField field, const juce::String& text);
+    juce::Label* captionFor(PartField field) noexcept;
+    void layoutField(PartField field, juce::Rectangle<int> bounds);
     juce::Slider& addSlider(juce::AudioProcessorValueTreeState& state, PartField field,
                             juce::Slider::SliderStyle style);
     juce::ComboBox& addChoice(juce::AudioProcessorValueTreeState& state, PartField field);
@@ -87,8 +91,10 @@ private:
     MetalLookAndFeel& lookAndFeel;
     juce::Label name;
     std::unique_ptr<LevelMeter> meter;
-    std::vector<std::pair<PartField, juce::Component*>> columns;
+    std::vector<std::pair<PartField, juce::Component*>> controls;
+    std::vector<std::pair<PartField, juce::Label*>> captions;
     std::vector<std::unique_ptr<juce::Component>> owned;
+    std::vector<std::unique_ptr<juce::Label>> ownedCaptions;
     std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
     std::vector<std::unique_ptr<ComboAttachment>> comboAttachments;
@@ -104,13 +110,13 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    MixerRow& row(PartId part) noexcept { return *rows[indexOf(part)]; }
+    MixerStrip& strip(PartId part) noexcept { return *strips[indexOf(part)]; }
     int preferredWidth() const noexcept;
     int preferredHeight() const noexcept;
 
 private:
     MetalLookAndFeel& lookAndFeel;
-    std::array<std::unique_ptr<MixerRow>, kPartCount> rows;
+    std::array<std::unique_ptr<MixerStrip>, kPartCount> strips;
 };
 
 class MixerTab final : public juce::Component

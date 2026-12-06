@@ -341,10 +341,11 @@ Inspire, and saved with every preset and session.
 
 ## Mixer tab
 
-One row per part, in the colour of the part.
-The horizontal scrollbar sits directly below the rows; drag it to reach every mixer column.
+One vertical channel strip per part, colour-coded for the part. Each strip has On, Mute and Solo switches, routing and
+instrument controls, a vertical level fader and segmented level meter. Scroll horizontally to move between all six
+strips; the vertical scrollbar appears when the editor is too short to show a full strip.
 
-| Column | Range | Description |
+| Control | Range | Description |
 |--------|-------|-------------|
 | On | on / off | Turns the part on or off. |
 | Mute / Solo | on / off | Silences the part, or plays only the soloed parts. Muting a part releases its notes. |

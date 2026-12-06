@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Mixer
+
+- Replaced the wide mixer table with six colour-coded vertical channel strips, vertical level faders and segmented meters.
+
 ### Content
 
 - Added 30 stylistically distinct factory presets, bringing the library to 116 presets.

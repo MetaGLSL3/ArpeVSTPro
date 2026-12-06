@@ -46,7 +46,7 @@ own audio output or one of 18 built-in instruments, and everything is drawn in m
 
 ### Mixer and sound
 
-- One mixer row per part: on, mute, solo, MIDI channel, General MIDI program, transpose, velocity, MIDI volume and pan.
+- A mixer strip for each part, with a vertical level fader and meter, on/mute/solo, MIDI routing, instrument and sends.
 - 18 built-in instruments, all synthesised: electric piano, felt keys, organ, pad, strings, brass, bells, marimba,
   vibraphone, nylon pluck, two leads, flute, three basses, a drum kit and the classic preview sound of version 1.
 - A shared reverb and a tempo-synced delay, with a send per part, and a level meter per part.
