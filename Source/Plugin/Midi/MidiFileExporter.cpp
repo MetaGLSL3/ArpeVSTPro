@@ -28,9 +28,16 @@ juce::MidiMessageSequence conductorTrack(const ExportScore& score)
     const auto microseconds = static_cast<int>(std::lround(kMicrosecondsPerMinute / score.bpm));
     track.addEvent(at(juce::MidiMessage::tempoMetaEvent(microseconds), 0.0));
     track.addEvent(at(juce::MidiMessage::timeSignatureMetaEvent(score.numerator, score.denominator), 0.0));
+    static constexpr std::array<int, kPitchClasses> kKeySignatureSharps{
+        0, 7, 2, -3, 4, -1, 6, 1, -1, 3, -2, 5};
+    const int sharps = kKeySignatureSharps[static_cast<std::size_t>(score.key.root % kPitchClasses)];
+    const bool minor = score.key.mode == SongMode::Minor || score.key.mode == SongMode::Dorian;
+    track.addEvent(at(juce::MidiMessage::keySignatureMetaEvent(sharps, minor), 0.0));
     for (const auto& marker : score.markers)
         track.addEvent(at(juce::MidiMessage::textMetaEvent(MidiFileExporter::kMarkerMetaType, marker.name),
                           MidiFileExporter::ticksOf(marker.ppq, score.startPpq)));
+    track.addEvent(at(juce::MidiMessage::endOfTrack(),
+                      MidiFileExporter::ticksOf(score.endPpq, score.startPpq)));
     track.updateMatchedPairs();
     return track;
 }
@@ -60,6 +67,8 @@ juce::MidiMessageSequence partTrack(const ExportScore& score, std::size_t index)
         else
             track.addEvent(at(juce::MidiMessage::noteOff(note.channel, note.note), ticks));
     }
+    track.addEvent(at(juce::MidiMessage::endOfTrack(),
+                      MidiFileExporter::ticksOf(score.endPpq, score.startPpq)));
     track.updateMatchedPairs();
     return track;
 }

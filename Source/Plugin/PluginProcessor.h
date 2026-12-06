@@ -182,6 +182,7 @@ private:
     MidiNoteMessages messages;
     FixedVector<LeadEvent, PerformanceEngine::kMaxLeadEvents> blockLeads;
     FixedVector<LeadEvent, PerformanceEngine::kMaxLeadEvents> chunkLeads;
+    std::uint8_t capturedSection = 255;
 
     std::array<std::uint8_t, NoteTracker::kNotes> heldInputNotes{};
     std::uint16_t lastDetectedMask = 0;

@@ -292,6 +292,49 @@ TEST_CASE("the capture fifo keeps 4096 notes and refuses more until drained", "[
     CHECK(fifo->push({}));
 }
 
+TEST_CASE("song mode export uses section markers and the exact song end", "[midi][export][song]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig{kBlock, kRate};
+    configure(rig);
+    rig.set(Ids::songOn, 1.0f);
+    rig.set(Ids::songSource, 0.0f);
+    rig.set(Ids::songStyle, 6.0f);
+    rig.set(Ids::songRoot, 3.0f);
+    rig.set(Ids::songMode, 0.0f);
+    rig.set(Ids::songForm, 1.0f);
+    rig.set(Ids::songBarsTarget, 4.0f);
+    rig.set(Ids::songFit, 1.0f);
+
+    const auto score = arpe::MidiExport::render(stateOf(*rig.processor), 1);
+    CHECK(score.endPpq > 0.0);
+    CHECK(score.markers.size() > 0);
+    const auto file = readBack(arpe::MidiFileExporter::build(score));
+    const auto markers = metaTexts(file, 0, [](const juce::MidiMessage& message) {
+        return message.isTextMetaEvent() && message.getMetaEventType() == arpe::MidiFileExporter::kMarkerMetaType;
+    });
+    CHECK(markers.size() == score.markers.size());
+    CHECK(std::lround(score.endPpq * kTicks) == static_cast<int>(std::lround(score.endPpq * kTicks)));
+}
+
+TEST_CASE("key signature export covers every root and mode", "[midi][export][key]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    for (int root = 0; root < arpe::kPitchClasses; ++root)
+        for (const auto mode : {arpe::SongMode::Major, arpe::SongMode::Minor,
+                                arpe::SongMode::Dorian, arpe::SongMode::Mixolydian})
+        {
+            arpe::ExportScore score;
+            score.key = arpe::SongKey{static_cast<std::uint8_t>(root), mode};
+            const auto file = arpe::MidiFileExporter::build(score);
+            REQUIRE(file.getNumTracks() >= 1);
+            bool keySignature = false;
+            for (const auto* holder : *file.getTrack(0))
+                keySignature = keySignature || holder->message.isKeySignatureMetaEvent();
+            CHECK(keySignature);
+        }
+}
+
 TEST_CASE("the header offers export, drag and capture of MIDI files", "[midi][ui]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

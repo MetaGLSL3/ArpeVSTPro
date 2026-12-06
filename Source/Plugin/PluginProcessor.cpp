@@ -117,7 +117,7 @@ PluginProcessor::PluginProcessor()
     for (const auto& id : songIds)
         state.addParameterListener(id, this);
     rebuildSongPlan();
-    startTimerHz(30);
+    startTimerHz(1);
     if (wrapperType == wrapperType_Standalone)
     {
         releaseSink = sendToStandaloneMidiOutput;
@@ -248,6 +248,17 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             blockPpq = engine.lastBlock().ppqStart;
         position += chunk;
     } while (position < totalSamples);
+
+    if (settings.song.on && settings.song.end == SongEnd::Stop && engine.songModeActive())
+    {
+        const SongPlan& plan = engine.currentSongPlan();
+        const double endPpq = plan.meter.barStart(plan.totalBars);
+        if (engine.lastBlock().ppqEnd >= endPpq)
+        {
+            if (auto* play = state.getParameter(ParameterIds::play))
+                play->setValueNotifyingHost(0.0f);
+        }
+    }
 
     if (rack != nullptr)
         rack->endBlock();
@@ -396,6 +407,23 @@ void PluginProcessor::captureNotes() noexcept
 void PluginProcessor::drainCapture()
 {
     recorder.drain(capture, cache.build().meter.beatsPerBar());
+    ChordVoiceSnapshot captureSnapshot;
+    engine.fillSnapshot(captureSnapshot, engine.lastBlock().ppqStart, activeRevision);
+    if (captureSnapshot.songBars > 0 && captureSnapshot.sectionIndex != capturedSection)
+    {
+        capturedSection = captureSnapshot.sectionIndex;
+        const juce::String name =
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Intro) ? "Intro" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Verse) ? "Verse" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::PreChorus) ? "Pre-Chorus" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Chorus) ? "Chorus" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Bridge) ? "Bridge" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Solo) ? "Solo" :
+            captureSnapshot.sectionType == static_cast<std::uint8_t>(SectionType::Breakdown) ? "Breakdown" : "Outro";
+        const double beatsPerBar = captureSnapshot.beatsPerBar;
+        const double ppq = captureSnapshot.songBar * beatsPerBar;
+        recorder.addMarker(ppq, name);
+    }
 }
 
 void PluginProcessor::filterInternal() noexcept

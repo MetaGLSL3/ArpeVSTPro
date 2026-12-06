@@ -7,6 +7,7 @@
 
 #include "Core/Parts/PartSettings.h"
 #include "Core/Performance/CaptureFifo.h"
+#include "Core/Song/SongTypes.h"
 
 namespace arpe
 {
@@ -38,6 +39,7 @@ struct ExportScore
     std::vector<ExportMarker> markers;
     std::array<ExportPart, kPartCount> parts{};
     std::vector<PlayedNote> notes;
+    SongKey key{0, SongMode::Major};
 };
 
 class MidiFileExporter

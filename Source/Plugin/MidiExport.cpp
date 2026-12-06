@@ -5,6 +5,9 @@
 #include <tuple>
 
 #include "Core/Theory/ChordParser.h"
+#include "Core/Song/SongBuilder.h"
+#include "Core/Song/SongConductor.h"
+#include "Core/Song/SongRenderer.h"
 #include "Plugin/PerformanceEngine.h"
 #include "Plugin/PluginProcessor.h"
 
@@ -63,6 +66,35 @@ void describeParts(ExportScore& score, const EngineSettings& settings)
         target.pan = part.pan;
     }
 }
+
+juce::String sectionMarkerName(SectionType type, int index)
+{
+    switch (type)
+    {
+    case SectionType::Intro:
+        return "Intro";
+    case SectionType::Verse:
+        return "Verse " + juce::String(index);
+    case SectionType::PreChorus:
+        return "Pre-Chorus " + juce::String(index);
+    case SectionType::Chorus:
+        return "Chorus " + juce::String(index);
+    case SectionType::Bridge:
+        return "Bridge " + juce::String(index);
+    case SectionType::Solo:
+        return "Solo " + juce::String(index);
+    case SectionType::Breakdown:
+        return "Breakdown " + juce::String(index);
+    case SectionType::Outro:
+        return "Outro";
+    }
+    return {};
+}
+
+int channelFor(const EngineSettings& settings, PartId part, std::uint8_t voice)
+{
+    return PerformanceEngine::channelOf(settings, part, voice);
+}
 }
 
 double MidiExport::progressionBeats(const juce::String& progressionText)
@@ -80,7 +112,57 @@ ExportScore MidiExport::scoreFor(const EngineSettings& settings, const juce::Str
     score.bpm = settings.bpm;
     score.numerator = settings.meter.numerator();
     score.denominator = settings.meter.denominator();
+    score.key = settings.song.key;
     describeParts(score, settings);
+
+    if (settings.song.on)
+    {
+        SongInputs inputs;
+        inputs.settings = settings.song;
+        inputs.bpm = settings.bpm;
+        inputs.meter = settings.meter;
+        inputs.progression = progressionText.toStdString();
+        SongPlan plan;
+        SongBuilder::build(inputs, plan);
+        SongConductor::index(plan);
+        score.endPpq = plan.meter.barStart(plan.totalBars);
+
+        std::array<int, kSectionTypeCount> counts{};
+        int firstBar = 0;
+        for (const SongSection& section : plan.sections)
+        {
+            const int index = ++counts[static_cast<std::size_t>(section.type)];
+            const double ppq = plan.meter.barStart(firstBar);
+            score.markers.push_back({ppq, sectionMarkerName(section.type, index)});
+            firstBar += section.bars;
+        }
+
+        SongRenderSettings renderSettings;
+        renderSettings.voicing = settings.voicing;
+        renderSettings.arp = settings.arp;
+        renderSettings.bass = settings.bass;
+        renderSettings.comp = settings.comp;
+        renderSettings.drums = settings.drums;
+        renderSettings.improv = settings.improv;
+        renderSettings.enabled.fill(true);
+        renderSettings.humanize = settings.improv.humanize;
+        renderSettings.seed = settings.song.seed;
+        SongRenderer renderer;
+        renderer.prepare(plan, renderSettings);
+        renderer.render(plan, renderSettings, 0.0, score.endPpq, [&](const SongEvent& event) {
+            const int channel = channelFor(settings, event.part, event.voice);
+            const double length = std::max(0.0, static_cast<double>(event.length));
+            const double offPpq = std::min(score.endPpq, event.ppq + length);
+            score.notes.push_back({event.ppq, static_cast<std::uint8_t>(indexOf(event.part)),
+                                  static_cast<std::uint8_t>(channel),
+                                  event.pitch, event.velocity, true});
+            score.notes.push_back({offPpq, static_cast<std::uint8_t>(indexOf(event.part)),
+                                   static_cast<std::uint8_t>(channel),
+                                   event.pitch, 0, false});
+        });
+        closeHeldNotes(score.notes, score.endPpq);
+        return score;
+    }
 
     const auto parsed = ChordParser::parseProgression(progressionText.toStdString());
     const double beats = progressionBeats(progressionText);
@@ -117,14 +199,18 @@ ExportScore MidiExport::render(const juce::MemoryBlock& state, int choruses)
                                  juce::jlimit(kMinimumChoruses, kMaximumChoruses, choruses));
     juce::AudioBuffer<float> audio(kStereoChannels, kRenderBlockSize);
     juce::MidiBuffer midi;
+    const bool songMode = offline->currentSettings().song.on;
     for (int block = 0; block < kMaximumRenderBlocks; ++block)
     {
         midi.clear();
         offline->processBlock(audio, midi);
-        offline->captureFifo().drain([&score](const PlayedNote& note) {
-            if (note.ppq < score.endPpq)
-                score.notes.push_back(note);
-        });
+        if (!songMode)
+        {
+            offline->captureFifo().drain([&score](const PlayedNote& note) {
+                if (note.ppq < score.endPpq)
+                    score.notes.push_back(note);
+            });
+        }
         if (offline->performanceEngine().lastBlock().ppqEnd >= score.endPpq)
             break;
     }
@@ -142,6 +228,8 @@ ExportScore MidiExport::capturedScore(const EngineSettings& settings, const Capt
     score.notes = recorder.notes();
     score.startPpq = std::max(0.0, recorder.windowStart(settings.meter.beatsPerBar()));
     score.endPpq = recorder.latest();
+    for (const auto& marker : recorder.markers())
+        score.markers.push_back({marker.first, marker.second});
     closeHeldNotes(score.notes, score.endPpq);
     return score;
 }

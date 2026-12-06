@@ -47,5 +47,11 @@ void CaptureRecorder::clear() noexcept
     latestPpq = 0.0;
     timelineOffset = 0.0;
     started = false;
+    capturedMarkers.clear();
+}
+
+void CaptureRecorder::addMarker(double ppq, const juce::String& name)
+{
+    capturedMarkers.push_back({ppq + timelineOffset, name});
 }
 }
