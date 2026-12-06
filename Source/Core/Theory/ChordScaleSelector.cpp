@@ -110,6 +110,12 @@ ChordScale ChordScaleSelector::select(const Chord& chord, const ChordFunction& f
     }
 
     result.mask = transposeMask(scaleIntervalMask(result.scale), chord.root);
+    const std::uint16_t chordTones = pitchClassMask(chord);
+    if ((result.mask & chordTones) != chordTones)
+    {
+        result.scale = definitionOf(chord.quality).scale;
+        result.mask = transposeMask(scaleIntervalMask(result.scale), chord.root);
+    }
     return result;
 }
 

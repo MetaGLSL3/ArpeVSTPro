@@ -19,6 +19,7 @@ public:
     void reset() noexcept;
     void setProgression(const AnalyzedProgression& analyzed) noexcept;
     void setLiveChord(const Chord& chord) noexcept;
+    void setLiveChords(const Chord& first, const Chord& second, ImprovStyle style) noexcept;
     void useLiveChords(bool enabled) noexcept { liveMode = enabled; }
 
     void render(const ImprovSettings& settings, const StageTiming& timing, std::int64_t blockStart, int numSamples,

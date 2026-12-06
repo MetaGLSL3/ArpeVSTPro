@@ -3,6 +3,7 @@
 #include <cmath>
 #include <set>
 
+#include "Core/Improv/ImprovTypes.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/Sound/InstrumentId.h"
 
@@ -24,6 +25,15 @@ bool isFiniteNumber(const juce::var& value)
 {
     const auto text = value.toString().trim();
     return text.isNotEmpty() && text.containsOnly(kNumberCharacters) && std::isfinite(text.getDoubleValue());
+}
+
+void useFreeSafety(juce::ValueTree& parameters)
+{
+    parameters.removeChild(parameters.getChildWithProperty(kParameterIdProperty, ParameterIds::improvSafety), nullptr);
+    juce::ValueTree node{kParameterNodeType};
+    node.setProperty(kParameterIdProperty, ParameterIds::improvSafety, nullptr);
+    node.setProperty(kParameterValueProperty, static_cast<double>(ImprovSafety::Free), nullptr);
+    parameters.appendChild(node, nullptr);
 }
 
 void useClassicPreview(juce::ValueTree& parameters)
@@ -114,6 +124,7 @@ juce::ValueTree StateMigration::fromSchema2(const juce::ValueTree& root, const j
     if (parameters.isValid())
     {
         resetSongParameters(parameters);
+        useFreeSafety(parameters);
         fillMissingParameters(parameters);
     }
     return migrated;

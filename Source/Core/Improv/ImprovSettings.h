@@ -30,6 +30,7 @@ struct ImprovSettings
     float leaps = 0.35f;
     float motif = 0.5f;
     ImprovStyle style = ImprovStyle::Bebop;
+    ImprovSafety safety = ImprovSafety::Free;
     ArticulationMode articulation = ArticulationMode::Normal;
     float feelMilliseconds = 0.0f;
     float humanize = 0.3f;

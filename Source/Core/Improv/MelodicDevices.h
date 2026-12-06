@@ -21,6 +21,7 @@ class MelodicDevices
 public:
     static int scaleStep(const DeviceContext& context, int from, int direction) noexcept;
     static DevicePitches enclosure(const DeviceContext& context) noexcept;
+    static DevicePitches diatonicEnclosure(const DeviceContext& context) noexcept;
     static DevicePitches chromaticApproach(const DeviceContext& context) noexcept;
     static DevicePitches doubleChromatic(const DeviceContext& context) noexcept;
     static DevicePitches diatonicApproach(const DeviceContext& context) noexcept;

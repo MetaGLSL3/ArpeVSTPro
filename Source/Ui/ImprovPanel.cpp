@@ -193,7 +193,7 @@ juce::StringArray ImprovPanel::generalParameters()
 juce::StringArray ImprovPanel::characterParameters()
 {
     namespace Ids = ParameterIds;
-    return {Ids::improvStyle, Ids::improvIntensity,     Ids::improvCreativity, Ids::improvMotif,
+    return {Ids::improvStyle, Ids::improvSafety, Ids::improvIntensity, Ids::improvCreativity, Ids::improvMotif,
             Ids::improvSyncopation, Ids::improvRhythmVariety, Ids::improvLeaps};
 }
 
@@ -262,6 +262,13 @@ void ImprovPanel::refreshHistory()
 
 void ImprovPanel::timerCallback()
 {
+    const auto* safety = audioProcessor.parameters().getParameter(ParameterIds::improvSafety);
+    const bool strict = safety != nullptr && juce::roundToInt(safety->convertFrom0to1(safety->getValue())) == 0;
+    for (const auto& group : groups)
+        for (const auto& control : group.controls)
+            if (control->control().getComponentID() == ParameterIds::chromatic)
+                control->control().setEnabled(!strict);
+
     const int rangeLow = keyboard.low();
     const int rangeHigh = keyboard.high();
     if (rangeLow != shownLow || rangeHigh != shownHigh)

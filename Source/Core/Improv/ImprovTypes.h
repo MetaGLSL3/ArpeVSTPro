@@ -22,6 +22,15 @@ enum class ImprovStyle : std::uint8_t
 
 inline constexpr int kImprovStyleCount = 12;
 
+enum class ImprovSafety : std::uint8_t
+{
+    Strict,
+    ResolvedChromatic,
+    Free
+};
+
+inline constexpr int kImprovSafetyCount = 3;
+
 enum class ArticulationMode : std::uint8_t
 {
     Staccato,

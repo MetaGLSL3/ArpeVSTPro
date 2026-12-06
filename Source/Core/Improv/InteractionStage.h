@@ -75,7 +75,8 @@ public:
     static std::int64_t sampleAt(const StageTiming& timing, double ppq) noexcept;
     static double ppqAt(const StageTiming& timing, std::int64_t sample) noexcept;
     static int harmonyPitch(const AnalyzedProgression& source, double ppq, int lead, HarmonyInterval interval,
-                            const std::array<bool, kMidiNoteCount>& taken) noexcept;
+                            const std::array<bool, kMidiNoteCount>& taken, ImprovSafety safety = ImprovSafety::Free,
+                            ImprovStyle style = ImprovStyle::Bebop) noexcept;
 
     InteractionStage() noexcept { reset(); }
 

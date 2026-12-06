@@ -1,4 +1,5 @@
 #include "Core/Improv/PhrasePlanner.h"
+#include "Core/Improv/NoteSafetyGuard.h"
 
 #include <algorithm>
 #include <cmath>
@@ -202,6 +203,8 @@ private:
     const ChordScale& scaleAt(double ppq) noexcept;
     std::uint16_t preferredMaskAt(double ppq) noexcept;
     std::uint16_t hardMaskAt(double ppq) noexcept;
+    std::uint16_t safeMaskAt(double ppq) noexcept;
+    bool devicesSafe(std::size_t first, const DevicePitches& pitches) noexcept;
     std::uint16_t ninthMaskAt(double ppq) noexcept;
     bool isStrong(double ppq) const noexcept;
     void writeNotes() noexcept;
@@ -260,6 +263,8 @@ private:
     bool anticipated = false;
     int devicesApplied = 0;
     double intensity = 0.5;
+    SafetyContext safety;
+    bool safeActive = false;
 };
 
 Chord Builder::chordAt(double ppq) const noexcept
@@ -331,12 +336,33 @@ std::uint16_t Builder::preferredMaskAt(double ppq) noexcept
     return transposeMask(kLydianScale, chord.root);
 }
 
-std::uint16_t Builder::hardMaskAt(double ppq) noexcept
+std::uint16_t Builder::safeMaskAt(double ppq) noexcept
 {
-    if (!style.restrictToKey)
+    if (!safeActive)
         return kNoRestriction;
     const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    return keyScaleMask(analysis.keys[static_cast<std::size_t>(span.index)]);
+    const SlotMasks& masks = safety.masks(static_cast<std::size_t>(span.index));
+    return settings.safety == ImprovSafety::ResolvedChromatic ? static_cast<std::uint16_t>(masks.allowed | masks.chromatic)
+                                                              : masks.allowed;
+}
+
+bool Builder::devicesSafe(std::size_t first, const DevicePitches& pitches) noexcept
+{
+    for (std::size_t index = 0; index < pitches.size(); ++index)
+        if ((safeMaskAt(onsets[first + index].ppq) >> pitchClassOf(pitches[index]) & 1u) == 0)
+            return false;
+    return true;
+}
+
+std::uint16_t Builder::hardMaskAt(double ppq) noexcept
+{
+    const std::uint16_t safe = safeMaskAt(ppq);
+    if (!style.restrictToKey)
+        return safe;
+    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
+    const std::uint16_t key = keyScaleMask(analysis.keys[static_cast<std::size_t>(span.index)]);
+    const auto combined = static_cast<std::uint16_t>(key & safe);
+    return combined != 0 ? combined : safe;
 }
 
 bool Builder::isStrong(double ppq) const noexcept
@@ -707,6 +733,12 @@ void Builder::assignMotifPitches() noexcept
                 const int fitted = MotifEngine::nearestInMask(pitch, scaleAt(onset.ppq).mask, low, cap);
                 pitch = fitted >= 0 ? fitted : pitch;
             }
+            const std::uint16_t safe = safeMaskAt(onset.ppq);
+            if ((safe >> pitchClassOf(pitch) & 1u) == 0)
+            {
+                const int fitted = MotifEngine::nearestInMask(pitch, safe, low, cap);
+                pitch = fitted >= 0 ? fitted : pitch;
+            }
             onset.pitch = pitch;
         }
     }
@@ -938,7 +970,7 @@ bool Builder::applyPreTargetDevice(std::size_t target, std::size_t free) noexcep
     const ChordScale& scale = scaleAt(anchor.ppq);
     const std::uint16_t mask = style.restrictToKey ? hardMaskAt(anchor.ppq) : scale.mask;
     const DeviceContext context{anchor.pitch, mask, low, cap};
-    const bool chromatic = style.chromaticFactor > 0.0f;
+    const bool chromatic = style.chromaticFactor > 0.0f && (!safeActive || settings.safety == ImprovSafety::ResolvedChromatic);
     const double creativity = kCreativityFloor + kCreativityRange * std::clamp(static_cast<double>(settings.creativity), 0.0, 1.0);
 
     struct Candidate
@@ -954,7 +986,7 @@ bool Builder::applyPreTargetDevice(std::size_t target, std::size_t free) noexcep
     const auto offer = [&](MelodicDevice device, const DevicePitches& pitches) {
         const std::size_t extra = pitches.size() - 1;
         if (extra > free || !MelodicDevices::fits(pitches, low, cap) || !resolvesChromatics(target - extra, pitches) ||
-            !reachableDevice(target - extra, pitches))
+            !reachableDevice(target - extra, pitches) || !devicesSafe(target - extra, pitches))
             return;
         if (style.restrictToKey)
             for (const int pitch : pitches)
@@ -971,6 +1003,7 @@ bool Builder::applyPreTargetDevice(std::size_t target, std::size_t free) noexcep
     }
     else
     {
+        offer(MelodicDevice::Enclosure, MelodicDevices::diatonicEnclosure(context));
         offer(MelodicDevice::ChromaticApproach, MelodicDevices::diatonicApproach(context));
     }
 
@@ -1077,7 +1110,7 @@ bool Builder::applySpanDevice(std::size_t first, std::size_t count) noexcept
     }
 
     if (pitches.size() == 0 || pitches.size() > count || !MelodicDevices::fits(pitches, low, cap) ||
-        !resolvesChromatics(first, pitches) || !reachableDevice(first, pitches))
+        !resolvesChromatics(first, pitches) || !reachableDevice(first, pitches) || !devicesSafe(first, pitches))
         return false;
     if (style.restrictToKey)
         for (const int pitch : pitches)
@@ -1294,6 +1327,7 @@ int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int 
     const std::uint16_t tones = pitchClassMask(chordAt(ppq));
     const std::uint16_t scaleTones = scaleAt(ppq).mask;
     const PitchClassClasses& classes = classesAt(ppq);
+    const std::uint16_t safe = safeMaskAt(ppq);
     const bool resolving = ChordScaleSelector::classOf(classesAt(ppq), previous) == NoteClass::Chromatic;
     const int reach = resolving ? 1 : limit;
     int best = -1;
@@ -1302,7 +1336,8 @@ int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int 
     {
         if (endPitch >= 0 && std::abs(endPitch - pitch) > limit * remaining)
             continue;
-        if ((resolving && pitch == previous) || ChordScaleSelector::classOf(classes, pitch) == NoteClass::Chromatic)
+        if ((resolving && pitch == previous) || ChordScaleSelector::classOf(classes, pitch) == NoteClass::Chromatic ||
+            (safe >> pitchClassOf(pitch) & 1u) == 0)
             continue;
         const int pitchClass = pitchClassOf(pitch);
         const int tier = (tones >> pitchClass & 1u) != 0 ? 0 : (scaleTones >> pitchClass & 1u) != 0 ? 1 : 2;
@@ -1334,6 +1369,7 @@ void Builder::assignLines() noexcept
     parameters.fourthReward = static_cast<double>(style.fourthReward);
     parameters.octaveLeaps = style.octaveLeaps;
     parameters.favouredReward = static_cast<double>(style.ninthReward);
+    parameters.strict = settings.safety == ImprovSafety::Strict;
 
     Random lineRandom{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kLineStream)};
     std::array<LineStep, kMaxLineSteps> steps{};
@@ -1447,6 +1483,8 @@ void Builder::writeNotes() noexcept
             length = onset.duration * ExpressionShaper::kNormalFactor;
         }
         note.length = std::max(static_cast<float>(length), kMinimumLength);
+        if (safeActive)
+            NoteSafetyGuard::clipAtChange(safety, note);
 
         VelocityInput input;
         input.intensity = intensity;
@@ -1479,6 +1517,16 @@ void Builder::build() noexcept
         return;
 
     setup();
+    if (settings.safety != ImprovSafety::Free)
+    {
+        safety.source = request.source;
+        safety.style = style.style;
+        safety.safety = settings.safety;
+        safety.low = settings.low;
+        safety.high = settings.high;
+        safety.meter = meter;
+        safeActive = true;
+    }
     addPickup();
     if (motifPhrase)
     {
@@ -1611,6 +1659,18 @@ void PhrasePlanner::plan(const PhraseRequest& request, const PhraseSlot& slot, P
 
     Builder builder{request, slot, output};
     builder.build();
+    if (!output.valid || request.settings.safety == ImprovSafety::Free)
+        return;
+    SafetyContext context;
+    context.source = request.source;
+    context.style = request.style.style;
+    context.safety = request.settings.safety;
+    context.low = request.settings.low;
+    context.high = request.settings.high;
+    context.meter = request.settings.meter;
+    const SafetyStats stats = NoteSafetyGuard::apply(context, output);
+    output.repairs = stats.repairs;
+    output.restsInserted = stats.restsInserted;
 }
 
 void PhrasePlanner::reset() noexcept

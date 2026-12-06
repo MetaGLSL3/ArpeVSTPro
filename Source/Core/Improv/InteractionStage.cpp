@@ -6,6 +6,7 @@
 
 #include "Core/Improv/ExpressionShaper.h"
 #include "Core/Improv/MotifEngine.h"
+#include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Random.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/Note.h"
@@ -155,12 +156,36 @@ double InteractionStage::ppqAt(const StageTiming& timing, std::int64_t sample) n
 }
 
 int InteractionStage::harmonyPitch(const AnalyzedProgression& source, double ppq, int lead, HarmonyInterval interval,
-                                   const std::array<bool, kMidiNoteCount>& taken) noexcept
+                                   const std::array<bool, kMidiNoteCount>& taken, ImprovSafety safety,
+                                   ImprovStyle style) noexcept
 {
     const LocalHarmony local = harmonyAt(source, ppq);
     const auto& primary = interval == HarmonyInterval::Third ? kThirdBelow : kSixthBelow;
     const auto& secondary = interval == HarmonyInterval::Third ? kSixthBelow : kThirdBelow;
-    const auto free = [&](int pitch) { return pitch >= 0 && !taken[static_cast<std::size_t>(pitch)]; };
+    const auto free = [&](int pitch) { return pitch >= 0 && pitch < kMidiNoteCount && !taken[static_cast<std::size_t>(pitch)]; };
+
+    const ChordSpan span = ProgressionTimeline::at(source.progression, ppq);
+    if (safety != ImprovSafety::Free && span.index >= 0)
+    {
+        const SlotMasks masks = NoteSafetyGuard::masksOf(source, static_cast<std::size_t>(span.index), style);
+        int best = -1;
+        int bestRank = 0;
+        for (int distance = primary[0] - NoteSafetyGuard::kMaximumRepairDistance;
+             distance <= primary[1] + NoteSafetyGuard::kMaximumRepairDistance; ++distance)
+        {
+            const int pitch = lead - distance;
+            if (!free(pitch) || !inMask(masks.allowed, pitch))
+                continue;
+            const int nominal = std::clamp(distance, primary[0], primary[1]);
+            const int rank = (inMask(masks.chordTones, pitch) ? 0 : 100) + std::abs(distance - nominal);
+            if (best < 0 || rank < bestRank)
+            {
+                best = pitch;
+                bestRank = rank;
+            }
+        }
+        return best;
+    }
 
     for (const auto* group : {&primary, &secondary})
         for (const int distance : *group)
@@ -226,7 +251,8 @@ void InteractionStage::receive(const PhraseRequest& request, const StageTiming& 
         leads.noteOn(sample, ppq, event.note, event.velocity);
         if (!harmony)
             continue;
-        const int pitch = harmonyPitch(*request.source, ppq, event.note, request.settings.harmony, harmonySounding);
+        const int pitch = harmonyPitch(*request.source, ppq, event.note, request.settings.harmony, harmonySounding,
+                                      request.settings.safety, request.style.style);
         if (pitch < 0)
             continue;
         output.push_back({sample, ExpressionEventKind::NoteOn, static_cast<std::uint8_t>(pitch),
@@ -446,6 +472,17 @@ void InteractionStage::realise(const PhraseRequest& request, const StageTiming& 
     const int anchor = nearest >= 0 ? nearest : target;
     const double factor = articulationFactor(settings.articulation);
     const int firstAlteration = captured[0].alteration;
+    SafetyContext safety;
+    const bool guarded = settings.safety != ImprovSafety::Free;
+    if (guarded)
+    {
+        safety.source = request.source;
+        safety.style = request.style.style;
+        safety.safety = ImprovSafety::Strict;
+        safety.low = low;
+        safety.high = high;
+        safety.meter = settings.meter;
+    }
 
     for (std::size_t index = 0; index < captured.size(); ++index)
     {
@@ -473,6 +510,19 @@ void InteractionStage::realise(const PhraseRequest& request, const StageTiming& 
         double length = note.length * factor;
         if (index + 1 < captured.size())
             length = std::min(length, captured[index + 1].offset - note.offset);
+        if (guarded)
+        {
+            PlannedNote planned;
+            planned.ppq = ppq;
+            planned.length = static_cast<float>(length);
+            planned.note = static_cast<std::uint8_t>(pitch);
+            NoteSafetyGuard::clipAtChange(safety, planned);
+            if (NoteSafetyGuard::classify(safety, &planned, 1, 0) != WrongNote::None &&
+                !NoteSafetyGuard::moveToAllowed(safety, planned))
+                continue;
+            pitch = planned.note;
+            length = static_cast<double>(planned.length);
+        }
         const std::int64_t offset = shiftSamples(request, timing, ppq);
         ReactiveNote reactive;
         reactive.on = sampleAt(timing, swingWarp(ppq, settings.swing)) + offset;

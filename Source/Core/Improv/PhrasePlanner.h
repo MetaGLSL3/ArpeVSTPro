@@ -46,6 +46,8 @@ struct PhrasePlan
     Contour contour = Contour::Arch;
     int climaxIndex = -1;
     int pickupEighths = 0;
+    int repairs = 0;
+    int restsInserted = 0;
     bool valid = false;
 };
 

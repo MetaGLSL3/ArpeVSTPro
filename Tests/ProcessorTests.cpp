@@ -670,10 +670,14 @@ TEST_CASE("factory preset files load every parameter exactly", "[processor][stat
                                             parameterId == Ids::drumFeel || parameterId == Ids::drumHumanize ||
                                             parameterId == Ids::drumSongAware || parameterId == Ids::drumLockBass ||
                                             parameterId == Ids::drumGhost || parameterId == Ids::drumHiHatOpen ||
-                                            parameterId == Ids::drumFillStyle;
+                                            parameterId == Ids::drumFillStyle || parameterId == Ids::improvSafety;
             if (element == nullptr && schema == arpe::StateMigration::kSecondSchema && addedBySchemaThree)
             {
-                CHECK(ranged->getValue() == ranged->getDefaultValue());
+                if (parameterId == Ids::improvSafety)
+                    CHECK(ranged->convertFrom0to1(ranged->getValue()) ==
+                          static_cast<float>(arpe::ImprovSafety::Free));
+                else
+                    CHECK(ranged->getValue() == ranged->getDefaultValue());
                 continue;
             }
             REQUIRE(element != nullptr);

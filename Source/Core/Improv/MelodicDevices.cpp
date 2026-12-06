@@ -35,6 +35,15 @@ DevicePitches MelodicDevices::enclosure(const DeviceContext& context) noexcept
     return pitches;
 }
 
+DevicePitches MelodicDevices::diatonicEnclosure(const DeviceContext& context) noexcept
+{
+    DevicePitches pitches;
+    pitches.push_back(scaleStep(context, context.target, 1));
+    pitches.push_back(scaleStep(context, context.target, -1));
+    pitches.push_back(context.target);
+    return pitches;
+}
+
 DevicePitches MelodicDevices::chromaticApproach(const DeviceContext& context) noexcept
 {
     DevicePitches pitches;

@@ -99,6 +99,7 @@ inline constexpr const char* improvCreativity = "improvCreativity";
 inline constexpr const char* improvLeaps = "improvLeaps";
 inline constexpr const char* improvMotif = "improvMotif";
 inline constexpr const char* improvStyle = "improvStyle";
+inline constexpr const char* improvSafety = "improvSafety";
 inline constexpr const char* improvArticulation = "improvArticulation";
 inline constexpr const char* improvFeel = "improvFeel";
 inline constexpr const char* improvHumanize = "improvHumanize";

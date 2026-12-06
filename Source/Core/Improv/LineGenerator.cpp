@@ -130,6 +130,9 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
         {
             const NoteClass noteClass = (*current.classes)[static_cast<std::size_t>(pitchClass)];
             double cost = categoryCost(noteClass, current.strong);
+            if (parameters.strict &&
+                (noteClass == NoteClass::Avoid || noteClass == NoteClass::Chromatic || noteClass == NoteClass::Blue))
+                cost = kForbidden;
             if ((current.hardMask >> pitchClass & 1u) == 0)
                 cost = kForbidden;
             if (noteClass == NoteClass::Tension)

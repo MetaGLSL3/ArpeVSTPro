@@ -119,7 +119,7 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       improvRhythmVariety(rawValue(state, ParameterIds::improvRhythmVariety)),
       improvCreativity(rawValue(state, ParameterIds::improvCreativity)),
       improvLeaps(rawValue(state, ParameterIds::improvLeaps)), improvMotif(rawValue(state, ParameterIds::improvMotif)),
-      improvStyle(rawValue(state, ParameterIds::improvStyle)),
+      improvStyle(rawValue(state, ParameterIds::improvStyle)), improvSafety(rawValue(state, ParameterIds::improvSafety)),
       improvArticulation(rawValue(state, ParameterIds::improvArticulation)),
       improvFeel(rawValue(state, ParameterIds::improvFeel)),
       improvHumanize(rawValue(state, ParameterIds::improvHumanize)),
@@ -329,6 +329,7 @@ EngineSettings ParameterCache::build() const noexcept
     settings.improv.leaps = readFraction(improvLeaps);
     settings.improv.motif = readFraction(improvMotif);
     settings.improv.style = enumOf<ImprovStyle>(readInt(improvStyle), kImprovStyleCount);
+    settings.improv.safety = enumOf<ImprovSafety>(readInt(improvSafety), kImprovSafetyCount);
     settings.improv.articulation = enumOf<ArticulationMode>(readInt(improvArticulation), kArticulationModeCount);
     settings.improv.feelMilliseconds = read(improvFeel);
     settings.improv.humanize = readFraction(improvHumanize);

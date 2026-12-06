@@ -30,6 +30,8 @@ struct MetricWindow
 struct ImprovReport
 {
     int notes = 0;
+    int repairs = 0;
+    int wrongNotes = 0;
     int strongNotes = 0;
     int strongChordTones = 0;
     int chordChanges = 0;

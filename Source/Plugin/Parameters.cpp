@@ -215,6 +215,11 @@ juce::StringArray compPatternNames()
             "Stabs",     "Offbeat Skank", "Arpeggiated Pad", "Follow Style"};
 }
 
+juce::StringArray improvSafetyNames()
+{
+    return {"Strict", "Resolved Chromatic", "Free"};
+}
+
 juce::StringArray fillStyleNames()
 {
     return {"Auto", "Minimal", "Standard", "Busy"};
@@ -647,6 +652,7 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     table.push_back(percent(Ids::improvLeaps, "Leaps", kNoPercent, kFullPercent, kDefaultLeapsPercent, Ids::kVersionTwo));
     table.push_back(percent(Ids::improvMotif, "Motif", kNoPercent, kFullPercent, kDefaultMotifPercent, Ids::kVersionTwo));
     table.push_back(choice(Ids::improvStyle, "Improv Style", improvStyleNames(), 0, Ids::kVersionTwo));
+    table.push_back(choice(Ids::improvSafety, "Safety", improvSafetyNames(), 0, Ids::kVersionTwo));
     table.push_back(choice(Ids::improvArticulation, "Articulation", {"Staccato", "Normal", "Legato"},
                            kNormalArticulation, Ids::kVersionTwo));
     table.push_back(number(Ids::improvFeel, "Feel", -kFeelLimitMilliseconds, kFeelLimitMilliseconds, 0.0f, kContinuous,

@@ -106,7 +106,8 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
         const int range = settings.bendRange;
         bool bent = false;
 
-        if (isLong && !note.finalNote)
+        const bool bends = settings.safety != ImprovSafety::Strict;
+        if (bends && isLong && !note.finalNote)
         {
             bent = true;
             add(on, ExpressionEventKind::PitchBend, 0, bendValue(-1.0, range), kRankExpression);
@@ -120,7 +121,7 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
         }
 
         const bool bluesOrBebop = request.style.style == ImprovStyle::Blues || request.style.style == ImprovStyle::Bebop;
-        if (note.finalNote && bluesOrBebop)
+        if (bends && note.finalNote && bluesOrBebop)
         {
             bent = true;
             for (int step = 1; step <= kScoopSteps; ++step)

@@ -103,6 +103,7 @@ private:
     Value improvLeaps;
     Value improvMotif;
     Value improvStyle;
+    Value improvSafety;
     Value improvArticulation;
     Value improvFeel;
     Value improvHumanize;

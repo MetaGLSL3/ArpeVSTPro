@@ -1,5 +1,6 @@
 #include "Core/Improv/ImprovEngine.h"
 
+#include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Improv/PhraseStyle.h"
 
 namespace arpe
@@ -17,11 +18,26 @@ void ImprovEngine::setProgression(const AnalyzedProgression& analyzed) noexcept
 
 void ImprovEngine::setLiveChord(const Chord& chord) noexcept
 {
+    liveMode = true;
     liveProgression.progression.slots.clear();
     liveProgression.progression.slots.push_back(ChordSlot{chord, kLiveChordBeats});
     liveProgression.progression.revision = ++liveRevision;
     liveProgression.analysis = KeyAnalyzer::analyze(liveProgression.progression);
+    liveProgression.allowedLimit = kFullPitchClassMask;
     hasLive = true;
+}
+
+void ImprovEngine::setLiveChords(const Chord& first, const Chord& second, ImprovStyle style) noexcept
+{
+    setLiveChord(first);
+    if (first == second)
+        return;
+    AnalyzedProgression other;
+    other.progression.slots.push_back(ChordSlot{second, kLiveChordBeats});
+    other.analysis = KeyAnalyzer::analyze(other.progression);
+    const SlotMasks firstMasks = NoteSafetyGuard::masksOf(liveProgression, 0, style);
+    const SlotMasks secondMasks = NoteSafetyGuard::masksOf(other, 0, style);
+    liveProgression.allowedLimit = static_cast<std::uint16_t>(firstMasks.allowed & secondMasks.allowed);
 }
 
 const AnalyzedProgression* ImprovEngine::source() const noexcept

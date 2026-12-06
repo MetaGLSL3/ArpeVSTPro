@@ -5,6 +5,7 @@
 
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/HarmonicAnalysis.h"
+#include "Core/Theory/Note.h"
 
 namespace arpe
 {
@@ -12,6 +13,7 @@ struct AnalyzedProgression
 {
     Progression progression;
     HarmonicAnalysis analysis;
+    std::uint16_t allowedLimit = kFullPitchClassMask;
 };
 
 class KeyAnalyzer
