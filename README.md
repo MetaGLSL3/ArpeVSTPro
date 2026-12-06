@@ -89,7 +89,7 @@ bass line, comping blocks and drum hits run along the bottom.
 
 ## Download and install
 
-1. Download `ArpeVSTPro-2.1.0-Setup.exe` from the
+1. Download `ArpeVSTPro-2.1.1-Setup.exe` from the
    [latest release](https://github.com/MetaGLSL3/ArpeVSTPro/releases/latest).
 2. Run the installer. It puts the VST3 plug-in in `C:\Program Files\Common Files\VST3` and the standalone
    application in `C:\Program Files\MetaGLSL\ArpeVST Pro`. Both components can be chosen in a custom installation.
@@ -98,7 +98,7 @@ bass line, comping blocks and drum hits run along the bottom.
 ### Windows SmartScreen
 
 The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**,
-check that the file is `ArpeVSTPro-2.1.0-Setup.exe`, then click **Run anyway**.
+check that the file is `ArpeVSTPro-2.1.1-Setup.exe`, then click **Run anyway**.
 
 ### Verify the download
 
@@ -106,7 +106,7 @@ The release notes give the SHA-256 checksum of the installer. Compare it with th
 PowerShell:
 
 ```
-Get-FileHash .\ArpeVSTPro-2.1.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\ArpeVSTPro-2.1.1-Setup.exe -Algorithm SHA256
 ```
 
 Both values must be identical. If they differ, delete the file and download it again from the GitHub release.

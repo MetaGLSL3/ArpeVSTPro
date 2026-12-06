@@ -844,7 +844,7 @@ TEST_CASE("header panic releases notes and about shows the owner notice", "[ui][
     CHECK(releasesAtStart > 0);
 
     CHECK(arpe::AboutPanel::copyrightLine == "Copyright (c) 2026 Patrick JAILLET - MetaGLSL");
-    CHECK(arpe::AboutPanel::versionText() == "Version 2.1.0");
+    CHECK(arpe::AboutPanel::versionText() == "Version 2.1.1");
     CHECK(arpe::AboutPanel::licenseSummary().contains("Free Source-Available License"));
     CHECK(arpe::AboutPanel::thirdPartyNotices().contains("JUCE"));
     CHECK(arpe::AboutPanel::thirdPartyNotices().contains("VST3 SDK"));

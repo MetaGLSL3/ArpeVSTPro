@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+
+### Mixer
+
+- The horizontal scrollbar now sits directly below the mixer rows, making the remaining columns easier to find and reach.
+
 ## 2.1.0
 
 ### Song Mode
