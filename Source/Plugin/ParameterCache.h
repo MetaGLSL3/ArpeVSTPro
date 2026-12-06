@@ -127,6 +127,9 @@ private:
     Value drumGroove;
     Value drumFillBars;
     Value drumComplexity;
+    Value drumVariation;
+    Value drumFeel;
+    Value drumHumanize;
     Value reverbSize;
     Value reverbLevel;
     Value delayTime;

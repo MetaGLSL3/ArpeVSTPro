@@ -306,3 +306,28 @@ TEST_CASE("schema 1 states migrate to schema 2 then 3 in one load", "[song][stat
     REQUIRE(saved != nullptr);
     CHECK(saved->getIntAttribute("schema") == arpe::StateMigration::kCurrentSchema);
 }
+
+TEST_CASE("the parameter cache reads the drum feel parameters", "[song][state][parameters]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    arpetest::PluginRig rig;
+    const auto defaults = rig.processor->currentSettings().drums;
+    CHECK(defaults.variation == arpe::DrumSettings{}.variation);
+    CHECK(defaults.feelMs == arpe::DrumSettings{}.feelMs);
+    CHECK(defaults.humanize == arpe::DrumSettings{}.humanize);
+
+    rig.set(Ids::drumVariation, 80.0f);
+    rig.set(Ids::drumFeel, -12.0f);
+    rig.set(Ids::drumHumanize, 100.0f);
+    rig.set(Ids::swing, 40.0f);
+    rig.set(Ids::bpm, 90.0f);
+    const auto drums = rig.processor->currentSettings().drums;
+    CHECK(std::abs(drums.variation - 0.8f) < kTolerance);
+    CHECK(drums.feelMs == -12.0f);
+    CHECK(drums.humanize == 1.0f);
+    CHECK(std::abs(drums.swing - 0.4) < kTolerance);
+    CHECK(drums.bpm == 90.0);
+
+    rig.set(Ids::drumFeel, 500.0f);
+    CHECK(rig.processor->currentSettings().drums.feelMs == 20.0f);
+}

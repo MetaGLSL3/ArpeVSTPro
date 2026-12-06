@@ -665,7 +665,9 @@ TEST_CASE("factory preset files load every parameter exactly", "[processor][stat
             REQUIRE(ranged != nullptr);
             INFO(ranged->getParameterID());
             const auto* element = stored->getChildByAttribute("id", ranged->getParameterID());
-            const bool addedBySchemaThree = ranged->getParameterID().startsWith("song");
+            const auto parameterId = ranged->getParameterID();
+            const bool addedBySchemaThree = parameterId.startsWith("song") || parameterId == Ids::drumVariation ||
+                                            parameterId == Ids::drumFeel || parameterId == Ids::drumHumanize;
             if (element == nullptr && schema == arpe::StateMigration::kSecondSchema && addedBySchemaThree)
             {
                 CHECK(ranged->getValue() == ranged->getDefaultValue());

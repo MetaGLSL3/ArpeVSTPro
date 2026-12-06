@@ -6,6 +6,7 @@
 
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/CompEngine.h"
+#include "Core/Band/DrumEngine.h"
 #include "Core/Song/SongSettings.h"
 #include "Plugin/Midi/GeneralMidi.h"
 #include "Plugin/Sound/InstrumentId.h"
@@ -83,6 +84,7 @@ constexpr float kDefaultCompDensityPercent = 50.0f;
 constexpr int kFollowStyleGroove = 12;
 constexpr int kDefaultFillBarsIndex = 1;
 constexpr float kDefaultComplexityPercent = 50.0f;
+constexpr float kMaximumFeelMs = 20.0f;
 const juce::String kMillisecondLabel = "ms";
 
 constexpr int kMinimumOctaves = 1;
@@ -167,6 +169,7 @@ constexpr int kHundredthDecimals = 2;
 constexpr int kThousandthDecimals = 3;
 
 const juce::String kPercentLabel = "%";
+const juce::String kMillisecondsLabel = " ms";
 const juce::String kDecibelLabel = "dB";
 const juce::String kBpmLabel = "BPM";
 const juce::String kNoLabel;
@@ -474,6 +477,18 @@ void addPartParameters(std::vector<ParameterSpec>& table, PartId partId)
                             ParameterIds::kVersionTwo));
 }
 
+void addDrumFeelParameters(std::vector<ParameterSpec>& table)
+{
+    namespace Ids = ParameterIds;
+    constexpr int version = Ids::kVersionTwo;
+    table.push_back(percent(Ids::drumVariation, "Variation", kNoPercent, kFullPercent,
+                            DrumSettings::kDefaultVariation * kFullPercent, version));
+    table.push_back(number(Ids::drumFeel, "Feel", -kMaximumFeelMs, kMaximumFeelMs, 0.0f, 1.0f, kLinearSkew,
+                           kWholeDecimals, kMillisecondsLabel, version));
+    table.push_back(percent(Ids::drumHumanize, "Humanize", kNoPercent, kFullPercent,
+                            DrumSettings::kDefaultHumanize * kFullPercent, version));
+}
+
 void addSongParameters(std::vector<ParameterSpec>& table)
 {
     namespace Ids = ParameterIds;
@@ -669,6 +684,7 @@ std::vector<ParameterSpec> parameterTable(bool synthOnByDefault, bool hostSyncBy
     for (int part = 0; part < kPartCount; ++part)
         addPartParameters(table, static_cast<PartId>(part));
     addSongParameters(table);
+    addDrumFeelParameters(table);
 
     return table;
 }

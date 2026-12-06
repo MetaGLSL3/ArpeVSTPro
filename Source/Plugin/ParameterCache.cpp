@@ -139,6 +139,8 @@ ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
       compHigh(rawValue(state, ParameterIds::compHigh)), compDensity(rawValue(state, ParameterIds::compDensity)),
       drumGroove(rawValue(state, ParameterIds::drumGroove)), drumFillBars(rawValue(state, ParameterIds::drumFillBars)),
       drumComplexity(rawValue(state, ParameterIds::drumComplexity)),
+      drumVariation(rawValue(state, ParameterIds::drumVariation)),
+      drumFeel(rawValue(state, ParameterIds::drumFeel)), drumHumanize(rawValue(state, ParameterIds::drumHumanize)),
       reverbSize(rawValue(state, ParameterIds::reverbSize)), reverbLevel(rawValue(state, ParameterIds::reverbLevel)),
       delayTime(rawValue(state, ParameterIds::delayTime)), delayFeedback(rawValue(state, ParameterIds::delayFeedback)),
       songOn(rawValue(state, ParameterIds::songOn)),
@@ -358,6 +360,11 @@ EngineSettings ParameterCache::build() const noexcept
     settings.drums.followed = settings.improv.style;
     settings.drums.fillBars = fillBarsAt(readInt(drumFillBars));
     settings.drums.complexity = readFraction(drumComplexity);
+    settings.drums.variation = readFraction(drumVariation);
+    settings.drums.feelMs = read(drumFeel);
+    settings.drums.humanize = readFraction(drumHumanize);
+    settings.drums.swing = swingAmount;
+    settings.drums.bpm = settings.bpm;
     settings.drums.meter = settings.meter;
     settings.drums.seed = seedValue;
     if (settings.parts[indexOf(PartId::Bass)].enabled)

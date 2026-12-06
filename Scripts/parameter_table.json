@@ -3123,6 +3123,36 @@
       "maximum": 1.0,
       "default": 1.0,
       "choices": []
+    },
+    {
+      "id": "drumVariation",
+      "name": "Variation",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 50.0,
+      "choices": []
+    },
+    {
+      "id": "drumFeel",
+      "name": "Feel",
+      "version": 2,
+      "kind": "number",
+      "minimum": -20.0,
+      "maximum": 20.0,
+      "default": 0.0,
+      "choices": []
+    },
+    {
+      "id": "drumHumanize",
+      "name": "Humanize",
+      "version": 2,
+      "kind": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "default": 30.0,
+      "choices": []
     }
   ]
 }

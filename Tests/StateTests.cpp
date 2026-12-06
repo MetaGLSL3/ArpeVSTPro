@@ -23,7 +23,8 @@ namespace
 constexpr int kVersionOneCount = 46;
 constexpr int kReleaseTwoCount = 129;
 constexpr int kSongParameterCount = 27;
-constexpr int kVersionTwoCount = kReleaseTwoCount + kSongParameterCount;
+constexpr int kDrumFeelParameterCount = 3;
+constexpr int kVersionTwoCount = kReleaseTwoCount + kSongParameterCount + kDrumFeelParameterCount;
 constexpr int kRandomTreeCount = 10000;
 constexpr std::uint64_t kFuzzSeed = 20260;
 constexpr int kMinimumCasesPerSchema = 500;
