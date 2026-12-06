@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.1.2
 
 ### Mixer
 
-- Replaced the wide mixer table with six colour-coded vertical channel strips, vertical level faders and segmented meters.
+- Replaced the wide mixer table with six colour-coded vertical channel strips, vertical level faders and segmented
+  meters. All existing controls are retained, with scrolling available when the editor is too small to show them all.
 
 ### Content
 
