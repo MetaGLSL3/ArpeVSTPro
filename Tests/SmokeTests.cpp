@@ -950,6 +950,16 @@ TEST_CASE("the improv panel shows every improvisation control by title", "[ui][e
     CHECK(keyboard.noteAt(keyboard.keyLeft(72) + 0.5f) == 72);
 }
 
+TEST_CASE("seed history stores the last 32 song seeds", "[song][seed]")
+{
+    arpe::SeedHistory history;
+    for (int seed = 1; seed <= 40; ++seed)
+        history.push(seed);
+    CHECK(history.size() == arpe::SeedHistory::kCapacity);
+    CHECK(history.at(0) == 40);
+    CHECK(history.at(arpe::SeedHistory::kCapacity - 1) == 9);
+}
+
 TEST_CASE("new idea changes the phrase and recalling the seed restores it", "[ui][editor][improv]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

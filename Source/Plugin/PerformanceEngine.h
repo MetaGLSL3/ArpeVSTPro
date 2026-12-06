@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 #include "Core/Band/CompEngine.h"
 #include "Core/Constants.h"
@@ -15,6 +16,9 @@
 #include "Core/Performance/NoteTracker.h"
 #include "Core/Snapshot/ChordVoiceSnapshot.h"
 #include "Core/Snapshot/NoteVisualEvent.h"
+#include "Core/Song/BarContext.h"
+#include "Core/Song/SongPlan.h"
+#include "Core/Song/SongRenderer.h"
 #include "Core/Theory/KeyAnalyzer.h"
 #include "Plugin/Midi/ProgramChangeSender.h"
 #include "Plugin/ParameterCache.h"
@@ -42,6 +46,15 @@ public:
                  MidiNoteMessages& output) noexcept;
     void releaseAll(int sampleOffset, MidiNoteMessages& output) noexcept;
     void setLeadInput(const LeadEvent* events, int count) noexcept;
+    void setSongPlan(const SongPlan* plan, const SongRenderSettings& settings) noexcept;
+    void clearSongPlan() noexcept;
+    const SongPlan& currentSongPlan() const noexcept
+    {
+        static const SongPlan empty{};
+        return activeSongPlan ? *activeSongPlan : empty;
+    }
+    bool songModeActive() const noexcept { return activeSongMode; }
+    BarContext barContext(int bar) const noexcept;
     const MidiControlMessages& controlMessages() const noexcept { return controls; }
     const MidiControlMessages& programMessages() const noexcept { return programs; }
     void requestProgramResend() noexcept { programSender.requestResend(); }
@@ -93,6 +106,9 @@ private:
                         MidiNoteMessages& output) noexcept;
     void generateRange(const EngineSettings& settings, double start, double end, const BlockTiming& timing,
                        MidiNoteMessages& output) noexcept;
+    void generateSongRange(const EngineSettings& settings, double start, double end, const BlockTiming& timing,
+                           MidiNoteMessages& output) noexcept;
+    void applyPendingSongPlan() noexcept;
     void addVoiceActions(const EngineSettings& settings, double start, double end) noexcept;
     ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
     void addArpeggioActions(const EngineSettings& settings, double start, double end) noexcept;
@@ -150,5 +166,12 @@ private:
     bool hasRouting = false;
     MidiRouting routing = MidiRouting::ByPart;
     PartRouteSet routes{};
+    const SongPlan* activeSongPlan = nullptr;
+    const SongPlan* pendingSongPlan = nullptr;
+    SongRenderSettings songRenderSettings{};
+    SongRenderer songRenderer{};
+    bool activeSongMode = false;
+    bool pendingSongMode = false;
+    int activeSongBar = -1;
 };
 }

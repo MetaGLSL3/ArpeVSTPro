@@ -56,5 +56,12 @@ struct ChordVoiceSnapshot
     std::array<VoiceState, kMaxVoices> voices;
     std::uint8_t plannedCount;
     std::array<PlannedPhraseNote, kMaxPlannedNotes> planned;
+    std::uint8_t sectionType = 0;
+    std::uint8_t sectionIndex = 0;
+    std::uint16_t barInSection = 0;
+    std::uint16_t barsInSection = 0;
+    float intensity = 0.0f;
+    std::uint16_t songBars = 0;
+    std::uint16_t songBar = 0;
 };
 }

@@ -9,6 +9,8 @@
 #include "Core/Band/BassEngine.h"
 #include "Core/Band/DrumEngine.h"
 #include "Core/Performance/Arpeggiator.h"
+#include "Core/Song/SongConductor.h"
+#include "Core/Song/SectionProfile.h"
 #include "Core/Theory/Chord.h"
 #include "Core/Theory/ChordFunction.h"
 
@@ -77,6 +79,46 @@ void PerformanceEngine::prepare(double newSampleRate) noexcept
     sampleRate = newSampleRate > 0.0 ? newSampleRate : sampleRate;
     clock.prepare(sampleRate);
     releaseRequested = true;
+}
+
+void PerformanceEngine::setSongPlan(const SongPlan* plan, const SongRenderSettings& settings) noexcept
+{
+    if (plan == nullptr)
+    {
+        pendingSongMode = false;
+        return;
+    }
+    pendingSongPlan = plan;
+    songRenderSettings = settings;
+    pendingSongMode = true;
+    if (!activeSongMode || !activeSongPlan)
+        applyPendingSongPlan();
+}
+
+void PerformanceEngine::clearSongPlan() noexcept
+{
+    pendingSongMode = false;
+    activeSongMode = false;
+    activeSongBar = -1;
+    activeSongPlan = nullptr;
+    pendingSongPlan = nullptr;
+}
+
+void PerformanceEngine::applyPendingSongPlan() noexcept
+{
+    if (!pendingSongMode)
+        return;
+    activeSongPlan = pendingSongPlan;
+    activeSongMode = true;
+    pendingSongMode = false;
+    activeSongBar = -1;
+}
+
+BarContext PerformanceEngine::barContext(int bar) const noexcept
+{
+    if (!activeSongMode)
+        return SongConductor::neutral(bar);
+    return SongConductor::contextFor(*activeSongPlan, bar);
 }
 
 void PerformanceEngine::setProgression(const AnalyzedProgression& analyzed) noexcept
@@ -216,6 +258,12 @@ void PerformanceEngine::processSegment(const EngineSettings& settings, const Clo
 {
     const BlockTiming timing{segment.ppqStart, segment.ppqEnd, samplesPerQuarter, segment.sampleStart,
                              segment.numSamples};
+    if (activeSongMode || pendingSongMode)
+    {
+        generateSongRange(settings, segment.ppqStart, segment.ppqEnd, timing, output);
+        scheduler.finishSegment(timing, output);
+        return;
+    }
     double start = segment.ppqStart;
 
     while (start < segment.ppqEnd)
@@ -244,6 +292,11 @@ void PerformanceEngine::processSegment(const EngineSettings& settings, const Clo
 void PerformanceEngine::generateRange(const EngineSettings& settings, double start, double end,
                                       const BlockTiming& timing, MidiNoteMessages& output) noexcept
 {
+    if (activeSongMode || pendingSongMode)
+    {
+        generateSongRange(settings, start, end, timing, output);
+        return;
+    }
     actions.clear();
 
     if (isAudible(settings.parts, PartId::Voices))
@@ -255,6 +308,48 @@ void PerformanceEngine::generateRange(const EngineSettings& settings, double sta
     addBassActions(settings, start, end);
     addCompActions(settings, start, end);
     addDrumActions(settings, start, end);
+    sortActions();
+    performActions(timing, output);
+}
+
+void PerformanceEngine::generateSongRange(const EngineSettings& settings, double start, double end,
+                                          const BlockTiming& timing, MidiNoteMessages& output) noexcept
+{
+    if (!activeSongMode)
+        applyPendingSongPlan();
+    if (!activeSongMode)
+        return;
+
+    if (pendingSongMode)
+    {
+        const int bar = static_cast<int>(activeSongPlan->meter.barIndex(start));
+        if (bar >= activeSongBar + 1)
+        {
+            releaseNotes(timing.sampleStart, output);
+            applyPendingSongPlan();
+            activeSongBar = bar;
+        }
+    }
+    if (activeSongBar < 0)
+        activeSongBar = static_cast<int>(activeSongPlan->meter.barIndex(start));
+
+    actions.clear();
+    songRenderer.render(*activeSongPlan, songRenderSettings, start, end, [&](const SongEvent& event) {
+        const PartSettings& part = settings.parts[indexOf(event.part)];
+        if (!part.enabled || !isAudible(settings.parts, event.part))
+            return;
+        const int channel = channelOf(settings, event.part, event.voice);
+        const int pitch = transposedNote(part, event.pitch);
+        const int velocity = scaledVelocity(part, event.velocity);
+        actions.push_back({ActionKind::Timed,
+                          {event.ppq, static_cast<std::uint8_t>(pitch), static_cast<std::uint8_t>(velocity),
+                           static_cast<std::uint8_t>(channel), event.part, event.length,
+                           static_cast<std::uint8_t>(event.voice)}});
+        actions.push_back({ActionKind::Release,
+                          {event.ppq + static_cast<double>(event.length),
+                           static_cast<std::uint8_t>(pitch), 0, static_cast<std::uint8_t>(channel), event.part, 0.0f,
+                           static_cast<std::uint8_t>(event.voice)}});
+    });
     sortActions();
     performActions(timing, output);
 }
@@ -644,6 +739,21 @@ void PerformanceEngine::fillSnapshot(ChordVoiceSnapshot& snapshot, double ppq, s
     snapshot.beatsPerBar = static_cast<float>(clockBlock.meter.beatsPerBar());
     snapshot.progressionRevision = revision;
     snapshot.playing = clockBlock.isPlaying;
+    if (activeSongMode && activeSongPlan)
+    {
+        const double beatsPerBar = activeSongPlan->meter.beatsPerBar();
+        const int bar = std::clamp(static_cast<int>(std::floor(ppq / beatsPerBar)), 0,
+                                   activeSongPlan->totalBars - 1);
+        const BarContext context = SongConductor::contextFor(*activeSongPlan, bar);
+        snapshot.sectionType = static_cast<std::uint8_t>(context.sectionType);
+        snapshot.sectionIndex = context.sectionIndex;
+        snapshot.barInSection = context.barInSection;
+        snapshot.barsInSection = context.barsInSection;
+        snapshot.intensity = SectionProfile::intensityAt(*activeSongPlan, bar, ppq - bar * beatsPerBar,
+                                                         beatsPerBar);
+        snapshot.songBars = activeSongPlan->totalBars;
+        snapshot.songBar = static_cast<std::uint16_t>(bar);
+    }
 
     if (!progressionPlayer.hasChord())
         return;

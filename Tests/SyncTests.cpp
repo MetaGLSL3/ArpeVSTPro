@@ -15,6 +15,7 @@
 #include "Core/Song/SongBuilder.h"
 #include "Core/Song/SongConductor.h"
 #include "Core/Song/SongRenderer.h"
+#include "Plugin/PerformanceEngine.h"
 
 namespace
 {
@@ -295,6 +296,47 @@ TEST_CASE("choruses double the verse arpeggio rate and solos end on the next sec
             CHECK((pitchClass == root || pitchClass == third || pitchClass == fifth));
         }
     }
+}
+
+TEST_CASE("song plan integration publishes bar context and end behaviour", "[song][integration]")
+{
+    auto song = songOf(ImprovStyle::Pop, 37, 32, 0.0f);
+    arpe::PerformanceEngine engine;
+    engine.prepare(kSampleRate);
+    engine.setSongPlan(song->plan.get(), song->settings);
+    CHECK(engine.songModeActive());
+    const BarContext context = engine.barContext(0);
+    CHECK(context.active);
+    CHECK(context.sectionIndex == 0);
+    arpe::ChordVoiceSnapshot snapshot;
+    engine.fillSnapshot(snapshot, 0.0, 1);
+    CHECK(snapshot.sectionIndex == 0);
+    CHECK(snapshot.songBars == song->plan->totalBars);
+    CHECK(snapshot.songBar == 0);
+
+    const double length = song->plan->meter.barStart(song->plan->totalBars);
+    song->plan->end = arpe::SongEnd::Loop;
+    std::vector<SongEvent> looped;
+    song->renderer->render(*song->plan, song->settings, 0.0, length * 2.0,
+                           [&](const SongEvent& event) { looped.push_back(event); });
+    CHECK(looped.size() > 0);
+
+    song->plan->end = arpe::SongEnd::Stop;
+    std::vector<SongEvent> stopped;
+    song->renderer->render(*song->plan, song->settings, length, length + 4.0,
+                           [&](const SongEvent& event) { stopped.push_back(event); });
+    CHECK(stopped.empty());
+
+    song->plan->end = arpe::SongEnd::HoldLastChord;
+    std::vector<SongEvent> held;
+    song->renderer->render(*song->plan, song->settings, length, length + 4.0,
+                           [&](const SongEvent& event) { held.push_back(event); });
+    CHECK(held.size() > 0);
+    CHECK(std::none_of(held.begin(), held.end(),
+                       [](const SongEvent& event) {
+                           return event.part != PartId::Voices && event.part != PartId::Comp &&
+                                  event.part != PartId::Bass;
+                       }));
 }
 
 TEST_CASE("humanization is bounded and repeatable", "[song][sync]")

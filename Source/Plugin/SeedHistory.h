@@ -7,7 +7,7 @@ namespace arpe
 class SeedHistory
 {
 public:
-    static constexpr int kCapacity = 8;
+    static constexpr int kCapacity = 32;
 
     void push(int seed) noexcept;
     int size() const noexcept { return count; }

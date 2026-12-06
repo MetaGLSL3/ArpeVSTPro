@@ -101,7 +101,21 @@ PluginProcessor::PluginProcessor()
                                                                           wrapperType != wrapperType_Standalone)),
       cache(state), factoryPresets(StateSerializer::factoryPresetFolder()), userPresets(StateSerializer::presetFolder())
 {
+    songPlanBuffer = std::make_unique<TripleBuffer<SongPlan>>();
     replaceProgressionText(StateSerializer::canonicalProgression(kFactoryProgressions[0].text));
+    const juce::StringArray songIds{
+        ParameterIds::songOn,       ParameterIds::songSource,  ParameterIds::songStyle,
+        ParameterIds::songRoot,     ParameterIds::songMode,    ParameterIds::songForm,
+        ParameterIds::songLengthUnit, ParameterIds::songSeconds, ParameterIds::songBarsTarget,
+        ParameterIds::songFit,      ParameterIds::songIntroBars, ParameterIds::songVerses,
+        ParameterIds::songVerseBars, ParameterIds::songPreChorus, ParameterIds::songPreChorusBars,
+        ParameterIds::songChoruses, ParameterIds::songChorusBars, ParameterIds::songBridges,
+        ParameterIds::songBridgeBars, ParameterIds::songSolos, ParameterIds::songSoloBars,
+        ParameterIds::songBreakdown, ParameterIds::songBreakdownBars, ParameterIds::songOutroBars,
+        ParameterIds::songEnd, ParameterIds::songSeed, ParameterIds::songSeedLock};
+    for (const auto& id : songIds)
+        state.addParameterListener(id, this);
+    rebuildSongPlan();
     if (wrapperType == wrapperType_Standalone)
     {
         releaseSink = sendToStandaloneMidiOutput;
@@ -206,6 +220,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine.requestProgramResend();
 
     const EngineSettings settings = cache.build();
+    publishSongPlan(settings);
     outputMidi.clear();
     outputEventCount = 0;
     if (rack != nullptr)
@@ -779,6 +794,48 @@ void PluginProcessor::changeProgramName(int, const juce::String&)
 {
 }
 
+void PluginProcessor::parameterChanged(const juce::String& parameterId, float)
+{
+    if (parameterId.startsWith("song"))
+        rebuildSongPlan();
+}
+
+void PluginProcessor::rebuildSongPlan() noexcept
+{
+    const EngineSettings settings = cache.build();
+    SongInputs inputs;
+    inputs.settings = settings.song;
+    inputs.bpm = settings.bpm;
+    inputs.meter = settings.meter;
+    inputs.progression = progressionModelText.toStdString();
+    SongPlan& plan = songPlanBuffer->writeSlot();
+    plan = SongPlan{};
+    SongBuilder::build(inputs, plan);
+    songPlanBuffer->publish();
+}
+
+void PluginProcessor::publishSongPlan(const EngineSettings& settings) noexcept
+{
+    if (!settings.song.on)
+    {
+        if (engine.songModeActive())
+            engine.clearSongPlan();
+        return;
+    }
+    if (!songPlanBuffer->pull())
+        return;
+    SongRenderSettings render;
+    render.voicing = settings.voicing;
+    render.arp = settings.arp;
+    render.bass = settings.bass;
+    render.comp = settings.comp;
+    render.drums = settings.drums;
+    render.improv = settings.improv;
+    render.humanize = settings.improv.humanize;
+    render.seed = settings.song.seed;
+    engine.setSongPlan(&songPlanBuffer->readSlot(), render);
+}
+
 int PluginProcessor::currentSeed() const
 {
     const auto* parameter = state.getParameter(ParameterIds::seed);
@@ -791,6 +848,35 @@ void PluginProcessor::setSeed(int seed)
     parameter->beginChangeGesture();
     parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(seed)));
     parameter->endChangeGesture();
+}
+
+void PluginProcessor::newSong()
+{
+    auto* parameter = state.getParameter(ParameterIds::songSeed);
+    const int current = juce::roundToInt(parameter->convertFrom0to1(parameter->getValue()));
+    juce::Random random;
+    int next = current;
+    const int span = static_cast<int>(SongSettings::kMaximumSeed);
+    while (next == current)
+        next = random.nextInt(span);
+    seeds.push(current);
+    setSeed(next);
+}
+
+void PluginProcessor::newChords()
+{
+    auto* parameter = state.getParameter(ParameterIds::songSeed);
+    const int current = juce::roundToInt(parameter->convertFrom0to1(parameter->getValue()));
+    const int next = current + 1 > static_cast<int>(SongSettings::kMaximumSeed) ? 1 : current + 1;
+    setSeed(next);
+}
+
+void PluginProcessor::newGroove()
+{
+    auto* parameter = state.getParameter(ParameterIds::songSeed);
+    const int current = juce::roundToInt(parameter->convertFrom0to1(parameter->getValue()));
+    const int next = current + 97 > static_cast<int>(SongSettings::kMaximumSeed) ? 97 : current + 97;
+    setSeed(next);
 }
 
 void PluginProcessor::newIdea()

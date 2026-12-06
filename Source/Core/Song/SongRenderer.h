@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -84,6 +85,63 @@ public:
     {
         if (!(end > start) || plan.totalBars == 0)
             return;
+        const double songLength = plan.meter.barStart(plan.totalBars);
+        if (plan.end == SongEnd::Loop)
+        {
+            double cursor = start;
+            while (cursor < end)
+            {
+                double wrapped = std::fmod(cursor, songLength);
+                if (wrapped < 0.0)
+                    wrapped += songLength;
+                const double segment = std::min(end - cursor, songLength - wrapped);
+                const double wrappedEnd = wrapped + segment;
+                const double offset = cursor - wrapped;
+                const auto first = std::max<std::int64_t>(0, plan.meter.barIndex(wrapped));
+                const auto last =
+                    std::min<std::int64_t>(plan.totalBars - 1, plan.meter.barIndex(std::nextafter(wrappedEnd, wrapped)));
+                for (std::int64_t bar = first; bar <= last; ++bar)
+                {
+                    if (cachedBar != bar)
+                    {
+                        cache.clear();
+                        planBar(plan, settings, static_cast<int>(bar), cache);
+                        cachedBar = static_cast<int>(bar);
+                    }
+                    for (const SongEvent& event : cache)
+                        if (event.ppq >= wrapped && event.ppq < wrappedEnd)
+                        {
+                            SongEvent shifted = event;
+                            shifted.ppq += offset;
+                            if (shifted.ppq >= start && shifted.ppq < end)
+                                emit(shifted);
+                        }
+                }
+                cursor += segment;
+            }
+            return;
+        }
+        if (plan.end == SongEnd::Stop && start >= songLength)
+            return;
+        if (plan.end == SongEnd::HoldLastChord && start >= songLength)
+        {
+            const int lastBar = plan.totalBars - 1;
+            if (cachedBar != lastBar)
+            {
+                cache.clear();
+                planBar(plan, settings, lastBar, cache);
+                cachedBar = lastBar;
+            }
+            for (const SongEvent& event : cache)
+                if (event.part == PartId::Voices || event.part == PartId::Comp || event.part == PartId::Bass)
+                {
+                    SongEvent held = event;
+                    held.ppq = start;
+                    held.length = static_cast<float>(end - start);
+                    emit(held);
+                }
+            return;
+        }
         const auto first = std::max<std::int64_t>(0, plan.meter.barIndex(start));
         const auto last = std::min<std::int64_t>(plan.totalBars - 1, plan.meter.barIndex(std::nextafter(end, start)));
         for (std::int64_t bar = first; bar <= last; ++bar)

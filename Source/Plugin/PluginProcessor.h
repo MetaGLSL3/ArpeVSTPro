@@ -27,10 +27,11 @@
 #include "Plugin/SeedHistory.h"
 #include "Plugin/SnapshotPublisher.h"
 #include "Plugin/StateSerializer.h"
+#include "Core/Song/SongBuilder.h"
 
 namespace arpe
 {
-class PluginProcessor final : public juce::AudioProcessor
+class PluginProcessor final : public juce::AudioProcessor, public juce::AudioProcessorValueTreeState::Listener
 {
 public:
     static constexpr int kMaxOutputEvents = 512;
@@ -63,6 +64,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState& parameters() noexcept { return state; }
+    void parameterChanged(const juce::String& parameterId, float newValue) override;
     bool setProgressionText(const juce::String& text);
     juce::String progressionText() const { return progressionModelText; }
     bool loadFactoryProgression(int index);
@@ -78,6 +80,9 @@ public:
     const SeedHistory& seedHistory() const noexcept { return seeds; }
     int currentSeed() const;
     void newIdea();
+    void newSong();
+    void newChords();
+    void newGroove();
     bool recallSeed(int index);
 
     using ReleaseSink = std::function<void(const juce::MidiBuffer&)>;
@@ -143,6 +148,8 @@ private:
     void appendControls(const MidiControlMessages& controls, int position) noexcept;
     HostTransport hostForChunk(const HostTransport& host, int position) const noexcept;
     void publishSnapshots(double blockPpq) noexcept;
+    void rebuildSongPlan() noexcept;
+    void publishSongPlan(const EngineSettings& settings) noexcept;
     void setSeed(int seed);
     void releaseThroughSink();
     void createStandaloneServices();
@@ -161,6 +168,7 @@ private:
     PerformanceEngine engine;
     SoundEngine synth;
     TripleBuffer<AnalyzedProgression> progressionBuffer;
+    std::unique_ptr<TripleBuffer<SongPlan>> songPlanBuffer{};
     std::uint32_t activeRevision = 0;
     SnapshotPublisher publisher;
     ChordVoiceSnapshot snapshot{};

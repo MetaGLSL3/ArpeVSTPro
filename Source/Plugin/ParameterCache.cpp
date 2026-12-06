@@ -9,6 +9,7 @@
 #include "Core/Improv/IntensityArc.h"
 #include "Plugin/Midi/GeneralMidi.h"
 #include "Core/Improv/PhraseStyle.h"
+#include "Core/Random.h"
 
 namespace arpe
 {
@@ -388,6 +389,16 @@ EngineSettings ParameterCache::build() const noexcept
     settings.sound.delayTime = enumOf<DelayTime>(readInt(delayTime), kDelayTimeCount);
     settings.sound.delayFeedback = readFraction(delayFeedback);
     settings.song = readSong();
+    if (settings.song.on)
+    {
+        settings.voicing.seed =
+            Random::mix(settings.song.seed, indexOf(PartId::Voices), 0x564f4943u);
+        settings.arp.seed = Random::mix(settings.song.seed, indexOf(PartId::Arp), 0x41525031u);
+        settings.improv.seed = Random::mix(settings.song.seed, indexOf(PartId::Improv), 0x494d5052u);
+        settings.bass.seed = Random::mix(settings.song.seed, indexOf(PartId::Bass), 0x42415353u);
+        settings.comp.seed = Random::mix(settings.song.seed, indexOf(PartId::Comp), 0x434f4d50u);
+        settings.drums.seed = Random::mix(settings.song.seed, indexOf(PartId::Drums), 0x4452554du);
+    }
 
     return settings;
 }
