@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Core/Improv/InteractionListener.h"
+#include "Core/Song/SectionProfile.h"
 #include "Core/Theory/ChordDetector.h"
 #include "Core/Theory/ChordParser.h"
 #include "Core/Theory/Note.h"
@@ -116,6 +117,7 @@ PluginProcessor::PluginProcessor()
     for (const auto& id : songIds)
         state.addParameterListener(id, this);
     rebuildSongPlan();
+    startTimerHz(30);
     if (wrapperType == wrapperType_Standalone)
     {
         releaseSink = sendToStandaloneMidiOutput;
@@ -797,6 +799,16 @@ void PluginProcessor::changeProgramName(int, const juce::String&)
 void PluginProcessor::parameterChanged(const juce::String& parameterId, float)
 {
     if (parameterId.startsWith("song"))
+        songRebuildPending = true;
+}
+
+void PluginProcessor::timerCallback()
+{
+    if (!songRebuildPending)
+        return;
+    songRebuildPending = false;
+    const EngineSettings settings = cache.build();
+    if (settings.song.on)
         rebuildSongPlan();
 }
 
@@ -904,6 +916,22 @@ bool PluginProcessor::recallSeed(int index)
     seeds.push(current);
     setSeed(recalled);
     return true;
+}
+
+juce::String PluginProcessor::songMatrix() const
+{
+    const_cast<PluginProcessor*>(this)->sections.song = sections.song.isValid()
+                                                        ? sections.song
+                                                        : juce::ValueTree{"Song"};
+    return sections.song.getProperty(StateSerializer::songMatrixProperty).toString();
+}
+
+void PluginProcessor::setSongMatrix(const juce::String& text)
+{
+    if (!sections.song.isValid())
+        sections.song = juce::ValueTree{"Song"};
+    sections.song.setProperty(StateSerializer::songMatrixProperty, text, nullptr);
+    songRebuildPending = true;
 }
 }
 

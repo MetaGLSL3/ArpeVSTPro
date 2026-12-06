@@ -19,6 +19,7 @@
 #include "Ui/ImprovPanel.h"
 #include "Ui/MetalLookAndFeel.h"
 #include "Ui/PluginEditor.h"
+#include "Ui/SongTab.h"
 #include "Plugin/Parameters.h"
 #include "Plugin/StateSerializer.h"
 #include "Core/Theory/Chord.h"
@@ -911,6 +912,61 @@ std::vector<std::pair<std::int64_t, int>> improvNotesFor(arpe::PluginProcessor& 
     }
     return notes;
 }
+}
+
+TEST_CASE("the song tab constructs and exposes its controls", "[ui][editor][song]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    EditorRig rig;
+    auto& tabs = rig.editor->controlPanel().tabbedComponent();
+    arpe::SongTab* song = nullptr;
+    for (int index = 0; index < tabs.getNumTabs(); ++index)
+        if (auto* tab = dynamic_cast<arpe::SongTab*>(tabs.getTabContentComponent(index)))
+            song = tab;
+    REQUIRE(song != nullptr);
+    CHECK(song->getTitle() == "Song");
+    std::vector<juce::Component*> components;
+    collectComponents(*song, components);
+    int interactive = 0;
+    for (auto* component : components)
+        if (isInteractive(component))
+        {
+            ++interactive;
+            CHECK(component->getTitle().isNotEmpty());
+        }
+    CHECK(interactive > 20);
+}
+
+TEST_CASE("timeline blocks cover the component width proportionally", "[ui][song][timeline]")
+{
+    arpe::Random random{31415};
+    for (int run = 0; run < 50; ++run)
+    {
+        arpe::SongPlan plan;
+        int bars = 0;
+        for (int section = 0; section < 8; ++section)
+        {
+            arpe::SongSection row{};
+            row.type = static_cast<arpe::SectionType>(section);
+            row.bars = static_cast<std::uint16_t>(1 + random.nextInt(16));
+            plan.sections.push_back(row);
+            bars += row.bars;
+        }
+        plan.totalBars = static_cast<std::uint16_t>(bars);
+        constexpr int kWidth = 800;
+        const auto blocks = arpe::SongTimeline::blocksOf(plan, kWidth);
+        REQUIRE_FALSE(blocks.empty());
+        int last = 0;
+        int sum = 0;
+        for (const auto& block : blocks)
+        {
+            CHECK(block.x >= last);
+            CHECK(block.width >= 1);
+            sum += block.width;
+            last = block.x + block.width;
+        }
+        CHECK(sum >= kWidth - arpe::kSectionTypeCount);
+    }
 }
 
 TEST_CASE("the improv panel shows every improvisation control by title", "[ui][editor][improv]")

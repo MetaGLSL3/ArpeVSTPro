@@ -31,7 +31,8 @@
 
 namespace arpe
 {
-class PluginProcessor final : public juce::AudioProcessor, public juce::AudioProcessorValueTreeState::Listener
+class PluginProcessor final : public juce::AudioProcessor, public juce::AudioProcessorValueTreeState::Listener,
+                            private juce::Timer
 {
 public:
     static constexpr int kMaxOutputEvents = 512;
@@ -67,6 +68,8 @@ public:
     void parameterChanged(const juce::String& parameterId, float newValue) override;
     bool setProgressionText(const juce::String& text);
     juce::String progressionText() const { return progressionModelText; }
+    juce::String songMatrix() const;
+    void setSongMatrix(const juce::String& text);
     bool loadFactoryProgression(int index);
     float uiScale() const noexcept { return scale; }
     void setUiScale(float newScale) noexcept;
@@ -133,6 +136,7 @@ public:
     void inspire(std::uint32_t seed);
 
 private:
+    void timerCallback() override;
     static BusesProperties makeBusesProperties();
     OutputLayout outputLayout() const noexcept;
 
@@ -189,6 +193,7 @@ private:
     juce::String progressionModelText;
     StateSections sections;
     std::uint32_t progressionRevision = 0;
+    bool songRebuildPending = false;
     float scale = 1.0f;
     std::unique_ptr<juce::FileChooser> presetChooser;
     std::atomic<bool> releaseRequested{false};
