@@ -321,6 +321,7 @@ public:
     BarBuilder(const CompEngine& owner, const CompSettings& settings, const AnalyzedProgression& analyzed,
                std::int64_t bar, CompBar& notes) noexcept
         : engine(owner), source(analyzed), output(notes), density(settings.density),
+          rolled(settings.rolled), rollSpreadMs(settings.rollSpreadMs), sectionAware(settings.sectionAware),
           random(Random::mix(settings.seed, static_cast<std::uint64_t>(bar), kCompStream))
     {
         start = settings.meter.barStart(bar);
@@ -329,6 +330,8 @@ public:
 
     void build(CompPattern pattern) noexcept
     {
+        if (sectionAware && density <= kThresholdEpsilon)
+            return;
         if (pattern == CompPattern::Sustained || pattern == CompPattern::FollowStyle)
             sustained();
         else if (pattern == CompPattern::ArpeggiatedPad)
@@ -344,12 +347,23 @@ private:
         return ProgressionTimeline::at(source.progression, ppq);
     }
 
+    const Chord& chordOf(const ChordSpan& span) const noexcept
+    {
+        return source.progression.slots[static_cast<std::size_t>(span.index)].chord;
+    }
+
     void sound(double onset, double length, const CompChord& chord, int velocity) noexcept
     {
         for (std::size_t voice = 0; voice < chord.size(); ++voice)
+        {
+            const float offset = rolled
+                                     ? std::min(rollSpreadMs, rollSpreadMs * static_cast<float>(voice) /
+                                                                   std::max<std::size_t>(1, chord.size() - 1))
+                                     : 0.0f;
             output.push_back({onset, static_cast<float>(length),
                               static_cast<std::uint8_t>(std::clamp(chord[voice], 0, kHighestNote)),
-                              static_cast<std::uint8_t>(velocity), static_cast<std::uint8_t>(voice)});
+                              static_cast<std::uint8_t>(velocity), static_cast<std::uint8_t>(voice), offset});
+        }
     }
 
     void strike(const Hit& hit) noexcept
@@ -357,7 +371,14 @@ private:
         const double onset = start + hit.beat;
         if (onset >= end - kTimeEpsilon || density + kThresholdEpsilon < hit.threshold)
             return;
-        const bool anticipates = onset + kEighth >= end - kTimeEpsilon;
+        const ChordSpan current = spanAt(onset);
+        const ChordSpan next = spanAt(end);
+        const bool chordChange = current.index >= 0 && next.index >= 0 &&
+                                 pitchClassOf(chordOf(next).bass) != pitchClassOf(chordOf(current).bass);
+        const bool anticipates = sectionAware
+                                     ? density >= 0.5f - kThresholdEpsilon && chordChange &&
+                                           onset + kEighth >= end - kTimeEpsilon
+                                     : onset + kEighth >= end - kTimeEpsilon;
         const ChordSpan span = spanAt(anticipates ? end : onset);
         const double limit = anticipates ? end : std::min(span.end, end);
         sound(onset, std::min(hit.length, limit - onset), engine.voicingOf(span.index), hit.velocity);
@@ -396,6 +417,9 @@ private:
     const AnalyzedProgression& source;
     CompBar& output;
     float density;
+    bool rolled;
+    float rollSpreadMs;
+    bool sectionAware;
     Random random;
     double start = 0.0;
     double end = 0.0;

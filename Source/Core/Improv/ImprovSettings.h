@@ -44,6 +44,7 @@ struct ImprovSettings
     HarmonyInterval harmony = HarmonyInterval::Third;
     int leadChannel = kAnyLeadChannel;
     int splitNote = 60;
+    float intensityOverride = -1.0f;
 
     friend bool operator==(const ImprovSettings&, const ImprovSettings&) = default;
 };

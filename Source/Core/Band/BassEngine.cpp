@@ -92,7 +92,7 @@ public:
                BassBar& notes) noexcept
         : source(analyzed), output(notes),
           random(Random::mix(settings.seed, static_cast<std::uint64_t>(bar), kBassStream)), low(settings.low),
-          high(settings.high)
+          high(settings.high), sectionAware(settings.sectionAware)
     {
         BassEngine::normalizeRange(low, high);
         home = low + (high - low) / kHomeDivisor;
@@ -219,7 +219,33 @@ private:
         const double onset = start + beat;
         if (onset >= end - kTimeEpsilon || pitch < 0)
             return;
-        const double limit = crossesBar ? length : std::min(length, end - onset);
+        double limit = crossesBar ? length : std::min(length, end - onset);
+        if (sectionAware)
+        {
+            const ChordSpan first = spanAt(onset);
+            if (first.index >= 0)
+            {
+                const Chord& firstChord = chordOf(first);
+                for (double position = std::max(onset + kTimeEpsilon, first.end);
+                     position < onset + limit - kTimeEpsilon;)
+                {
+                    const ChordSpan next = spanAt(position);
+                    if (next.index < 0)
+                        break;
+                    const Chord& nextChord = chordOf(next);
+                    if (pitchClassOf(firstChord.bass) != pitchClassOf(nextChord.bass))
+                    {
+                        limit = std::min(limit, next.start - onset);
+                        break;
+                    }
+                    if (next.end <= position + kTimeEpsilon)
+                        break;
+                    position = next.end;
+                }
+            }
+        }
+        if (limit < kTimeEpsilon)
+            return;
         output.push_back({onset, static_cast<float>(limit),
                           static_cast<std::uint8_t>(std::clamp(pitch, 0, kHighestNote)),
                           static_cast<std::uint8_t>(velocity)});
@@ -294,15 +320,19 @@ private:
 
     void rootEighths() noexcept
     {
+        int previous = rootAt(start);
         for (int step = 0; start + step * kEighth < end - kTimeEpsilon; ++step)
         {
             const double beat = step * kEighth;
             const double ppq = start + beat;
             const double chordEnd = spanAt(ppq).end;
             const bool beforeChange = ppq + kEighth >= chordEnd - kTimeEpsilon && changesAt(chordEnd);
-            const int pitch = beforeChange ? toneAt(Tone::Octave, ppq) : rootAt(ppq);
+            const int pitch = beforeChange && sectionAware
+                                  ? approachTo(chordEnd, previous)
+                                  : beforeChange ? toneAt(Tone::Octave, ppq) : rootAt(ppq);
             const bool onBeat = step % 2 == 0;
             add(beat, kEighth, pitch, onBeat ? BassEngine::kAccentVelocity : BassEngine::kBeatVelocity);
+            previous = pitch;
         }
     }
 
@@ -324,8 +354,16 @@ private:
 
     void funk() noexcept
     {
+        int previous = rootAt(start);
         for (const Hit& hit : kFunkHits)
-            add(hit.beat, hit.length, toneAt(hit.tone, start + hit.beat), hit.velocity);
+        {
+            const double ppq = start + hit.beat;
+            const double chordEnd = spanAt(ppq).end;
+            const bool beforeChange = ppq + hit.length >= chordEnd - kTimeEpsilon && changesAt(chordEnd);
+            const int pitch = beforeChange && sectionAware ? approachTo(chordEnd, previous) : toneAt(hit.tone, ppq);
+            add(hit.beat, hit.length, pitch, hit.velocity);
+            previous = pitch;
+        }
     }
 
     void pedal() noexcept
@@ -343,6 +381,7 @@ private:
     int home = 0;
     double start = 0.0;
     double end = 0.0;
+    bool sectionAware = false;
 };
 }
 

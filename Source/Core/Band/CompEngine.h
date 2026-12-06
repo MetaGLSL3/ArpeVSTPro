@@ -55,6 +55,9 @@ struct CompSettings
     float density = kDefaultDensity;
     Meter meter{};
     std::uint64_t seed = 1;
+    bool rolled = false;
+    float rollSpreadMs = 0.0f;
+    bool sectionAware = false;
 
     friend bool operator==(const CompSettings&, const CompSettings&) = default;
 };
@@ -69,6 +72,7 @@ struct CompNote
     std::uint8_t pitch = 0;
     std::uint8_t velocity = 0;
     std::uint8_t voice = 0;
+    float offsetMs = 0.0f;
 };
 
 inline constexpr int kMaxCompNotesPerBar = 128;

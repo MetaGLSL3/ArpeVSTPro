@@ -36,6 +36,8 @@ struct BassSettings
     int high = kDefaultHigh;
     Meter meter{};
     std::uint64_t seed = 1;
+    float intensity = 0.5f;
+    bool sectionAware = false;
 
     friend bool operator==(const BassSettings&, const BassSettings&) = default;
 };

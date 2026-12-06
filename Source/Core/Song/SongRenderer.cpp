@@ -129,10 +129,21 @@ void SongRenderer::planVoices(const BarFrame& frame, BarEvents& output) const no
         const auto& voicing = voicings[change.chordIndex];
         const float length = frame.plan.chords[change.chordIndex].lengthInBeats;
         for (std::size_t voice = 0; voice < voicing.size(); ++voice)
+        {
+            int pitch = voicing[voice];
+            if (frame.context.sectionType == SectionType::Chorus &&
+                voice == voicing.size() - 1)
+                pitch = std::min(pitch + SectionProfile::row(SectionType::Chorus).topVoiceLift, 127);
+            const float sustain = SectionProfile::row(frame.context.sectionType).softVoices
+                                      ? static_cast<float>(frame.beatsPerBar)
+                                      : length;
+            const std::uint8_t velocity =
+                SectionProfile::row(frame.context.sectionType).softVoices ? kLightVoiceVelocity : kVoiceVelocity;
             add(frame,
-                {frame.barStart + change.beat, length, static_cast<std::uint8_t>(voicing[voice]), kVoiceVelocity,
-                 PartId::Voices, static_cast<std::uint8_t>(voice), true, 0.0f},
+                {frame.barStart + change.beat, sustain, static_cast<std::uint8_t>(pitch), velocity,
+                 PartId::Voices, static_cast<std::uint8_t>(voice), true, 0.0f, false},
                 output);
+        }
     }
 }
 
@@ -140,6 +151,42 @@ void SongRenderer::planBass(const BarFrame& frame, BarEvents& output) noexcept
 {
     BassSettings settings = frame.settings.bass;
     settings.meter = frame.plan.meter;
+    settings.intensity = frame.context.intensityStart;
+    settings.sectionAware = true;
+    switch (SectionProfile::row(frame.context.sectionType).bass)
+    {
+    case BassFigure::Eighths:
+        settings.style = BassStyle::RootEighths;
+        break;
+    case BassFigure::RootPedal:
+        settings.style = BassStyle::Pedal;
+        break;
+    case BassFigure::Normal:
+        if (frame.context.sectionType == SectionType::Verse)
+            settings.style = BassStyle::TwoFeel;
+        break;
+    }
+
+    if (frame.context.isFirstBarOfSong &&
+        SectionProfile::row(frame.context.sectionType).bass != BassFigure::RootPedal)
+    {
+        const int pitch = pitchInRange(frame.context.chord.bass, settings.low);
+        bassMap.mark(0.0);
+        add(frame, {frame.barStart, static_cast<float>(frame.beatsPerBar), static_cast<std::uint8_t>(pitch),
+                    BassEngine::kAccentVelocity, PartId::Bass, 0, true, 0.0f, false},
+            output);
+        return;
+    }
+    if (frame.context.isLastBarOfSong)
+    {
+        const int pitch = pitchInRange(frame.context.chord.bass, settings.low);
+        bassMap.mark(0.0);
+        add(frame, {frame.barStart, static_cast<float>(frame.beatsPerBar), static_cast<std::uint8_t>(pitch),
+                    BassEngine::kAccentVelocity, PartId::Bass, 0, true, 0.0f, false},
+            output);
+        return;
+    }
+
     BassBar notes;
     BassEngine::planBar(settings, local, frame.context.bar, notes);
     for (const auto& note : notes)
@@ -155,6 +202,15 @@ void SongRenderer::planComp(const BarFrame& frame, BarEvents& output) noexcept
 {
     CompSettings settings = frame.settings.comp;
     settings.meter = frame.plan.meter;
+    settings.sectionAware = true;
+    if (frame.context.sectionType == SectionType::Chorus)
+    {
+        settings.low = std::max(0, settings.low - kOctave);
+        settings.high = std::min(127, settings.high + kOctave);
+    }
+    settings.rolled = settings.followed == ImprovStyle::Ballad ||
+                      frame.context.sectionType == SectionType::Breakdown;
+    settings.rollSpreadMs = settings.rolled ? 30.0f : 0.0f;
     comp.prepare(settings, local);
     CompBar notes;
     comp.planBar(settings, local, frame.context.bar, notes);
@@ -163,8 +219,9 @@ void SongRenderer::planComp(const BarFrame& frame, BarEvents& output) noexcept
         const double beat = note.ppq - frame.barStart;
         compMap.mark(beat);
         add(frame,
-            {note.ppq, note.length, note.pitch, note.velocity, PartId::Comp, note.voice, isChangeBeat(frame, beat),
-             0.0f},
+            {note.ppq, note.length, note.pitch, note.velocity, PartId::Comp, note.voice,
+             isChangeBeat(frame, beat) || settings.rolled,
+             note.offsetMs, false},
             output);
     }
 }
@@ -186,8 +243,23 @@ void SongRenderer::planDrums(const BarFrame& frame, BarEvents& output) const noe
 
 void SongRenderer::planArp(const BarFrame& frame, BarEvents& output) const noexcept
 {
+    ArpSettings settings = frame.settings.arp;
+    const auto& profile = SectionProfile::row(frame.context.sectionType);
+    if (frame.context.sectionType == SectionType::Verse)
+        settings.octaves = 1;
+    if (frame.context.sectionType == SectionType::Chorus)
+    {
+        if (TransitionEffects::hasDoubledRate(settings.rate))
+            settings.rate = TransitionEffects::doubledRate(settings.rate);
+        settings.octaves = std::clamp(settings.octaves + 1, Arpeggiator::kMinOctaves, Arpeggiator::kMaxOctaves);
+    }
+    if (frame.context.sectionType == SectionType::PreChorus &&
+        frame.context.barInSection + profile.arpDoubleRateBarsBeforeEnd >= frame.context.barsInSection &&
+        TransitionEffects::hasDoubledRate(settings.rate))
+        settings.rate = TransitionEffects::doubledRate(settings.rate);
+
     TransitionEffects::generateArp(
-        frame.settings.arp, frame.window, frame.barStart, frame.barStart + frame.beatsPerBar,
+        settings, frame.window, frame.barStart, frame.barStart + frame.beatsPerBar,
         [&](double ppq) { return voicingAt(frame, ppq); },
         [&](const NoteEvent& event) {
             add(frame,
@@ -195,6 +267,91 @@ void SongRenderer::planArp(const BarFrame& frame, BarEvents& output) const noexc
                  isChangeBeat(frame, event.ppq - frame.barStart), 0.0f},
                 output);
         });
+}
+
+void SongRenderer::planImprov(const BarFrame& frame, BarEvents& output) const noexcept
+{
+    if (frame.context.barInSection == 0)
+        return;
+
+    ImprovSettings settings = frame.settings.improv;
+    settings.meter = frame.plan.meter;
+    settings.intensityOverride = SectionProfile::improvIntensityAt(
+        frame.plan, frame.context.bar, 0.0, frame.beatsPerBar);
+
+    PhraseRequest request;
+    request.source = &local;
+    request.settings = settings;
+    request.style = styleProfile(settings.style);
+
+    PhraseSlot slot = PhrasePlanner::slotContaining(settings, frame.barStart);
+    PhrasePlan plan;
+    PhrasePlanner::plan(request, slot, plan);
+
+    const bool finalSoloBar =
+        frame.context.sectionType == SectionType::Solo &&
+        frame.context.barInSection + 1 == frame.context.barsInSection;
+    std::size_t finalInBar = plan.notes.size();
+    if (finalSoloBar)
+        for (std::size_t index = plan.notes.size(); index > 0; --index)
+            if (plan.notes[index - 1].ppq >= frame.barStart &&
+                plan.notes[index - 1].ppq < frame.barStart + frame.beatsPerBar)
+            {
+                finalInBar = index - 1;
+                break;
+            }
+
+    for (std::size_t index = 0; index < plan.notes.size(); ++index)
+    {
+        const PlannedNote& note = plan.notes[index];
+        if (note.ppq < frame.barStart || note.ppq >= frame.barStart + frame.beatsPerBar)
+            continue;
+
+        int pitch = note.note;
+        bool structural = note.structural;
+        if (finalSoloBar)
+            structural = true;
+        if (finalSoloBar && index == finalInBar)
+        {
+            structural = true;
+            if (frame.context.hasNextSection)
+            {
+            const Chord& next = frame.context.nextChord;
+            const std::array<int, 3> candidates{
+                next.root,
+                pitchClassOf(next.root + (next.quality == ChordQuality::Minor || next.quality == ChordQuality::Minor7 ||
+                                          next.quality == ChordQuality::MinorMajor7 ||
+                                          next.quality == ChordQuality::MinorSix ||
+                                          next.quality == ChordQuality::HalfDiminished ||
+                                          next.quality == ChordQuality::Diminished ||
+                                          next.quality == ChordQuality::Diminished7
+                                              ? 3
+                                              : 4)),
+                pitchClassOf(next.root + 7)};
+            int best = -1;
+            int bestDistance = 128;
+            for (int candidate = settings.low; candidate <= settings.high; ++candidate)
+                if (std::any_of(candidates.begin(), candidates.end(),
+                                [&](int pitchClass) { return pitchClassOf(candidate) == pitchClass; }))
+                {
+                    const int distance = std::abs(candidate - pitch);
+                    if (distance < bestDistance)
+                    {
+                        best = candidate;
+                        bestDistance = distance;
+                    }
+                }
+            if (best >= 0)
+                pitch = best;
+            structural = true;
+            }
+        }
+
+        add(frame,
+            {note.ppq, note.length, static_cast<std::uint8_t>(std::clamp(pitch, 0, 127)),
+             note.velocity, PartId::Improv, 0, structural, 0.0f, structural},
+            output);
+    }
 }
 
 void SongRenderer::anchorEntries(const BarFrame& frame, BarEvents& output) const noexcept
@@ -286,6 +443,8 @@ void SongRenderer::planBar(const SongPlan& plan, const SongRenderSettings& setti
         planDrums(frame, output);
     if (partPlays(frame, PartId::Arp))
         planArp(frame, output);
+    if (partPlays(frame, PartId::Improv))
+        planImprov(frame, output);
 
     anchorEntries(frame, output);
     humanize(frame, output);

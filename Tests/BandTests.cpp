@@ -53,6 +53,29 @@ int pitchClassOf(int pitch)
 }
 }
 
+TEST_CASE("section-aware bass approaches changes and never crosses a different root", "[band][bass][section]")
+{
+    const arpetest::Package package{"Cmaj7:2 G7:2"};
+    for (const auto style : {arpe::BassStyle::Walking, arpe::BassStyle::RootEighths, arpe::BassStyle::Funk})
+    {
+        arpe::BassSettings settings;
+        settings.style = style;
+        settings.intensity = 1.0f;
+        settings.sectionAware = true;
+        arpe::BassBar notes;
+        arpe::BassEngine::planBar(settings, *package.data, 0, notes);
+        REQUIRE(notes.size() > 0);
+        for (const auto& note : notes)
+        {
+            const double end = note.ppq + static_cast<double>(note.length);
+            const auto span = arpe::ProgressionTimeline::at(package.data->progression, note.ppq);
+            if (end > span.end + kEpsilon)
+                CHECK(pitchClassOf(package.chordAt(note.ppq).bass) ==
+                      pitchClassOf(package.chordAt(end).bass));
+        }
+    }
+}
+
 TEST_CASE("walking bass plays one note per beat with roots on chord starts and approaches before changes",
           "[band][bass]")
 {
@@ -343,6 +366,27 @@ TEST_CASE("comp voicings move at most three semitones per voice on average", "[b
         INFO("voicing " << voicing << " motion " << motion / voices);
         REQUIRE(voices > 0);
         CHECK(motion / voices <= 3.0);
+    }
+}
+
+TEST_CASE("comp anticipation occurs only at density 50 percent or more", "[band][comp][section]")
+{
+    const arpetest::Package package{"Cmaj7 G7"};
+    for (const float density : {0.0f, 0.25f, 0.5f, 1.0f})
+    {
+        arpe::CompSettings settings;
+        settings.pattern = arpe::CompPattern::PopEighths;
+        settings.density = density;
+        settings.sectionAware = true;
+        arpe::CompEngine engine;
+        arpe::CompBar notes;
+        engine.prepare(settings, *package.data);
+        engine.planBar(settings, *package.data, 0, notes);
+        const bool hasAnticipation =
+            std::any_of(notes.begin(), notes.end(), [](const arpe::CompNote& note) {
+                return std::abs(note.ppq - 3.5) < kEpsilon;
+            });
+        CHECK(hasAnticipation == (density >= 0.5f));
     }
 }
 

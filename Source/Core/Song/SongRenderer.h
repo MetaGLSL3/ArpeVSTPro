@@ -10,6 +10,8 @@
 #include "Core/Band/DrumEngine.h"
 #include "Core/Harmony/ProgressionPlayer.h"
 #include "Core/Harmony/VoiceLeader.h"
+#include "Core/Improv/ImprovSettings.h"
+#include "Core/Improv/PhrasePlanner.h"
 #include "Core/Performance/Arpeggiator.h"
 #include "Core/Song/BarContext.h"
 #include "Core/Song/SectionProfile.h"
@@ -29,6 +31,7 @@ struct SongEvent
     std::uint8_t voice;
     bool humanizeExempt;
     float offsetMs;
+    bool structural = false;
 
     friend bool operator==(const SongEvent&, const SongEvent&) = default;
 };
@@ -40,6 +43,7 @@ struct SongRenderSettings
     BassSettings bass{};
     CompSettings comp{};
     DrumSettings drums{};
+    ImprovSettings improv{};
     std::array<bool, kPartCount> enabled{true, true, true, true, true, true};
     SectionMatrix matrix{};
     float humanize = 0.0f;
@@ -51,6 +55,7 @@ class SongRenderer
 public:
     static constexpr int kMaxBarEvents = 1024;
     static constexpr std::uint8_t kVoiceVelocity = 90;
+    static constexpr std::uint8_t kLightVoiceVelocity = 72;
     static constexpr std::uint8_t kDownbeatVelocity = 96;
     static constexpr float kDownbeatDrumLength = 0.25f;
 
@@ -119,6 +124,7 @@ private:
     void planComp(const BarFrame& frame, BarEvents& output) noexcept;
     void planDrums(const BarFrame& frame, BarEvents& output) const noexcept;
     void planArp(const BarFrame& frame, BarEvents& output) const noexcept;
+    void planImprov(const BarFrame& frame, BarEvents& output) const noexcept;
     void anchorEntries(const BarFrame& frame, BarEvents& output) const noexcept;
     void humanize(const BarFrame& frame, BarEvents& output) const noexcept;
 

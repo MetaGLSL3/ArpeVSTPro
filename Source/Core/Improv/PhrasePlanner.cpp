@@ -467,7 +467,9 @@ void Builder::setup() noexcept
 
     low = std::clamp(settings.low, 0, kHighestNote);
     high = std::clamp(settings.high, low + kOctave, kHighestNote);
-    intensity = IntensityArc::at(settings, slot.startBar);
+    intensity = settings.intensityOverride >= 0.0f
+                    ? static_cast<double>(settings.intensityOverride)
+                    : IntensityArc::at(settings, slot.startBar);
     const double middle = static_cast<double>(low) +
                           static_cast<double>(high - low) * (kBandCentreBase + kBandCentreRange * intensity);
     const int widthSpan = std::max(0, request.style.bandWidthMaximum - request.style.bandWidthMinimum);

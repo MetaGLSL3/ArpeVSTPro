@@ -131,6 +131,11 @@ std::vector<int> sectionStartBars(const SongPlan& plan)
         starts.push_back(plan.sectionStarts[index]);
     return starts;
 }
+
+int pitchClassOf(int pitch)
+{
+    return ((pitch % 12) + 12) % 12;
+}
 }
 
 TEST_CASE("the conductor finds every bar in at most seven comparisons", "[song][sync]")
@@ -220,6 +225,76 @@ TEST_CASE("the attack map covers the bar at 48 ticks per quarter", "[song][sync]
         if (event.part == PartId::Bass)
             CHECK(
                 song->renderer->bassAttacks().has(arpe::AttackMap::tickOf(event.ppq - song->plan->meter.barStart(8))));
+}
+
+TEST_CASE("choruses double the verse arpeggio rate and solos end on the next section", "[song][section]")
+{
+    auto song = songOf(ImprovStyle::Pop, 11, 64, 0.0f);
+    song->settings.arp.rate = arpe::GridRate::Eighth;
+    song->settings.arp.octaves = 1;
+    song->settings.improv.style = ImprovStyle::Pop;
+    song->settings.improv.safety = arpe::ImprovSafety::Strict;
+    song->renderer->prepare(*song->plan, song->settings);
+
+    int verse = -1;
+    int chorus = -1;
+    int solo = -1;
+    int soloLast = -1;
+    for (int bar = 0; bar < song->plan->totalBars; ++bar)
+    {
+        const BarContext context = SongConductor::contextFor(*song->plan, bar);
+        if (verse < 0 && context.sectionType == arpe::SectionType::Verse)
+            verse = bar;
+        if (chorus < 0 && context.sectionType == arpe::SectionType::Chorus)
+            chorus = bar;
+        if (context.sectionType == arpe::SectionType::Solo)
+        {
+            solo = solo < 0 ? bar : solo;
+            soloLast = bar;
+        }
+    }
+    REQUIRE(verse >= 0);
+    REQUIRE(chorus >= 0);
+
+    arpe::SongRenderer::BarEvents verseEvents;
+    arpe::SongRenderer::BarEvents chorusEvents;
+    song->renderer->planBar(*song->plan, song->settings, verse, verseEvents);
+    song->renderer->planBar(*song->plan, song->settings, chorus, chorusEvents);
+    int verseArp = 0;
+    int chorusArp = 0;
+    for (const auto& event : verseEvents)
+        if (event.part == PartId::Arp)
+            ++verseArp;
+    for (const auto& event : chorusEvents)
+        if (event.part == PartId::Arp)
+            ++chorusArp;
+    CHECK(chorusArp == verseArp * 2);
+
+    if (solo >= 0)
+    {
+        arpe::SongRenderer::BarEvents firstSolo;
+        arpe::SongRenderer::BarEvents lastSolo;
+        song->renderer->planBar(*song->plan, song->settings, solo, firstSolo);
+        song->renderer->planBar(*song->plan, song->settings, soloLast, lastSolo);
+        CHECK(std::none_of(firstSolo.begin(), firstSolo.end(), [](const SongEvent& event) {
+            return event.part == PartId::Improv;
+        }));
+        const SongEvent* final = nullptr;
+        for (const auto& event : lastSolo)
+            if (event.part == PartId::Improv)
+                final = &event;
+        if (final != nullptr)
+        {
+            CHECK(final->structural);
+            const BarContext context = SongConductor::contextFor(*song->plan, soloLast);
+            const arpe::Chord& next = context.nextChord;
+            const int root = pitchClassOf(next.root);
+            const int third = pitchClassOf(next.root + 4);
+            const int fifth = pitchClassOf(next.root + 7);
+            const int pitchClass = final->pitch % 12;
+            CHECK((pitchClass == root || pitchClass == third || pitchClass == fifth));
+        }
+    }
 }
 
 TEST_CASE("humanization is bounded and repeatable", "[song][sync]")
