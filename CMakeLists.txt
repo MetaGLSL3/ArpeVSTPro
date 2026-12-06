@@ -93,6 +93,7 @@ if(ARPE_BUILD_TESTS)
                                          ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets"
                                          ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
                                          ARPE_IMPROV_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus.txt"
+                                         ARPE_SONG_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/song_corpus.txt"
                                          ARPE_SCHEMA_ONE_PRESET="${CMAKE_SOURCE_DIR}/Tests/Data/schema1_preset.arpepreset"
                                          ARPE_SCRIPTS_DIR="${CMAKE_SOURCE_DIR}/Scripts"
                                          ARPE_VST3_BUNDLE="$<TARGET_FILE_DIR:ArpeVSTPro>/VST3/ArpeVST Pro.vst3")
