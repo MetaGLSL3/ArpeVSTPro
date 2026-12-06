@@ -931,7 +931,7 @@ TEST_CASE("the improv panel shows every improvisation control by title", "[ui][e
     identifiers.addArray(arpe::ImprovPanel::rangeParameters());
     identifiers.addArray(arpe::ImprovPanel::interactionParameters());
     identifiers.addArray(arpe::ImprovPanel::seedParameters());
-    CHECK(identifiers.size() == 31);
+    CHECK(identifiers.size() == 32);
     for (const auto& identifier : identifiers)
     {
         const auto title = rig.parameter(identifier).getName(64);

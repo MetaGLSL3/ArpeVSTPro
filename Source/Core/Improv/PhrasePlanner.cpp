@@ -1003,7 +1003,8 @@ bool Builder::applyPreTargetDevice(std::size_t target, std::size_t free) noexcep
     }
     else
     {
-        offer(MelodicDevice::Enclosure, MelodicDevices::diatonicEnclosure(context));
+        if (settings.safety != ImprovSafety::Free)
+            offer(MelodicDevice::Enclosure, MelodicDevices::diatonicEnclosure(context));
         offer(MelodicDevice::ChromaticApproach, MelodicDevices::diatonicApproach(context));
     }
 
