@@ -16,6 +16,13 @@ void ImprovEngine::setProgression(const AnalyzedProgression& analyzed) noexcept
     hasProgression = progression.progression.slots.size() > 0;
 }
 
+void ImprovEngine::setSongPlan(const SongPlan* plan) noexcept
+{
+    songPlan = plan;
+    ++songRevision;
+    expression.reset();
+}
+
 void ImprovEngine::setLiveChord(const Chord& chord) noexcept
 {
     liveMode = true;
@@ -52,6 +59,8 @@ void ImprovEngine::render(const ImprovSettings& settings, const StageTiming& tim
 {
     PhraseRequest request;
     request.source = source();
+    request.songPlan = liveMode ? nullptr : songPlan;
+    request.songRevision = songRevision;
     request.settings = settings;
     request.style = styleProfile(settings.style);
     expression.render(request, timing, blockStart, numSamples, leads, leadCount, output);

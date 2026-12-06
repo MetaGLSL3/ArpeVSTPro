@@ -6,11 +6,14 @@
 #include <cstddef>
 
 #include "Core/Improv/ExpressionShaper.h"
+#include "Core/Improv/HarmonicContext.h"
 #include "Core/Improv/IntensityArc.h"
 #include "Core/Improv/LineGenerator.h"
 #include "Core/Improv/MelodicDevices.h"
 #include "Core/Improv/MotifEngine.h"
 #include "Core/Random.h"
+#include "Core/Song/SongConductor.h"
+#include "Core/Song/SongPlan.h"
 #include "Core/Theory/ChordFunction.h"
 #include "Core/Theory/Meter.h"
 #include "Core/Theory/Note.h"
@@ -68,6 +71,7 @@ constexpr double kBeatsPerTick = 1.0 / kTicksPerBeat;
 constexpr int kLeapRepairPasses = 8;
 constexpr int kComfortableReach = 5;
 constexpr int kFallbackTierWeight = 100;
+constexpr std::size_t kContextCacheSize = 32;
 
 std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
 {
@@ -75,6 +79,21 @@ std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
     if (value % divisor != 0 && (value < 0) != (divisor < 0))
         --quotient;
     return quotient;
+}
+
+std::uint16_t keyMaskOf(const HarmonicContext& context) noexcept
+{
+    switch (context.songMode)
+    {
+    case SongMode::Dorian:
+        return transposeMask(scaleIntervalMask(ScaleType::Dorian), context.key.root);
+    case SongMode::Mixolydian:
+        return transposeMask(scaleIntervalMask(ScaleType::Mixolydian), context.key.root);
+    case SongMode::Major:
+    case SongMode::Minor:
+        return keyScaleMask(context.key);
+    }
+    return keyScaleMask(context.key);
 }
 
 int lengthFor(const ImprovSettings& settings, std::int64_t frame, std::int64_t position, std::int64_t startBar) noexcept
@@ -124,7 +143,8 @@ std::uint64_t contentSeed(const PhraseRequest& request, const PhraseSlot& slot) 
     const ImprovSettings& settings = request.settings;
     if (settings.seedLock || request.source == nullptr)
         return settings.seed;
-    const ChordSpan span = ProgressionTimeline::at(request.source->progression, settings.meter.barStart(slot.startBar));
+    const ChordSpan span = HarmonicContextBuilder::spanAt(
+        *request.source, request.songPlan, settings.meter.barStart(slot.startBar));
     return Random::mix(settings.seed, static_cast<std::uint64_t>(span.cycle), kCycleStream);
 }
 
@@ -163,7 +183,7 @@ class Builder
 public:
     Builder(const PhraseRequest& newRequest, const PhraseSlot& newSlot, PhrasePlan& newOutput) noexcept
         : request(newRequest), settings(newRequest.settings), progression(newRequest.source->progression),
-          analysis(newRequest.source->analysis), slot(newSlot), output(newOutput),
+          slot(newSlot), output(newOutput),
           meter(newRequest.settings.meter), rng(0), velocityRng(0), style(newRequest.style),
           seed(contentSeed(newRequest, newSlot))
     {
@@ -200,20 +220,21 @@ private:
     bool resolvesChromatics(std::size_t first, const DevicePitches& pitches) noexcept;
     bool applyPreTargetDevice(std::size_t target, std::size_t free) noexcept;
     bool applySpanDevice(std::size_t first, std::size_t count) noexcept;
+    const HarmonicContext& contextAt(double ppq) noexcept;
     const ChordScale& scaleAt(double ppq) noexcept;
     std::uint16_t preferredMaskAt(double ppq) noexcept;
     std::uint16_t hardMaskAt(double ppq) noexcept;
     std::uint16_t safeMaskAt(double ppq) noexcept;
     bool devicesSafe(std::size_t first, const DevicePitches& pitches) noexcept;
     std::uint16_t ninthMaskAt(double ppq) noexcept;
-    bool isStrong(double ppq) const noexcept;
+    bool isStrong(double ppq) noexcept;
     void writeNotes() noexcept;
 
     Onset* insertOnset(double ppq) noexcept;
     void removeAfter(double limit) noexcept;
     int onsetIndexAt(double ppq) const noexcept;
     const PitchClassClasses& classesAt(double ppq) noexcept;
-    Chord chordAt(double ppq) const noexcept;
+    Chord chordAt(double ppq) noexcept;
     double heightAt(double ppq) const noexcept;
     double desiredPitch(double ppq) const noexcept;
     int nearestPitch(int pitchClass, double desired) const noexcept;
@@ -223,7 +244,6 @@ private:
     const PhraseRequest& request;
     const ImprovSettings& settings;
     const Progression& progression;
-    const HarmonicAnalysis& analysis;
     PhraseSlot slot;
     PhrasePlan& output;
     Meter meter;
@@ -238,13 +258,19 @@ private:
     Motif base{};
     FixedVector<Motif, kMaximumCopies> copyMotifs;
     FixedVector<double, kMaximumCopies> copyStarts;
-    std::array<ChordScale, kMaxChords> scaleCache{};
-    std::array<bool, kMaxChords> scaleReady{};
+    struct ContextCacheEntry
+    {
+        int chordIndex = -1;
+        std::int64_t cycle = 0;
+        int barIndex = -1;
+        HarmonicContext context{};
+        bool ready = false;
+    };
+    std::array<ContextCacheEntry, kContextCacheSize> contextCache{};
+    HarmonicContext invalidContext{};
     double densityJitter = 1.0;
     bool motifPhrase = false;
     bool answer = false;
-    std::array<PitchClassClasses, kMaxChords> classCache{};
-    std::array<bool, kMaxChords> classReady{};
 
     double start = 0.0;
     double end = 0.0;
@@ -267,56 +293,100 @@ private:
     bool safeActive = false;
 };
 
-Chord Builder::chordAt(double ppq) const noexcept
+Chord Builder::chordAt(double ppq) noexcept
 {
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    return progression.slots[static_cast<std::size_t>(span.index)].chord;
+    return contextAt(ppq).current;
+}
+
+const HarmonicContext& Builder::contextAt(double ppq) noexcept
+{
+    const ChordSpan span = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, ppq);
+    if (span.index < 0)
+        return invalidContext;
+    const std::uint64_t cycle = static_cast<std::uint64_t>(span.cycle);
+    const Meter& contextMeter = request.songPlan != nullptr ? request.songPlan->meter : meter;
+    const double songLength =
+        request.songPlan != nullptr ? contextMeter.barStart(request.songPlan->totalBars) : 0.0;
+    double localPpq = request.songPlan != nullptr && request.songPlan->end == SongEnd::Loop
+                          ? ppq - static_cast<double>(span.cycle) * songLength
+                          : ppq;
+    if (request.songPlan != nullptr && request.songPlan->end == SongEnd::HoldLastChord &&
+        localPpq >= songLength)
+        localPpq = songLength - kEpsilon;
+    const int barIndex =
+        request.songPlan != nullptr ? static_cast<int>(contextMeter.barIndex(localPpq)) : -1;
+    const std::size_t cacheIndex =
+        static_cast<std::size_t>((static_cast<std::uint64_t>(span.index) * 31u + cycle) % contextCache.size());
+    ContextCacheEntry& entry = contextCache[cacheIndex];
+    if (!entry.ready || entry.chordIndex != span.index || entry.cycle != span.cycle || entry.barIndex != barIndex)
+    {
+        HarmonicContext context;
+        if (!HarmonicContextBuilder::build(*request.source, request.songPlan, style.style, style.blueNotes, meter,
+                                           ppq, nullptr, 0, context))
+            return invalidContext;
+        entry.chordIndex = span.index;
+        entry.cycle = span.cycle;
+        entry.barIndex = barIndex;
+        entry.context = context;
+        entry.ready = true;
+    }
+
+    HarmonicContext& context = entry.context;
+    context.metricalWeight = contextMeter.metricWeight(ppq);
+    context.simultaneousPitchClassMask = 0;
+    for (std::size_t index = 0; request.soundingNotes != nullptr && index < request.soundingCount; ++index)
+    {
+        const SoundingNote& note = request.soundingNotes[index];
+        if (note.pitch >= 0 && note.pitch <= 127 && note.length > 0.0 && ppq >= note.ppq &&
+            ppq < note.ppq + note.length)
+            context.simultaneousPitchClassMask |= static_cast<std::uint16_t>(1u << pitchClassOf(note.pitch));
+    }
+    if (request.songPlan != nullptr)
+    {
+        const auto bar = contextMeter.barIndex(localPpq);
+        if (bar >= 0 && bar < request.songPlan->totalBars)
+        {
+            const BarContext barContext = SongConductor::contextFor(*request.songPlan, static_cast<int>(bar));
+            context.hasSongSection = barContext.active;
+            if (barContext.active)
+            {
+                context.section = barContext.sectionType;
+                context.sectionIndex = barContext.sectionIndex;
+                context.barInSection = barContext.barInSection;
+                context.barsInSection = barContext.barsInSection;
+                const double position = contextMeter.positionInBar(localPpq) / contextMeter.beatsPerBar();
+                context.sectionIntensity = static_cast<float>(
+                    static_cast<double>(barContext.intensityStart) +
+                    (static_cast<double>(barContext.intensityEnd) - barContext.intensityStart) * position);
+                context.sectionCadence = barContext.transitionOut == TransitionKind::Cadence;
+            }
+        }
+    }
+    return entry.context;
 }
 
 const ChordScale& Builder::scaleAt(double ppq) noexcept
 {
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    const auto index = static_cast<std::size_t>(span.index);
-    if (!scaleReady[index])
-    {
-        const Chord& chord = progression.slots[index].chord;
-        const ChordFunction& function = analysis.functions[index];
-        const Chord* target = function.resolvesTo >= 0
-                                  ? &progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
-                                  : nullptr;
-        ChordScale scale = ChordScaleSelector::select(progression.slots[index], function, analysis.keys[index], target);
-        if (style.blueNotes && (isDominantType(chord.quality) || isMinorType(chord.quality)))
-            scale.blueNotes = true;
-        scaleCache[index] = scale;
-        scaleReady[index] = true;
-    }
-    return scaleCache[index];
+    return contextAt(ppq).scale;
 }
 
 const PitchClassClasses& Builder::classesAt(double ppq) noexcept
 {
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    const auto index = static_cast<std::size_t>(span.index);
-    if (!classReady[index])
-    {
-        classCache[index] = ChordScaleSelector::classify(progression.slots[index].chord, scaleAt(ppq));
-        classReady[index] = true;
-    }
-    return classCache[index];
+    return contextAt(ppq).classes;
 }
 
 std::uint16_t Builder::ninthMaskAt(double ppq) noexcept
 {
-    const int ninth = pitchClassOf(chordAt(ppq).root + kMajorSecond);
-    return (scaleAt(ppq).mask >> ninth & 1u) != 0 ? static_cast<std::uint16_t>(1u << ninth) : std::uint16_t{0};
+    const HarmonicContext& context = contextAt(ppq);
+    const int ninth = pitchClassOf(context.current.root + kMajorSecond);
+    return (context.scale.mask >> ninth & 1u) != 0 ? static_cast<std::uint16_t>(1u << ninth) : std::uint16_t{0};
 }
 
 std::uint16_t Builder::preferredMaskAt(double ppq) noexcept
 {
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    const auto index = static_cast<std::size_t>(span.index);
-    const Chord& chord = progression.slots[index].chord;
-    const Key key = analysis.keys[index];
+    const HarmonicContext& context = contextAt(ppq);
+    const Chord& chord = context.current;
+    const Key key = context.key;
 
     switch (style.scalePreference)
     {
@@ -329,7 +399,7 @@ std::uint16_t Builder::preferredMaskAt(double ppq) noexcept
     case ScalePreference::BluesScale:
         return isDominantType(chord.quality) || isMinorType(chord.quality) ? transposeMask(kBluesScale, chord.root) : 0;
     case ScalePreference::KeyScale:
-        return keyScaleMask(key);
+        return keyMaskOf(context);
     case ScalePreference::Lydian:
         break;
     }
@@ -340,8 +410,7 @@ std::uint16_t Builder::safeMaskAt(double ppq) noexcept
 {
     if (!safeActive)
         return kNoRestriction;
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    const SlotMasks& masks = safety.masks(static_cast<std::size_t>(span.index));
+    const SlotMasks masks = safety.masksAt(ppq);
     return settings.safety == ImprovSafety::ResolvedChromatic ? static_cast<std::uint16_t>(masks.allowed | masks.chromatic)
                                                               : masks.allowed;
 }
@@ -359,15 +428,16 @@ std::uint16_t Builder::hardMaskAt(double ppq) noexcept
     const std::uint16_t safe = safeMaskAt(ppq);
     if (!style.restrictToKey)
         return safe;
-    const ChordSpan span = ProgressionTimeline::at(progression, ppq);
-    const std::uint16_t key = keyScaleMask(analysis.keys[static_cast<std::size_t>(span.index)]);
+    const HarmonicContext& context = contextAt(ppq);
+    const std::uint16_t key = keyMaskOf(context);
     const auto combined = static_cast<std::uint16_t>(key & safe);
     return combined != 0 ? combined : safe;
 }
 
-bool Builder::isStrong(double ppq) const noexcept
+bool Builder::isStrong(double ppq) noexcept
 {
-    return meter.metricWeight(ppq) >= Meter::kBeatWeight - kEpsilon;
+    const Meter& contextMeter = request.songPlan != nullptr ? request.songPlan->meter : meter;
+    return contextMeter.metricWeight(ppq) >= Meter::kBeatWeight - kEpsilon;
 }
 
 double Builder::heightAt(double ppq) const noexcept
@@ -440,6 +510,8 @@ void Builder::setup() noexcept
     barBeats = meter.beatsPerBar();
     start = meter.barStart(slot.startBar);
     end = start + static_cast<double>(slot.lengthBars) * barBeats;
+    if (request.songPlan != nullptr && request.songPlan->end == SongEnd::Stop)
+        end = std::min(end, request.songPlan->meter.barStart(request.songPlan->totalBars));
     releaseEnd = end;
     if (slot.nextStartBar > slot.startBar + slot.lengthBars)
     {
@@ -488,6 +560,8 @@ void Builder::setup() noexcept
 
 void Builder::addPickup() noexcept
 {
+    if (request.songPlan != nullptr && request.songPlan->end != SongEnd::Loop && start <= 0.0)
+        return;
     for (int eighth = pickupEighths; eighth >= 1; --eighth)
     {
         Onset onset;
@@ -758,7 +832,9 @@ void Builder::addStructuralOnsets() noexcept
         times.push_back(ppq);
     };
 
-    ChordSpan span = ProgressionTimeline::at(progression, start);
+    ChordSpan span = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, start);
+    if (span.index < 0)
+        return;
     for (int guard = 0; guard < kMaximumSpans && span.start < end - kEpsilon; ++guard)
     {
         if (span.start >= start - kEpsilon)
@@ -773,7 +849,9 @@ void Builder::addStructuralOnsets() noexcept
             for (; meter.barStart(bar) < std::min(span.end, end) - kEpsilon; ++bar)
                 addTime(meter.barStart(bar));
         }
-        span = ProgressionTimeline::at(progression, span.end + kEpsilon);
+        span = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, span.end + kEpsilon);
+        if (span.index < 0)
+            break;
     }
 
     for (const double time : times)
@@ -787,9 +865,11 @@ void Builder::addStructuralOnsets() noexcept
 
 void Builder::finishPhrase() noexcept
 {
-    const double chordAtEnd = ProgressionTimeline::at(progression, end - kEpsilon).end;
+    const ChordSpan endingSpan = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, end - kEpsilon);
+    const double chordAtEnd = endingSpan.index >= 0 ? endingSpan.end : end;
     const bool changesAtEnd = std::abs(chordAtEnd - end) < kEpsilon;
-    anticipated = changesAtEnd && anticipationAllowed &&
+    const HarmonicContext endingContext = contextAt(end - kEpsilon);
+    anticipated = changesAtEnd && endingContext.hasNextChord && anticipationAllowed &&
                   static_cast<double>(rng.nextFloat()) < static_cast<double>(request.style.anticipationProbability);
 
     removeAfter(soundingEnd - PhrasePlanner::kMinimumFinalBeats);
@@ -1377,6 +1457,7 @@ void Builder::assignLines() noexcept
     Random lineRandom{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kLineStream)};
     std::array<LineStep, kMaxLineSteps> steps{};
     std::array<int, kMaxLineSteps> pitches{};
+    std::array<PitchClassClasses, kMaxLineSteps> lineClasses{};
 
     std::size_t index = 0;
     while (index < onsets.size())
@@ -1408,7 +1489,8 @@ void Builder::assignLines() noexcept
         {
             const Onset& onset = onsets[index + step];
             LineStep& current = steps[step];
-            current.classes = &classesAt(onset.ppq);
+            lineClasses[step] = classesAt(onset.ppq);
+            current.classes = &lineClasses[step];
             current.preferredMask = preferredMaskAt(onset.ppq);
             current.hardMask = hardMaskAt(onset.ppq);
             current.strong = isStrong(onset.ppq);
@@ -1448,7 +1530,8 @@ void Builder::writeNotes() noexcept
         note.note = static_cast<std::uint8_t>(std::clamp(onset.pitch, 0, kHighestNote));
         const bool finalOnChange =
             onset.kind == Kind::Final &&
-            std::abs(ProgressionTimeline::at(progression, onset.ppq).start - onset.ppq) < kEpsilon;
+            std::abs(HarmonicContextBuilder::spanAt(*request.source, request.songPlan, onset.ppq).start -
+                     onset.ppq) < kEpsilon;
         note.structural = onset.kind == Kind::Target || finalOnChange;
         note.finalNote = onset.kind == Kind::Final;
         note.line = onset.line;
@@ -1520,14 +1603,19 @@ void Builder::build() noexcept
         return;
 
     setup();
+    if (end <= start + kEpsilon)
+        return;
     if (settings.safety != ImprovSafety::Free)
     {
         safety.source = request.source;
+        safety.songPlan = request.songPlan;
         safety.style = style.style;
         safety.safety = settings.safety;
         safety.low = settings.low;
         safety.high = settings.high;
         safety.meter = meter;
+        safety.others = request.soundingNotes;
+        safety.otherCount = request.soundingCount;
         safeActive = true;
     }
     addPickup();
@@ -1666,11 +1754,14 @@ void PhrasePlanner::plan(const PhraseRequest& request, const PhraseSlot& slot, P
         return;
     SafetyContext context;
     context.source = request.source;
+    context.songPlan = request.songPlan;
     context.style = request.style.style;
     context.safety = request.settings.safety;
     context.low = request.settings.low;
     context.high = request.settings.high;
     context.meter = request.settings.meter;
+    context.others = request.soundingNotes;
+    context.otherCount = request.soundingCount;
     const SafetyStats stats = NoteSafetyGuard::apply(context, output);
     output.repairs = stats.repairs;
     output.restsInserted = stats.restsInserted;
@@ -1689,8 +1780,8 @@ void PhrasePlanner::prepare(const PhraseRequest& request, double ppqStart, doubl
     if (request.source == nullptr)
         return;
 
-    const PlanKey wanted{request.settings, request.style,
-                         request.source->progression.revision, request.source};
+    const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source,
+                         request.songPlan, request.songRevision, request.soundingNotes, request.soundingCount};
     if (!hasKey || !(key == wanted))
     {
         reset();

@@ -266,7 +266,8 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
 
     if (request.source != nullptr)
     {
-        const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source};
+        const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source,
+                             request.songPlan, request.songRevision, request.soundingNotes, request.soundingCount};
         if (!hasKey || !(key == wanted))
         {
             if (hasKey)

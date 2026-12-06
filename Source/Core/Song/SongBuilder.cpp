@@ -353,7 +353,8 @@ void appendChords(SongPlan& plan, const SectionChords& chords, std::size_t secti
         const auto bar = static_cast<int>(std::floor(absolute / beatsPerBar + kBeatEpsilon));
         const double inBar = std::max(0.0, absolute - bar * beatsPerBar);
         plan.chords.push_back(SongChord{slot.chord, static_cast<std::uint16_t>(bar), static_cast<float>(inBar),
-                                        slot.lengthInBeats, static_cast<std::uint8_t>(sectionIndex), planned.key});
+                                        slot.lengthInBeats, static_cast<std::uint8_t>(sectionIndex), planned.key,
+                                        {}, ChordTransition::Repeat, slot.scale});
         beat += static_cast<double>(slot.lengthInBeats);
     }
 }

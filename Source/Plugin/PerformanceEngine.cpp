@@ -102,6 +102,7 @@ void PerformanceEngine::clearSongPlan() noexcept
     activeSongBar = -1;
     activeSongPlan = nullptr;
     pendingSongPlan = nullptr;
+    improv.setSongPlan(nullptr);
 }
 
 void PerformanceEngine::applyPendingSongPlan() noexcept
@@ -112,6 +113,7 @@ void PerformanceEngine::applyPendingSongPlan() noexcept
     activeSongMode = true;
     pendingSongMode = false;
     activeSongBar = -1;
+    improv.setSongPlan(activeSongPlan);
 }
 
 BarContext PerformanceEngine::barContext(int bar) const noexcept

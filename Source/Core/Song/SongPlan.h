@@ -43,6 +43,7 @@ struct SongChord
     SongKey key;
     ChordFunction function{};
     ChordTransition transition = ChordTransition::Repeat;
+    std::uint8_t scale = kAutomaticScale;
 };
 
 struct SongPlan

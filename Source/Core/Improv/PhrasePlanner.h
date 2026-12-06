@@ -1,9 +1,11 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "Core/FixedVector.h"
+#include "Core/Improv/HarmonicContext.h"
 #include "Core/Improv/PhraseStyle.h"
 #include "Core/Improv/ImprovSettings.h"
 #include "Core/Theory/ChordScaleSelector.h"
@@ -11,6 +13,9 @@
 
 namespace arpe
 {
+struct SongPlan;
+struct SoundingNote;
+
 inline constexpr int kMaxPhraseNotes = 128;
 
 struct PlannedNote
@@ -54,16 +59,12 @@ struct PhrasePlan
 struct PhraseRequest
 {
     const AnalyzedProgression* source = nullptr;
+    const SongPlan* songPlan = nullptr;
+    const SoundingNote* soundingNotes = nullptr;
+    std::size_t soundingCount = 0;
+    std::uint32_t songRevision = 0;
     ImprovSettings settings{};
     StyleProfile style{};
-};
-
-struct ChordSpan
-{
-    int index = -1;
-    double start = 0.0;
-    double end = 0.0;
-    std::int64_t cycle = 0;
 };
 
 struct ProgressionTimeline
@@ -116,6 +117,10 @@ private:
         StyleProfile style{};
         std::uint32_t revision = 0;
         const AnalyzedProgression* source = nullptr;
+        const SongPlan* songPlan = nullptr;
+        std::uint32_t songRevision = 0;
+        const SoundingNote* soundingNotes = nullptr;
+        std::size_t soundingCount = 0;
 
         friend bool operator==(const PlanKey&, const PlanKey&) = default;
     };

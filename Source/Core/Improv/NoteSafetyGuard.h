@@ -23,7 +23,18 @@ struct SlotMasks
 
 struct SafetyContext
 {
+    static constexpr std::size_t kSongMaskCacheSize = 32;
+
+    struct SongMaskCacheEntry
+    {
+        int chordIndex = -1;
+        std::int64_t cycle = 0;
+        SlotMasks masks{};
+        bool ready = false;
+    };
+
     const AnalyzedProgression* source = nullptr;
+    const SongPlan* songPlan = nullptr;
     ImprovStyle style = ImprovStyle::Bebop;
     ImprovSafety safety = ImprovSafety::Strict;
     int low = 0;
@@ -33,10 +44,12 @@ struct SafetyContext
     std::size_t otherCount = 0;
 
     const SlotMasks& masks(std::size_t slot) const noexcept;
+    SlotMasks masksAt(double ppq) const noexcept;
 
 private:
     mutable std::array<SlotMasks, kMaxChords> cache{};
     mutable std::array<bool, kMaxChords> ready{};
+    mutable std::array<SongMaskCacheEntry, kSongMaskCacheSize> songCache{};
 };
 
 struct SafetyStats

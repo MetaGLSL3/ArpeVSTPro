@@ -4,9 +4,11 @@
 #include <array>
 #include <cmath>
 
+#include "Core/Improv/HarmonicContext.h"
 #include "Core/Theory/ApprovedTensions.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/Note.h"
+#include "Core/Song/SongPlan.h"
 
 namespace arpe
 {
@@ -41,21 +43,25 @@ std::uint16_t avoidedClasses(const PitchClassClasses& classes) noexcept
 
 struct Segment
 {
-    std::size_t slot;
     double start;
     double end;
 };
 
 template <typename Visit>
-void forEachSegment(const Progression& progression, double start, double end, Visit&& visit) noexcept
+void forEachSegment(const SafetyContext& context, double start, double end, Visit&& visit) noexcept
 {
+    if (context.source == nullptr)
+        return;
     double position = start;
-    for (std::size_t guard = 0; guard <= static_cast<std::size_t>(kMaxChords) + 1; ++guard)
+    const std::size_t maximumSegments = context.songPlan != nullptr
+                                            ? static_cast<std::size_t>(kMaxSongChords) + 1
+                                            : static_cast<std::size_t>(kMaxChords) + 1;
+    for (std::size_t guard = 0; guard < maximumSegments; ++guard)
     {
-        const ChordSpan span = ProgressionTimeline::at(progression, position);
+        const ChordSpan span = HarmonicContextBuilder::spanAt(*context.source, context.songPlan, position);
         if (span.index < 0)
             return;
-        if (!visit(Segment{static_cast<std::size_t>(span.index), span.start, span.end}))
+        if (!visit(Segment{span.start, span.end}))
             return;
         if (span.end >= end - NoteSafetyGuard::kEpsilon || span.end <= position)
             return;
@@ -66,6 +72,30 @@ void forEachSegment(const Progression& progression, double start, double end, Vi
 double endOf(const PlannedNote& note) noexcept
 {
     return note.ppq + static_cast<double>(note.length);
+}
+
+SlotMasks masksOfContext(const HarmonicContext& context, ImprovStyle style) noexcept
+{
+    SlotMasks masks;
+    masks.chordTones = context.chordToneMask;
+    masks.avoided = context.avoidedToneMask;
+    std::uint16_t alteredIntervals = kAlteredIntervals;
+    if (lydianFamily(context.scale.scale))
+        alteredIntervals = static_cast<std::uint16_t>(alteredIntervals & ~kSharpEleventh);
+    const std::uint16_t altered =
+        context.scaleOverride != kAutomaticScale
+            ? 0
+            : static_cast<std::uint16_t>(transposeMask(alteredIntervals, context.current.root) &
+                                         ~(masks.chordTones | context.approvedTensionMask));
+    const std::uint16_t scaleTones =
+        static_cast<std::uint16_t>(context.scale.mask & ~masks.avoided & ~altered);
+    std::uint16_t allowed = static_cast<std::uint16_t>(masks.chordTones | context.approvedTensionMask | scaleTones);
+    if (style == ImprovStyle::Blues && bluesChord(context.current.quality))
+        allowed = static_cast<std::uint16_t>(allowed | transposeMask(kBlueIntervals, context.current.root));
+    masks.allowed = static_cast<std::uint16_t>(
+        ((allowed & ~masks.avoided) | masks.chordTones) & context.allowedLimit);
+    masks.chromatic = static_cast<std::uint16_t>(kFullPitchClassMask & ~masks.allowed & ~masks.avoided);
+    return masks;
 }
 }
 
@@ -116,10 +146,10 @@ bool NoteSafetyGuard::resolvesChromatic(const SafetyContext& context, const Plan
     const PlannedNote& next = notes[index + 1];
     if (next.ppq - note.ppq > kResolveWindowBeats + kEpsilon || std::abs(static_cast<int>(next.note) - note.note) != 1)
         return false;
-    const ChordSpan span = ProgressionTimeline::at(context.source->progression, next.ppq);
+    const ChordSpan span = HarmonicContextBuilder::spanAt(*context.source, context.songPlan, next.ppq);
     if (span.index < 0)
         return false;
-    const SlotMasks& masks = context.masks(static_cast<std::size_t>(span.index));
+    const SlotMasks masks = context.masksAt(next.ppq);
     return has(masks.chordTones, next.note);
 }
 
@@ -133,6 +163,36 @@ const SlotMasks& SafetyContext::masks(std::size_t slot) const noexcept
     return cache[slot];
 }
 
+SlotMasks SafetyContext::masksAt(double ppq) const noexcept
+{
+    if (source == nullptr)
+        return {};
+    if (songPlan == nullptr)
+    {
+        const ChordSpan span = ProgressionTimeline::at(source->progression, ppq);
+        return span.index < 0 ? SlotMasks{} : masks(static_cast<std::size_t>(span.index));
+    }
+
+    const ChordSpan span = HarmonicContextBuilder::spanAt(*source, songPlan, ppq);
+    if (span.index < 0)
+        return {};
+    const std::uint64_t cycle = static_cast<std::uint64_t>(span.cycle);
+    const std::size_t index =
+        static_cast<std::size_t>((static_cast<std::uint64_t>(span.index) * 31u + cycle) % songCache.size());
+    SongMaskCacheEntry& entry = songCache[index];
+    if (!entry.ready || entry.chordIndex != span.index || entry.cycle != span.cycle)
+    {
+        HarmonicContext harmonic;
+        if (!HarmonicContextBuilder::build(*source, songPlan, style, false, meter, ppq, nullptr, 0, harmonic))
+            return {};
+        entry.chordIndex = span.index;
+        entry.cycle = span.cycle;
+        entry.masks = masksOfContext(harmonic, style);
+        entry.ready = true;
+    }
+    return entry.masks;
+}
+
 WrongNote NoteSafetyGuard::classify(const SafetyContext& context, const PlannedNote* notes, std::size_t count,
                                     std::size_t index) noexcept
 {
@@ -141,8 +201,9 @@ WrongNote NoteSafetyGuard::classify(const SafetyContext& context, const PlannedN
         return WrongNote::OutOfRange;
     WrongNote result = WrongNote::None;
     bool first = true;
-    forEachSegment(context.source->progression, note.ppq, endOf(note), [&](const Segment& segment) {
-        const SlotMasks& masks = context.masks(segment.slot);
+    double coveredUntil = note.ppq;
+    forEachSegment(context, note.ppq, endOf(note), [&](const Segment& segment) {
+        const SlotMasks masks = context.masksAt(segment.start);
         const bool allowed = has(masks.allowed, note.note);
         bool accepted = allowed;
         if (!allowed && first && context.safety == ImprovSafety::ResolvedChromatic && has(masks.chromatic, note.note))
@@ -159,13 +220,16 @@ WrongNote NoteSafetyGuard::classify(const SafetyContext& context, const PlannedN
                 result = WrongNote::OutsideChord;
             return false;
         }
+        coveredUntil = segment.end;
         first = false;
         return true;
     });
+    if (result == WrongNote::None && coveredUntil < endOf(note) - kEpsilon)
+        result = WrongNote::AcrossChange;
     if (result == WrongNote::None && context.others != nullptr)
     {
-        const int chordSlot = ProgressionTimeline::at(context.source->progression, note.ppq).index;
-        const bool chordTone = chordSlot >= 0 && has(context.masks(static_cast<std::size_t>(chordSlot)).chordTones, note.note);
+        const SlotMasks masks = context.masksAt(note.ppq);
+        const bool chordTone = has(masks.chordTones, note.note);
         if (!chordTone && ClashChecker::clashes(note.ppq, static_cast<double>(note.length), note.note, context.others,
                                                  context.otherCount))
             result = WrongNote::Clash;
@@ -189,15 +253,14 @@ bool shorten(const SafetyContext& context, PlannedNote* notes, std::size_t count
     PlannedNote& note = notes[index];
     double firstEnd = 0.0;
     bool found = false;
-    forEachSegment(context.source->progression, note.ppq, endOf(note), [&](const Segment& segment) {
+    forEachSegment(context, note.ppq, endOf(note), [&](const Segment& segment) {
         firstEnd = segment.end;
         found = true;
         return false;
     });
     if (!found)
         return false;
-    const SlotMasks& masks =
-        context.masks(static_cast<std::size_t>(ProgressionTimeline::at(context.source->progression, note.ppq).index));
+    const SlotMasks masks = context.masksAt(note.ppq);
     if (!has(masks.allowed, note.note) || firstEnd - note.ppq < NoteSafetyGuard::kMinimumShortenedBeats)
         return false;
     const float previous = note.length;
@@ -213,8 +276,7 @@ bool movePitch(const SafetyContext& context, PlannedNote* notes, std::size_t cou
     PlannedNote& note = notes[index];
     const int original = note.note;
     const int direction = contourDirection(notes, count, index);
-    const SlotMasks& first = context.masks(
-        static_cast<std::size_t>(std::max(0, ProgressionTimeline::at(context.source->progression, note.ppq).index)));
+    const SlotMasks first = context.masksAt(note.ppq);
     int best = -1;
     int bestRank = 0;
     for (int move = -NoteSafetyGuard::kMaximumRepairDistance; move <= NoteSafetyGuard::kMaximumRepairDistance; ++move)
@@ -246,16 +308,22 @@ void NoteSafetyGuard::clipAtChange(const SafetyContext& context, PlannedNote& no
 {
     bool first = true;
     double clip = -1.0;
-    forEachSegment(context.source->progression, note.ppq, endOf(note), [&](const Segment& segment) {
+    forEachSegment(context, note.ppq, endOf(note), [&](const Segment& segment) {
         if (first)
         {
             first = false;
             return true;
         }
-        if (!has(context.masks(segment.slot).allowed, note.note))
+        if (!has(context.masksAt(segment.start).allowed, note.note))
             clip = segment.start;
         return clip < 0.0;
     });
+    if (context.songPlan != nullptr && context.songPlan->end == SongEnd::Stop)
+    {
+        const double songEnd = context.songPlan->meter.barStart(context.songPlan->totalBars);
+        if (note.ppq < songEnd && endOf(note) > songEnd + kEpsilon)
+            clip = clip < 0.0 ? songEnd : std::min(clip, songEnd);
+    }
     if (clip - note.ppq >= kMinimumShortenedBeats)
         note.length = static_cast<float>(clip - note.ppq);
 }

@@ -13,6 +13,7 @@
 #include "Core/Song/SongBuilder.h"
 #include "Core/Song/SongTemplates.h"
 #include "Core/Theory/ProgressionScript.h"
+#include "Core/Theory/Scale.h"
 
 namespace
 {
@@ -377,7 +378,8 @@ bool sameSection(const SongSection& a, const SongSection& b)
 bool sameChord(const arpe::SongChord& a, const arpe::SongChord& b)
 {
     return a.chord == b.chord && a.startBar == b.startBar && a.startBeat == b.startBeat &&
-           a.lengthInBeats == b.lengthInBeats && a.sectionIndex == b.sectionIndex && a.key == b.key;
+           a.lengthInBeats == b.lengthInBeats && a.sectionIndex == b.sectionIndex && a.key == b.key &&
+           a.scale == b.scale;
 }
 
 bool samePlan(const SongPlan& a, const SongPlan& b)
@@ -648,4 +650,17 @@ TEST_CASE("a written progression with sections becomes the song sections", "[son
     inputs.settings.choruses = 0;
     CHECK(typesOf(*planOf(inputs)) ==
           std::vector<SectionType>{SectionType::Intro, SectionType::Verse, SectionType::Outro});
+}
+
+TEST_CASE("written scale overrides are retained in the song chord plan", "[song][builder]")
+{
+    arpe::SongInputs inputs;
+    inputs.settings.source = arpe::SongSource::MyProgression;
+    inputs.settings.fit = false;
+    inputs.progression = "[Verse] Dm7(dorian) G7(altered) Cmaj7(lydian) ; Verse";
+    const auto plan = planOf(inputs);
+    REQUIRE(plan->chords.size() == 3);
+    CHECK(plan->chords[0].scale == static_cast<std::uint8_t>(arpe::ScaleType::Dorian));
+    CHECK(plan->chords[1].scale == static_cast<std::uint8_t>(arpe::ScaleType::Altered));
+    CHECK(plan->chords[2].scale == static_cast<std::uint8_t>(arpe::ScaleType::Lydian));
 }
