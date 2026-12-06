@@ -550,7 +550,7 @@ TEST_CASE("factory progressions parse and load", "[processor][state]")
     CHECK_FALSE(rig.processor->setProgressionText("Cmaj7 H7"));
 }
 
-TEST_CASE("the factory progressions include every corpus progression", "[processor][state][presets]")
+TEST_CASE("the improvisation corpus includes every factory progression", "[processor][state][presets]")
 {
     constexpr std::size_t kMinimumFactoryProgressions = 16;
     STATIC_REQUIRE(arpe::kFactoryProgressions.size() >= kMinimumFactoryProgressions);
@@ -558,17 +558,12 @@ TEST_CASE("the factory progressions include every corpus progression", "[process
     juce::StringArray corpus;
     juce::File{ARPE_IMPROV_CORPUS}.readLines(corpus);
     corpus.removeEmptyStrings();
-    REQUIRE(!corpus.isEmpty());
-    for (const auto& line : corpus)
+    REQUIRE(corpus.size() >= static_cast<int>(arpe::kFactoryProgressions.size()));
+    for (const auto& progression : arpe::kFactoryProgressions)
     {
-        INFO(line.toStdString());
-        const auto text = line.fromFirstOccurrenceOf("|", false, false);
-        const auto name = line.upToFirstOccurrenceOf("|", false, false);
-        const auto found = std::find_if(arpe::kFactoryProgressions.begin(), arpe::kFactoryProgressions.end(),
-                                        [&](const arpe::FactoryProgression& progression) {
-                                            return name == progression.name && text == progression.text;
-                                        });
-        CHECK(found != arpe::kFactoryProgressions.end());
+        const auto expected = juce::String(progression.name) + "|" + progression.text;
+        INFO(expected.toStdString());
+        CHECK(corpus.contains(expected));
     }
 }
 

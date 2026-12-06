@@ -10,3 +10,43 @@ Ballad with secondary dominants|Ebmaj7 C7 Fm7 Bb7 Gm7 C7 Fm7 Bb7 Ebmaj7 Eb7 Abma
 Bossa|Fmaj7:8 G7:8 Gm7 C7 Fmaj7:8 Bbmaj7:8 Eb7:8 Am7 D7 Gm7 C7
 Gospel turnaround|C E7 Am C7 F Fdim7 C/G A7 Dm7 G7 C:8
 Modulating cinematic|Dm Bb F C Fm Db Ab Eb Abm E B F#
+ii-V-I turnaround|Dm7 G7 Cmaj7 A7b9
+Minor fifths cycle|Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7alt Gm6:8
+Minor four chords|Am F C G
+Lydian descent|Fmaj7#11 Em7 Dm7 Cmaj7
+Andalusian cadence|Am G F E7
+Ground bass|D A Bm F#m G D G A
+Suspended open cadence|Dsus2:4 Gsus4:4 A7sus4:4 A7:4 D:8
+Whole-tone augmented sequence|Caug:4 F#aug:4 Caug:4 G7:8
+Diminished approach chain|Cmaj7:4 C#dim:2 Dm7:2 G7:4 Cmaj7:8
+Major six-nine turnaround|C6:4 A7b9:4 Dm7:4 G7:4 Cmaj7:8
+Minor-major tonic arc|CmMaj7:4 Fm7:4 Bb7:4 Ebmaj7:4 Abmaj7:4 D7alt:4 G7alt:4 CmMaj7:8
+Slash-bass pedal|C/G:4 F/G:4 C/G:4 F/G:4 G7:4 C/G:8
+Altered dominant cycle|Dm7:4 G7alt:4 Cmaj7:4 F#m7b5:4 B7b9:4 Em6:8
+Lydian major sequence|Cmaj7(lydian):8 G7:4 Fmaj7#11:4 Cmaj7:8
+Dorian vamp|Dm7:8 G7sus4:4 Dm7:8
+Phrygian dominant cadence|Am:4 Bb:4 Am:4 E7b9:4 Am:8
+Chromatic mediant shifts|Cmaj7:8 Abmaj7:8 Dbmaj7:8 G7alt:4 Cmaj7:8
+Short dominant changes|C7:2 F7:2 Bb7:2 Eb7:2 Ab7:4 Db7:2 G7:2 C7:8
+Long harmonic plateaus|Cmaj7:16 Fmaj7:16 G7:8 Cmaj7:16
+Mixolydian blues rock|A7:8 D7:8 A7:8 E7:4 D7:4 A7:8
+Major pentatonic pop|Amaj7:8 F#m7:8 Dmaj7:8 E7:8
+Cinematic modulation|Dm:8 Bb:8 F:8 C:8 Fm:8 Db:8 Ab:8 Eb:8
+Bossa minor ii-V-i|Am7b5:4 D7b9:4 Gm6:8 Cm7:4 F7:4 Bbmaj7:8
+Gospel plagal turn|Fmaj7:4 Bbmaj7:4 F/A:4 Gm7:4 C7sus4:4 C7:4 F6:8
+Waltz I-vi-ii-V|Cmaj7:3 Am7:3 Dm7:3 G7:3 Cmaj7:6
+Waltz minor cadence|Am7:3 Dm7:3 E7b9:3 Am6:3 Fmaj7:6 E7alt:3 Am6:3
+March two-four|Dm7:2 G7:2 Cmaj7:4 Am7:2 D7:2 G7:4
+Five-four angular|Em7:5 A7:5 Dmaj7:10 B7alt:5 Em7:5 A7:5 Dmaj7:5
+Compound six-eight hymn|Fmaj7:3 Dm7:3 Gm7:3 C7:3 Fmaj7:6 Bbmaj7:3 C7sus4:3 Fmaj7:3
+Seven-eight modal ostinato|Dm7:3.5 Ebmaj7:3.5 Dm7:7 Am7:3.5 Bbmaj7:3.5 Dm7:3.5 A7:3.5
+Nine-eight lyrical cadence|Gm7:4.5 Cm7:4.5 D7b9:4.5 Gm6:4.5 Bbmaj7:9 A7alt:4.5 Dm7:4.5 Gm7:4.5
+Twelve-eight slow blues|C7:6 F7:6 C7:6 C7:6 F7:6 F7:6 C7:6 A7alt:6 Dm7:6 G7:6 C7:6 G7:6
+Diminished seventh bridge|Cmaj7:4 Bdim7:4 Bbmaj7:4 Adim7:4 Am7:4 D7:4 G7:4 Cmaj7:8
+Half-diminished circle|Bm7b5:4 E7b9:4 Am6:4 D7alt:4 Gm7b5:4 C7b9:4 Fm6:4 Bb7alt:8
+Sus4 dominant chain|Gsus4:4 G7:4 Csus4:4 C7:4 Fmaj7:8
+Chromatic bass descent|Cmaj7:4 Cmaj7/B:4 Am7:4 Am7/G:4 Fmaj7:4 Fm6:4 C/G:4 G7:4 Cmaj7:8
+Secondary dominant ladder|Cmaj7:4 A7:4 Dm7:4 G7:4 Cmaj7:4 E7:4 Am7:4 D7alt:4 G7:8
+Minor pentatonic turnaround|Em7:8 A7:8 Dmaj7:8 B7alt:8
+Modal Aeolian plateau|F#m7:12 Dmaj7:8 E7sus4:4 F#m7:12
+Bebop chromatic bridge|Cmaj7:2 C#dim7:2 Dm7:2 G7:2 Cmaj7:4 Am7b5:2 D7alt:2 Gm7:2 C7:2 Fmaj7:8

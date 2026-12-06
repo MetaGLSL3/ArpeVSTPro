@@ -202,6 +202,17 @@ The `asan` preset runs the tests in Debug with AddressSanitizer, without the all
 whose results depend on optimised code. `validate_plugin.py` builds the Steinberg `validator` from the VST3 SDK
 sources, downloads pluginval 1.0.4 and runs both on the release VST3 at strictness level 10.
 
+### Improvisation corpus
+
+After building the Release test runner, generate the corpus MIDI files and JSON note/phrase reports with:
+
+```
+python Scripts/render_improv_corpus.py --output-dir out/improv_corpus
+```
+
+Each report records its progression metadata, style, seed, exact settings, phrase plans and planned notes. The renderer
+writes only into the configured output directory.
+
 ### JUCE licensing
 
 ArpeVST Pro is built with JUCE, which CMake fetches during configuration. Anyone who modifies, builds or distributes

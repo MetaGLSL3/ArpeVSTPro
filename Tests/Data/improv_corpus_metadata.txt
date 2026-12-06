@@ -1,0 +1,52 @@
+Major ii-V-I cycle|C|Major|ii-V-I sequences;circle movement;tonic resolutions|Bebop;Classical;Ballad|4/4|AABA study|4,8,12,16
+Minor ii-V-i cycle|G|Minor|ii-V-i sequences;altered dominants;minor tonic resolutions|Bebop;Ballad;Classical|4/4|Minor AABA|4,8,12,16
+12-bar blues|F|Blues|I7;IV7;V7;turnaround|Blues;Rock;Bebop|4/4|12-bar blues|4,8,12
+Minor blues|C|Minor blues|i7;iv7;chromatic dominant;minor turnaround|Blues;Rock;Modal|4/4|12-bar minor blues|4,8,12
+Rhythm-changes-like cycle|Bb|Major|I;VI7;ii;V;iii;VI7;ii;V|Bebop;Swing;Classical|4/4|AABA bridge study|4,8
+Modal vamp|D|Dorian|i7;flat-II major;modal return|Modal;Ambient;Cinematic|4/4|Modal vamp|8
+Pop I-V-vi-IV|C|Major|I;V;vi;IV|Pop;Rock;LoFi|4/4|Four-chord verse|4
+Three-tonic cycle|B|Modulating major|I;V/vi;I/IV;V/IV;chromatic mediants|Bebop;Cinematic;Classical|4/4|Three-tonic sequence|3,5,7
+Ballad with secondary dominants|Eb|Major|I;V/ii;ii;V;iii;V/ii;ii;V;I;V/IV;IV;V/ii;iii;V/ii;ii;V|Ballad;Jazz;Classical|4/4|Sixteen-bar ballad|4,8,12,16
+Bossa|F|Major|I;V/V;ii;V;I;IV;V/IV;iii;V/ii;ii;V|Latin;Bossa;Ballad|4/4|Bossa form|4,8,12,16
+Gospel turnaround|C|Major|I;V/vi;vi;V/ii;IV;passing diminished;I/5;V/ii;ii;V;I|Gospel;Soul;Pop|4/4|Twelve-bar gospel|4,8,12
+Modulating cinematic|D|Modulating minor|i;VI;III;VII;borrowed i;VI;III;VII;chromatic mediants|Cinematic;Classical;Ambient|4/4|Modulating sequence|4,8,12
+ii-V-I turnaround|C|Major|ii;V;I;V/ii|Bebop;Classical|4/4|Four-chord turnaround|4
+Minor fifths cycle|G|Minor|iv;VII;III;VI;ii-half-diminished;V;i|Bebop;Ballad;Classical|4/4|Minor circle|8
+Minor four chords|A|Minor|i;VI;III;VII|Pop;Rock;LoFi|4/4|Four-chord loop|4
+Lydian descent|F|Lydian|I-sharp-eleven;descending diatonic sequence|Cinematic;Classical;Ambient|4/4|Descending sequence|4
+Andalusian cadence|A|Phrygian dominant|i;flat-VII;flat-VI;V|Flamenco;Cinematic;Classical|4/4|Four-chord cadence|4
+Ground bass|D|Major|I;V;vi;iii;IV;I;IV;V|Classical;Cinematic;Pop|4/4|Eight-chord ground bass|8
+Suspended open cadence|D|Major|i;sus2;IV-sus4;V-sus4;V;I|Pop;Rock;Cinematic|4/4|Open cadence|6
+Whole-tone augmented sequence|C|Whole tone|augmented tonic;tritone mediant;dominant|Cinematic;Jazz;Ambient|4/4|Augmented sequence|5
+Diminished approach chain|C|Major|I;chromatic diminished passing chord;ii;V;I|Classical;Bebop;Cinematic|4/4|Passing diminished cadence|5
+Major six-nine turnaround|C|Major|I-six;V/ii;ii;V;I|Jazz;Bossa;Ballad|4/4|Six-chord turnaround|6
+Minor-major tonic arc|C|Minor|i-major-seven;iv;VII;III;VI;V/ii;V; i-major-seven|Cinematic;Classical;Jazz|4/4|Minor tonic arc|9
+Slash-bass pedal|C|Major|I/5;IV/5;V-pedal;I/5|Pop;Gospel;Cinematic|4/4|Pedal-point study|7
+Altered dominant cycle|C|Major|ii;V-altered;I;ii-half-diminished;V-flat-nine;minor-six tonic|Bebop;Jazz;Classical|4/4|Two-key cycle|7
+Lydian major sequence|C|Lydian|I-lydian;V;IV-sharp-eleven;I|Cinematic;Ambient;Classical|4/4|Lydian sequence|6
+Dorian vamp|D|Dorian|i7;IV-sus4;i7|Modal;Jazz;Ambient|4/4|Dorian vamp|5
+Phrygian dominant cadence|A|Phrygian dominant|i;flat-II;i;V-flat-nine;i|Flamenco;Cinematic;Classical|4/4|Five-chord cadence|6
+Chromatic mediant shifts|C|Modulating major|I;flat-VI;flat-II;V-altered;I|Cinematic;Classical;Jazz|4/4|Chromatic modulation|9
+Short dominant changes|C|Major|I7;IV7;flat-VII7;flat-III7;flat-VI7;flat-II7;V7;I7|Bebop;Jazz;Rock|4/4|Short-change cycle|6
+Long harmonic plateaus|C|Major|I;IV;V;I|Ambient;Cinematic;Ballad|4/4|Long-chord meditation|14
+Mixolydian blues rock|A|Mixolydian|I7;IV7;I7;V7;IV7;I7|Rock;Blues;Funk|4/4|Extended blues vamp|10
+Major pentatonic pop|A|Major|I;vi;IV;V|Pop;Rock;LoFi|4/4|Eight-bar pop loop|8
+Cinematic modulation|D|Modulating minor|i;VI;III;VII;borrowed i;VI;III;VII|Cinematic;Classical;Ambient|4/4|Sixteen-bar modulation|16
+Bossa minor ii-V-i|G|Minor|ii-half-diminished;V-flat-nine;i;iv;VII;III|Latin;Bossa;Jazz|4/4|Minor bossa|8
+Gospel plagal turn|F|Major|I;IV;I/3;ii;V-sus4;V;I-six|Gospel;Soul;Pop|4/4|Plagal cadence|8
+Waltz I-vi-ii-V|C|Major|I;vi;ii;V;I|Classical;Waltz;Ballad|3/4|Six-bar waltz|6
+Waltz minor cadence|A|Minor|i;iv;V-flat-nine;i;VI;V-altered;i-six|Waltz;Classical;Cinematic|3/4|Eight-bar minor waltz|8
+March two-four|C|Major|ii;V;I;vi;V/ii;V|March;Classical;Pop|2/4|Eight-bar march|8
+Five-four angular|D|Major|ii;V;I;V/vi;ii;V;I|Jazz;Cinematic;Classical|5/4|Eight-bar five-four form|8
+Compound six-eight hymn|F|Major|I;vi;ii;V;I;IV;V-sus4;I|Gospel;Ballad;Classical|6/8|Nine-bar hymn|9
+Seven-eight modal ostinato|D|Dorian|i;flat-II;i;v;flat-VI;i;V|Modal;Cinematic;Jazz|7/8|Eight-bar asymmetric vamp|8
+Nine-eight lyrical cadence|G|Minor|i;iv;V-flat-nine;i;III;V-altered;v;i|Ballad;Cinematic;Classical|9/8|Nine-bar compound phrase|9
+Twelve-eight slow blues|C|Blues|I7;IV7;I7;I7;IV7;IV7;I7;V7;ii;V;I7;V7|Blues;Soul;Gospel|12/8|Twelve-bar compound blues|12
+Diminished seventh bridge|C|Major|I;leading-tone diminished;flat-VII;diminished;vi;V/ii;V;I|Bebop;Classical;Cinematic|4/4|Nine-bar bridge|9
+Half-diminished circle|A|Minor|ii-half-diminished;V-flat-nine;i-six;ii-half-diminished;V-flat-nine;i-six;V-altered|Bebop;Jazz;Classical|4/4|Nine-bar circle|9
+Sus4 dominant chain|G|Major|I-sus4;I7;IV-sus4;IV7;IV|Pop;Gospel;Rock|4/4|Six-bar sus resolution|6
+Chromatic bass descent|C|Major|I;I/7;vi;vi/5;IV;iv;I/5;V;I|Classical;Gospel;Cinematic|4/4|Ten-bar bass descent|10
+Secondary dominant ladder|C|Major|I;V/ii;ii;V;I;V/vi;vi;V/ii;V|Bebop;Pop;Classical|4/4|Ten-bar dominant ladder|10
+Minor pentatonic turnaround|E|Minor|i7;IV7;VII;V-altered|Rock;Blues;LoFi|4/4|Eight-bar minor vamp|8
+Modal Aeolian plateau|F-sharp|Aeolian|i7;VI;VII-sus4;i7|Modal;Ambient;Cinematic|4/4|Nine-bar modal plateau|9
+Bebop chromatic bridge|C|Major|I;chromatic diminished;ii;V;I;ii-half-diminished;V-altered;iv;V;IV|Bebop;Classical;Jazz|4/4|Seven-bar bridge|7
