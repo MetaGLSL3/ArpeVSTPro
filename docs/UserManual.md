@@ -190,6 +190,26 @@ After expansion a progression holds at most 256 chords. Scale names: `ionian`, `
 | Minor six | `m6` | Diminished 7 | `dim7` |
 | Major 7 | `maj7` | Major 7 sharp 11 | `maj7#11` |
 
+## Song tab
+
+Song Mode builds a complete structured song instead of repeating a short progression. The **Song** tab contains:
+
+- **Base Note** and **Mode**: Major, Minor, Dorian or Mixolydian.
+- **Source**, **Style** and **Form**: style templates or My Progression, plus a built-in form or Custom.
+- **Length**: target length in seconds or bars, with Fit Duration, tempo and a plan label showing the actual duration.
+- **Parts**: counts and lengths for intro, verse, pre-chorus, chorus, bridge, solo, breakdown and outro.
+- **Seed** and end behaviour: Stop, Loop or Hold Last Chord.
+- **Drums**: groove, complexity, fill frequency, bass lock, ghost notes, open hats, fill style, variation, feel,
+  humanize and song awareness.
+
+The timeline draws one proportionally sized block per section. A popup menu changes type, duplicates or deletes a
+block, adjusts its length or sets a transition. Section edits change the form to Custom.
+
+The section matrix enables or disables each of the six parts in each section type. Reset restores the default profile.
+
+In Live MIDI chord source, the Song tab warns that Song Mode needs the Progression chord source and disables the
+Song controls until the source is changed.
+
 ## Harmony tab
 
 | Control | Range | Description |

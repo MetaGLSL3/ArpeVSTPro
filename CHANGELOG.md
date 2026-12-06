@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.1.0
+
+### Song Mode
+
+- Complete songs with intro, verses, pre-choruses, choruses, bridges, solos, breakdowns and outro.
+- Song tab with base note, mode, source, form, duration, section counts and lengths, seed actions, end behaviour,
+  drum controls and a section matrix.
+- Section-aware bass, comping, arpeggios, voices and improvisation.
+- Whole-song MIDI export with section markers and key signatures.
+
+### Quality
+
+- Strict and Resolved Chromatic improvisation safety levels with final note guarding.
+- Deterministic song plans, corpus-based quality tests and no-wrong-note checks.
+
+### Content
+
+- 24 new factory Song presets, two for each of the 12 improviser styles.
+
 ## 2.0.0
 
 ArpeVST Pro becomes a six-part band, released as `ArpeVSTPro-2.0.0-Setup.exe`. Presets and sessions saved with

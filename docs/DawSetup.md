@@ -1,5 +1,15 @@
 # DAW Setup
 
+## Whole-song MIDI export
+
+When Song Mode is on, **Export** and **Drag** write the complete Song Plan, not only repeated progressions. The
+conductor track contains tempo, meter, key signature and one marker at every section start:
+`Intro`, `Verse N`, `Pre-Chorus N`, `Chorus N`, `Bridge N`, `Solo N`, `Breakdown N` or `Outro`.
+
+The file has one track for each enabled part and ends exactly at the last bar of the plan. In the host, import the
+conductor track to align tempo and section markers, then assign each part track to the channel or instrument used for
+that part.
+
 ArpeVST Pro is a VST3 instrument that plays its own instruments and sends MIDI on the channels set by
 **MIDI Routing**. To play the six parts on other instruments, route the MIDI output of ArpeVST Pro to other tracks.
 
