@@ -272,7 +272,8 @@ TEST_CASE("every style keeps the quality thresholds over the corpus", "[improv][
                 REQUIRE(request.settings.rhythmVariety >= 0.5f);
                 const auto report = reportFor(request);
                 INFO("style " << style << " progression " << entry.name << " seed " << seed);
-                CHECK(std::abs(report.silenceRatio - static_cast<double>(request.settings.rest)) <= 0.10);
+                CHECK(std::abs(report.interPhraseSilenceRatio -
+                               static_cast<double>(request.settings.rest)) <= 0.10);
                 total.strongNotes += report.strongNotes;
                 total.strongChordTones += report.strongChordTones;
                 total.chordChanges += report.chordChanges;
@@ -346,9 +347,11 @@ namespace
 const std::array<const char*, arpe::kImprovStyleCount> kStyleNames{
     "Bebop", "Ballad", "Blues", "Modal", "Latin", "Funk", "Pop", "Rock", "Ambient", "Classical", "Cinematic", "LoFi"};
 
-juce::String fileNameOf(const std::string& style, const std::string& progression)
+juce::String fileNameOf(const std::string& style, const std::string& progression, std::uint64_t seed)
 {
     juce::String name = juce::String(style) + "_" + juce::String(progression);
+    if (seed != kFirstSeed)
+        name += "_seed" + juce::String(std::to_string(seed));
     return name.retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_- ")
                .replaceCharacter(' ', '_') +
            ".mid";
@@ -470,6 +473,134 @@ juce::var metadataToJson(const CorpusEntry& entry)
     return juce::var(object);
 }
 
+juce::var sliceToJson(const arpe::ImprovMetricSlice& slice, const CorpusEntry& entry)
+{
+    auto* object = new juce::DynamicObject();
+    object->setProperty("phrase_index", slice.phraseIndex);
+    object->setProperty("chord_index", slice.chordIndex);
+    object->setProperty("chord_cycle", slice.chordCycle);
+    object->setProperty("start_ppq", slice.startPpq);
+    object->setProperty("end_ppq", slice.endPpq);
+    object->setProperty("notes", slice.notes);
+    object->setProperty("stable_notes", slice.stableNotes);
+    object->setProperty("target_opportunities", slice.targetOpportunities);
+    object->setProperty("target_hits", slice.targetHits);
+    object->setProperty("resolved_chromatic", slice.resolvedChromatic);
+    object->setProperty("unresolved_chromatic", slice.unresolvedChromatic);
+    object->setProperty("phrase_endings", slice.phraseEndings);
+    object->setProperty("stable_phrase_endings", slice.stablePhraseEndings);
+    object->setProperty("register_low", slice.notes > 0 ? slice.registerLow : -1);
+    object->setProperty("register_high", slice.notes > 0 ? slice.registerHigh : -1);
+    object->setProperty("register_coverage",
+                        slice.notes > 0 ? slice.registerHigh - slice.registerLow : 0);
+    object->setProperty("metrical_strength_sum", slice.metricalStrengthSum);
+    object->setProperty("sounding_beats", slice.soundingBeats);
+    object->setProperty("stable_duration_beats", slice.stableDurationBeats);
+    object->setProperty("note_density", slice.noteDensity);
+    object->setProperty("silence_ratio", slice.silenceRatio);
+    object->setProperty("rhythmic_entropy", slice.rhythmicEntropy);
+    object->setProperty("repeated_material", slice.repeatedMaterial);
+    object->setProperty("onset_role_counts", jsonArray(slice.onsetRoleCounts));
+    object->setProperty("duration_role_beats", jsonArray(slice.durationRoleBeats));
+    if (slice.chordIndex >= 0 &&
+        slice.chordIndex < static_cast<int>(entry.data->progression.slots.size()))
+    {
+        const auto& chord = entry.data->progression.slots[static_cast<std::size_t>(slice.chordIndex)];
+        object->setProperty("chord", juce::String(arpe::ChordParser::formatChordSlot(chord)));
+    }
+    return juce::var(object);
+}
+
+juce::var metricsToJson(const arpe::ImprovReport& report, const CorpusEntry& entry,
+                        const arpe::PhraseRequest& request)
+{
+    auto* global = new juce::DynamicObject();
+    global->setProperty("notes", report.notes);
+    global->setProperty("window_notes", report.windowNotes);
+    global->setProperty("timing_errors", report.timingErrors);
+    global->setProperty("out_of_window_notes", report.outOfWindowNotes);
+    global->setProperty("wrong_notes", report.wrongNotes);
+    global->setProperty("strong_notes", report.strongNotes);
+    global->setProperty("strong_chord_tones", report.strongChordTones);
+    global->setProperty("chord_changes", report.chordChanges);
+    global->setProperty("change_targets", report.changeTargets);
+    global->setProperty("chromatic_notes", report.chromaticNotes);
+    global->setProperty("unresolved_chromatic", report.unresolvedChromatic);
+    global->setProperty("resolved_chromatic", report.resolvedChromatic);
+    global->setProperty("key_drift_notes", report.keyDriftNotes);
+    global->setProperty("harmonic_target_opportunities", report.harmonicTargetOpportunities);
+    global->setProperty("harmonic_target_hits", report.harmonicTargetHits);
+    global->setProperty("harmonic_target_misses", report.harmonicTargetMisses);
+    global->setProperty("phrase_endings", report.phraseEndings);
+    global->setProperty("stable_phrase_endings", report.stablePhraseEndings);
+    global->setProperty("repeated_phrases", report.repeatedPhrases);
+    global->setProperty("leaps", report.leaps);
+    global->setProperty("recovered_leaps", report.recoveredLeaps);
+    global->setProperty("out_of_range", report.outOfRange);
+    global->setProperty("intervals", report.intervals);
+    global->setProperty("mean_interval", report.meanInterval);
+    global->setProperty("maximum_interval", report.maximumInterval);
+    global->setProperty("register_coverage", report.registerCoverage);
+    global->setProperty("onsets_per_bar", report.onsetsPerBar);
+    global->setProperty("rhythmic_entropy", report.rhythmicEntropy);
+    global->setProperty("motif_recurrence", report.motifRecurrence);
+    global->setProperty("phrase_count", report.phraseCount);
+    global->setProperty("mean_phrase_beats", report.meanPhraseBeats);
+    global->setProperty("silence_ratio", report.silenceRatio);
+    global->setProperty("inter_phrase_silence_ratio", report.interPhraseSilenceRatio);
+    global->setProperty("mean_metrical_strength", report.meanMetricalStrength);
+    global->setProperty("sounding_duration_beats", report.soundingDurationBeats);
+    global->setProperty("stable_duration_beats", report.stableDurationBeats);
+    global->setProperty("harmonic_compatibility", report.harmonicCompatibility);
+    global->setProperty("onset_role_counts", jsonArray(report.onsetRoleCounts));
+    global->setProperty("duration_role_beats", jsonArray(report.durationRoleBeats));
+    global->setProperty("slices_truncated", report.slicesTruncated);
+
+    juce::Array<juce::var> roleNames;
+    for (std::size_t index = 0; index < arpe::kMetricNoteClassCount; ++index)
+        roleNames.add(juce::String(arpe::ImprovMetrics::noteClassName(static_cast<arpe::NoteClass>(index))));
+    global->setProperty("note_class_names", roleNames);
+
+    juce::Array<juce::var> phraseReports;
+    for (std::size_t index = 0; index < report.phraseReportCount; ++index)
+        phraseReports.add(sliceToJson(report.phraseReports[index], entry));
+    juce::Array<juce::var> chordReports;
+    for (std::size_t index = 0; index < report.chordReportCount; ++index)
+        chordReports.add(sliceToJson(report.chordReports[index], entry));
+
+    auto* firstFailure = new juce::DynamicObject();
+    firstFailure->setProperty("valid", report.firstFailure.valid);
+    if (report.firstFailure.valid)
+    {
+        firstFailure->setProperty("rule", juce::String(arpe::ImprovMetrics::failureRuleName(report.firstFailure.rule)));
+        firstFailure->setProperty("ppq", report.firstFailure.ppq);
+        firstFailure->setProperty(
+            "bar", static_cast<int>(request.settings.meter.barIndex(report.firstFailure.ppq) + kOneBasedBarOffset));
+        firstFailure->setProperty("beat_in_bar", request.settings.meter.positionInBar(report.firstFailure.ppq));
+        firstFailure->setProperty("phrase_index", report.firstFailure.phraseIndex);
+        firstFailure->setProperty("chord_index", report.firstFailure.chordIndex);
+        firstFailure->setProperty("chord_cycle", report.firstFailure.chordCycle);
+        firstFailure->setProperty("pitch", report.firstFailure.pitch);
+        firstFailure->setProperty("note_class",
+                                  juce::String(arpe::ImprovMetrics::noteClassName(report.firstFailure.role)));
+        firstFailure->setProperty("score_contribution", report.firstFailure.scoreContribution);
+        if (report.firstFailure.chordIndex >= 0 &&
+            report.firstFailure.chordIndex < static_cast<int>(entry.data->progression.slots.size()))
+        {
+            const auto& chord =
+                entry.data->progression.slots[static_cast<std::size_t>(report.firstFailure.chordIndex)];
+            firstFailure->setProperty("chord", juce::String(arpe::ChordParser::formatChordSlot(chord)));
+        }
+    }
+
+    auto* metrics = new juce::DynamicObject();
+    metrics->setProperty("global", juce::var(global));
+    metrics->setProperty("per_phrase", phraseReports);
+    metrics->setProperty("per_chord", chordReports);
+    metrics->setProperty("first_failure", juce::var(firstFailure));
+    return juce::var(metrics);
+}
+
 juce::var buildRenderReport(const CorpusEntry& entry, const arpe::PhraseRequest& request,
                             juce::MidiMessageSequence& track)
 {
@@ -497,6 +628,7 @@ juce::var buildRenderReport(const CorpusEntry& entry, const arpe::PhraseRequest&
 
     juce::Array<juce::var> noteReports;
     juce::Array<juce::var> phraseReports;
+    std::vector<arpe::MetricNote> metricNotes;
     std::int64_t bar = 0;
     while (bar < kBars)
     {
@@ -521,6 +653,15 @@ juce::var buildRenderReport(const CorpusEntry& entry, const arpe::PhraseRequest&
 
         for (const auto& note : plan.notes)
         {
+            arpe::MetricNote metric;
+            metric.ppq = note.ppq;
+            metric.length = note.length;
+            metric.pitch = note.note;
+            metric.phrase = static_cast<int>(slot.index);
+            metric.line = note.line;
+            metric.finalNote = note.finalNote;
+            metricNotes.push_back(metric);
+
             auto* noteReport = new juce::DynamicObject();
             const auto chordSpan = arpe::ProgressionTimeline::at(request.source->progression, note.ppq);
             noteReport->setProperty("phrase_index", static_cast<int>(slot.index));
@@ -564,6 +705,15 @@ juce::var buildRenderReport(const CorpusEntry& entry, const arpe::PhraseRequest&
 
     root->setProperty("notes", noteReports);
     root->setProperty("phrases", phraseReports);
+    arpe::MetricWindow window;
+    window.startPpq = 0.0;
+    window.endPpq = request.settings.meter.barStart(kBars);
+    window.low = request.settings.low;
+    window.high = request.settings.high;
+    window.meter = request.settings.meter;
+    window.blueNotes = request.style.blueNotes;
+    const auto metrics = arpe::ImprovMetrics::analyse(metricNotes.data(), metricNotes.size(), *request.source, window);
+    root->setProperty("metrics", metricsToJson(metrics, entry, request));
     return juce::var(root);
 }
 }
@@ -606,6 +756,23 @@ TEST_CASE("improvisation render reports retain exact settings and phrase notes",
     CHECK(notes.getArray()->getReference(0).getDynamicObject()->hasProperty("planned_velocity"));
     CHECK(notes.getArray()->getReference(0).getDynamicObject()->getProperty("midi_velocity").toString() ==
           juce::String(kMidiVelocity));
+
+    const auto metrics = parsed.getProperty("metrics", juce::var());
+    REQUIRE(metrics.isObject());
+    const auto globalMetrics = metrics.getProperty("global", juce::var());
+    REQUIRE(globalMetrics.isObject());
+    CHECK(globalMetrics.getDynamicObject()->hasProperty("harmonic_compatibility"));
+    CHECK(globalMetrics.getDynamicObject()->hasProperty("onset_role_counts"));
+    CHECK(globalMetrics.getDynamicObject()->hasProperty("inter_phrase_silence_ratio"));
+    const auto phraseMetrics = metrics.getProperty("per_phrase", juce::var());
+    const auto chordMetrics = metrics.getProperty("per_chord", juce::var());
+    REQUIRE(phraseMetrics.isArray());
+    REQUIRE(chordMetrics.isArray());
+    REQUIRE_FALSE(phraseMetrics.getArray()->isEmpty());
+    REQUIRE_FALSE(chordMetrics.getArray()->isEmpty());
+    CHECK(phraseMetrics.getArray()->getReference(0).getDynamicObject()->hasProperty("note_density"));
+    CHECK(chordMetrics.getArray()->getReference(0).getDynamicObject()->hasProperty("stable_notes"));
+    CHECK(metrics.getProperty("first_failure", juce::var()).isObject());
 }
 
 TEST_CASE("render the improvisation corpus to MIDI files", "[.improvrender]")
@@ -618,31 +785,38 @@ TEST_CASE("render the improvisation corpus to MIDI files", "[.improvrender]")
     const auto corpus = loadCorpus();
     int written = 0;
     for (int style = 0; style < arpe::kImprovStyleCount; ++style)
+    {
         for (const auto& entry : corpus)
         {
-            const auto request = requestFor(entry, static_cast<arpe::ImprovStyle>(style), kFirstSeed);
-            juce::MidiMessageSequence track;
-            track.addEvent(juce::MidiMessage::tempoMetaEvent(kMicrosecondsPerQuarter), 0.0);
-            track.addEvent(juce::MidiMessage::textMetaEvent(3, juce::String(kStyleNames[static_cast<std::size_t>(style)]) +
-                                                                   " - " + juce::String(entry.name)),
-                           0.0);
-            const auto report = buildRenderReport(entry, request, track);
-            track.updateMatchedPairs();
-            juce::MidiFile file;
-            file.setTicksPerQuarterNote(kMidiTicksPerQuarter);
-            file.addTrack(track);
-            const auto midiFileName = fileNameOf(kStyleNames[static_cast<std::size_t>(style)], entry.name);
-            const auto target = folder.getChildFile(midiFileName);
-            target.deleteFile();
-            juce::FileOutputStream stream{target};
-            REQUIRE(stream.openedOk());
-            REQUIRE(file.writeTo(stream));
-            const auto reportTarget = folder.getChildFile(midiFileName.replace(".mid", ".json"));
-            reportTarget.deleteFile();
-            juce::FileOutputStream reportStream{reportTarget};
-            REQUIRE(reportStream.openedOk());
-            REQUIRE(reportStream.writeText(juce::JSON::toString(report, true), false, false, "\n"));
-            ++written;
+            for (std::uint64_t seed = kFirstSeed; seed < kFirstSeed + kSeeds; ++seed)
+            {
+                const auto request = requestFor(entry, static_cast<arpe::ImprovStyle>(style), seed);
+                juce::MidiMessageSequence track;
+                track.addEvent(juce::MidiMessage::tempoMetaEvent(kMicrosecondsPerQuarter), 0.0);
+                track.addEvent(juce::MidiMessage::textMetaEvent(
+                                   3, juce::String(kStyleNames[static_cast<std::size_t>(style)]) + " - " +
+                                          juce::String(entry.name)),
+                               0.0);
+                const auto report = buildRenderReport(entry, request, track);
+                track.updateMatchedPairs();
+                juce::MidiFile file;
+                file.setTicksPerQuarterNote(kMidiTicksPerQuarter);
+                file.addTrack(track);
+                const auto midiFileName =
+                    fileNameOf(kStyleNames[static_cast<std::size_t>(style)], entry.name, seed);
+                const auto target = folder.getChildFile(midiFileName);
+                target.deleteFile();
+                juce::FileOutputStream stream{target};
+                REQUIRE(stream.openedOk());
+                REQUIRE(file.writeTo(stream));
+                const auto reportTarget = folder.getChildFile(midiFileName.replace(".mid", ".json"));
+                reportTarget.deleteFile();
+                juce::FileOutputStream reportStream{reportTarget};
+                REQUIRE(reportStream.openedOk());
+                REQUIRE(reportStream.writeText(juce::JSON::toString(report, true), false, false, "\n"));
+                ++written;
+            }
         }
-    CHECK(written == arpe::kImprovStyleCount * static_cast<int>(corpus.size()));
+    }
+    CHECK(written == arpe::kImprovStyleCount * static_cast<int>(corpus.size()) * kSeeds);
 }

@@ -204,14 +204,17 @@ sources, downloads pluginval 1.0.4 and runs both on the release VST3 at strictne
 
 ### Improvisation corpus
 
-After building the Release test runner, generate the corpus MIDI files and JSON note/phrase reports with:
+After building the Release test runner, generate MIDI files and JSON reports for all 12 styles, 52 progressions
+and seeds 1 to 3 with:
 
 ```
-python Scripts/render_improv_corpus.py --output-dir out/improv_corpus
+python Scripts/render_improv_corpus.py --output-dir out/improv_corpus_phase64
 ```
 
-Each report records its progression metadata, style, seed, exact settings, phrase plans and planned notes. The renderer
-writes only into the configured output directory.
+Each report records its progression metadata, style, seed, exact settings, phrase plans, planned notes, global and
+per-phrase/per-chord metrics, sounding and inter-phrase silence ratios, and first-failure context. The renderer writes
+`improv_baseline_summary.json` with the complete 1,872-case metric matrix. Its default output directory is separate
+from the earlier baseline exports.
 
 ### JUCE licensing
 
