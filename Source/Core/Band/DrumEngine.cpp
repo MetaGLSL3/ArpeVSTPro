@@ -96,6 +96,7 @@ void legacyPlanBar(const DrumSettings& settings, std::int64_t bar, DrumBar& outp
 
 constexpr std::uint8_t kNormalHitVelocity = 92;
 constexpr int kFillStepTicks = GrooveLibrary2::kTicksPerSixteenth;
+constexpr std::int64_t kPhraseBars = GrooveLibrary2::kPhraseBars;
 
 double kitTickToBeats(int tick) noexcept
 {
@@ -190,6 +191,15 @@ void applySectionFeel(const BarContext& context, int barTicks, KitBar& kit) noex
     }
 }
 
+void addFlams(const DrumSettings& settings, KitBar& kit) noexcept
+{
+    const std::size_t count = kit.size();
+    for (std::size_t index = 0; index < count; ++index)
+        if (kit[index].flam)
+            DrumDynamics::addFlam(kit, index, settings.bpm);
+    DrumKit::sortByTick(kit);
+}
+
 bool wantsFill(const BarContext& context) noexcept
 {
     return context.transitionOut == TransitionKind::DrumFill || context.transitionOut == TransitionKind::SnareBuild;
@@ -246,9 +256,15 @@ bool DrumEngine::planKit(const DrumSettings& settings, const BarContext& context
     output.clear();
     const int barTicks = GrooveLibrary2::ticksPerBar(settings.meter);
     const float complexity = effectiveComplexity(settings, context);
-    GrooveBar legacy;
-    GrooveLibrary::bar(GrooveLibrary::resolve(settings.groove, settings.followed), settings.meter, legacy);
-    GrooveLibrary2::convert(legacy, complexity, output);
+    const SelectionRequest request{context.sectionType, context.barInSection, context.barsInSection, bar, complexity,
+                                   settings.variation, settings.seed};
+    const GrooveSelection selection = GrooveLibrary2::select(request);
+    const DrumGroove groove = GrooveLibrary2::resolve(settings.groove, settings.followed);
+    GrooveBar2 pattern;
+    GrooveBar2 active;
+    GrooveLibrary2::selected(groove, settings.meter, selection, static_cast<int>(bar % kPhraseBars), pattern);
+    GrooveLibrary2::enabled(pattern, complexity, active);
+    GrooveLibrary2::toKit(active, output);
     applySectionFeel(context, barTicks, output);
 
     const bool kicks = kicksAllowed(context);
@@ -276,11 +292,6 @@ bool DrumEngine::planKit(const DrumSettings& settings, const BarContext& context
     if (fill)
         addFill(settings, bar, barTicks, output);
 
-    if (complexity + kThresholdEpsilon >= kOpenHatComplexity && context.intensityEnd >= kOpenHatIntensity && !fill)
-        for (auto& hit : output)
-            if (hit.note == GmDrum::kClosedHat && hit.tick == barTicks - GrooveLibrary2::kTicksPerEighth)
-                hit.note = GmDrum::kOpenHat;
-
     const bool sectionStart = context.barInSection == 0 && context.sectionIndex > 0;
     if (sectionStart)
         output.push_back(hitOf(0, GmDrum::kCrash, kCrashVelocity, true));
@@ -301,6 +312,7 @@ bool DrumEngine::planKit(const DrumSettings& settings, const BarContext& context
     DrumKit::repair(output);
     DrumKit::closeHats(output, barTicks, fill);
     DrumKit::repair(output);
+    addFlams(settings, output);
     return fill;
 }
 

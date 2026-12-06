@@ -18,6 +18,7 @@ struct DrumSettings
     static constexpr int kDefaultFillBars = 8;
     static constexpr float kDefaultComplexity = 0.5f;
     static constexpr float kDefaultHumanize = 0.3f;
+    static constexpr float kDefaultVariation = 0.5f;
     static constexpr double kDefaultBpm = 120.0;
 
     DrumGroove groove = DrumGroove::FollowStyle;
@@ -28,6 +29,7 @@ struct DrumSettings
     std::uint64_t seed = 1;
     float feelMs = 0.0f;
     float humanize = kDefaultHumanize;
+    float variation = kDefaultVariation;
     double swing = 0.0;
     double bpm = kDefaultBpm;
 
@@ -64,8 +66,6 @@ public:
     static double fillStart(const DrumSettings& settings) noexcept;
     static constexpr float kIntensityComplexity = 0.5f;
     static constexpr float kBassLockComplexity = 0.75f;
-    static constexpr float kOpenHatComplexity = 0.75f;
-    static constexpr float kOpenHatIntensity = 0.8f;
 
     static void planBar(const DrumSettings& settings, std::int64_t bar, DrumBar& output) noexcept;
     static void planBar(const DrumSettings& settings, const BarContext& context, const DrumAttackMaps& maps,

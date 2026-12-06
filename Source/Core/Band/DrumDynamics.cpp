@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "Core/Band/GrooveLibrary.h"
 #include "Core/Random.h"
@@ -104,7 +105,11 @@ bool DrumDynamics::addFlam(KitBar& bar, std::size_t index, double bpm) noexcept
     grace.tick = flamGraceTick(bar[index].tick, bpm);
     grace.velocity = static_cast<std::uint8_t>(std::max(1, bar[index].velocity - kFlamVelocityDrop));
     grace.anchor = false;
+    grace.flam = false;
     grace.limb = bar[index].limb == DrumLimb::LeftHand ? DrumLimb::RightHand : DrumLimb::LeftHand;
+    for (const auto& other : bar)
+        if (other.limb == grace.limb && std::abs(other.tick - grace.tick) < DrumKit::kSameHandGap)
+            return false;
     return bar.push_back(grace);
 }
 

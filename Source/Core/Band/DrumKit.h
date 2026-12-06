@@ -31,6 +31,7 @@ struct KitHit
     DrumLimb limb = DrumLimb::RightHand;
     bool anchor = false;
     bool protectedHit = false;
+    bool flam = false;
     int lengthTicks = 0;
 };
 
