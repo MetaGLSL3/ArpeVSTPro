@@ -103,7 +103,8 @@ public:
             emit(TransitionNote{barStart, static_cast<float>(beatsPerBar), static_cast<std::uint8_t>(pitch), velocity});
     }
 
-    template <typename Emit> static void cadenceDrums(double barStart, Emit&& emit)
+    template <typename Emit>
+    static void cadenceDrums(double barStart, Emit&& emit)
     {
         emit(TransitionNote{barStart, DrumEngine::kHitLength, GmDrum::kKick, DrumEngine::kCrashVelocity});
         emit(TransitionNote{barStart, DrumEngine::kHitLength, GmDrum::kCrash, DrumEngine::kCrashVelocity});

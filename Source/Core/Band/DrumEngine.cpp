@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 
+#include "Core/Band/DrumDynamics.h"
+#include "Core/Band/GrooveLibrary2.h"
 #include "Core/Random.h"
+#include "Core/Song/SectionProfile.h"
 
 namespace arpe
 {
@@ -49,23 +52,25 @@ double DrumEngine::fillStart(const DrumSettings& settings) noexcept
     return tickToBeats(GrooveLibrary::ticksPerBar(settings.meter) - fillTicks(settings));
 }
 
-void DrumEngine::planBar(const DrumSettings& settings, std::int64_t bar, DrumBar& output) noexcept
+namespace
+{
+void legacyPlanBar(const DrumSettings& settings, std::int64_t bar, DrumBar& output) noexcept
 {
     GrooveBar groove;
     GrooveLibrary::bar(GrooveLibrary::resolve(settings.groove, settings.followed), settings.meter, groove);
     const double start = settings.meter.barStart(bar);
     const int barTicks = GrooveLibrary::ticksPerBar(settings.meter);
-    const bool fill = isFillBar(settings, bar);
+    const bool fill = DrumEngine::isFillBar(settings, bar);
     const int fillFrom = fill ? barTicks - fillTicks(settings) : barTicks;
 
-    if (followsFill(settings, bar))
-        output.push_back({start, kHitLength, GmDrum::kCrash, kCrashVelocity});
+    if (DrumEngine::followsFill(settings, bar))
+        output.push_back({start, DrumEngine::kHitLength, GmDrum::kCrash, DrumEngine::kCrashVelocity});
 
     for (const GrooveHit& hit : groove)
     {
         if (hit.tick >= fillFrom || settings.complexity + kThresholdEpsilon < hit.threshold)
             continue;
-        output.push_back({start + tickToBeats(hit.tick), kHitLength, hit.note, hit.velocity});
+        output.push_back({start + tickToBeats(hit.tick), DrumEngine::kHitLength, hit.note, hit.velocity});
     }
 
     if (!fill)
@@ -82,9 +87,248 @@ void DrumEngine::planBar(const DrumSettings& settings, std::int64_t bar, DrumBar
                                      static_cast<int>(kFillVoices.size()) - 1);
         const int velocity = kFillFirstVelocity + kFillVelocityRise * step / std::max(1, steps);
         const int tick = fillFrom + step * GrooveLibrary::kTicksPerSixteenth;
-        output.push_back({start + tickToBeats(tick), kHitLength, kFillVoices[static_cast<std::size_t>(voice)],
-                          static_cast<std::uint8_t>(velocity)});
+        output.push_back({start + tickToBeats(tick), DrumEngine::kHitLength,
+                          kFillVoices[static_cast<std::size_t>(voice)], static_cast<std::uint8_t>(velocity)});
     }
-    output.push_back({start + tickToBeats(fillFrom), kHitLength, GmDrum::kKick, kCrashVelocity});
+    output.push_back(
+        {start + tickToBeats(fillFrom), DrumEngine::kHitLength, GmDrum::kKick, DrumEngine::kCrashVelocity});
+}
+
+constexpr std::uint8_t kNormalHitVelocity = 92;
+constexpr int kFillStepTicks = GrooveLibrary2::kTicksPerSixteenth;
+
+double kitTickToBeats(int tick) noexcept
+{
+    return static_cast<double>(tick) / static_cast<double>(GrooveLibrary2::kTicksPerQuarter);
+}
+
+bool isKick(std::uint8_t note) noexcept
+{
+    return note == GmDrum::kKick || note == GmDrum::kAcousticKick;
+}
+
+KitHit hitOf(int tick, std::uint8_t note, std::uint8_t velocity, bool anchor) noexcept
+{
+    KitHit hit;
+    hit.tick = tick;
+    hit.note = note;
+    hit.velocity = velocity;
+    hit.limb = DrumKit::limbOf(note);
+    hit.anchor = anchor;
+    hit.lengthTicks = DrumKit::kDefaultLengthTicks;
+    return hit;
+}
+
+bool hasNoteAt(const KitBar& kit, int tick, bool (*predicate)(std::uint8_t)) noexcept
+{
+    for (const auto& hit : kit)
+        if (hit.tick == tick && predicate(hit.note))
+            return true;
+    return false;
+}
+
+template <typename Keep>
+void filter(KitBar& kit, Keep&& keep) noexcept
+{
+    KitBar kept;
+    for (const auto& hit : kit)
+        if (keep(hit))
+            kept.push_back(hit);
+    kit = kept;
+}
+
+float effectiveComplexity(const DrumSettings& settings, const BarContext& context) noexcept
+{
+    float complexity =
+        settings.complexity + (context.intensityStart - SectionProfile::kHalfway) * DrumEngine::kIntensityComplexity;
+    if (SectionProfile::row(context.sectionType).drums == DrumFeel::ThinOut && context.barsInSection > 0)
+        complexity *= 1.0f - static_cast<float>(context.barInSection) / static_cast<float>(context.barsInSection);
+    return std::clamp(complexity, 0.0f, 1.0f);
+}
+
+bool kicksAllowed(const BarContext& context) noexcept
+{
+    const auto feel = SectionProfile::row(context.sectionType).drums;
+    if (feel != DrumFeel::HatOrRimKickHalfway)
+        return true;
+    return context.barInSection >= context.barsInSection / 2;
+}
+
+void applySectionFeel(const BarContext& context, int barTicks, KitBar& kit) noexcept
+{
+    switch (SectionProfile::row(context.sectionType).drums)
+    {
+    case DrumFeel::HatOrRimKickHalfway:
+    {
+        const bool kicks = kicksAllowed(context);
+        filter(kit, [&](const KitHit& hit) {
+            return DrumKit::isTimekeeper(hit.note) || DrumKit::isSnareFamily(hit.note) || (kicks && isKick(hit.note));
+        });
+        for (auto& hit : kit)
+            if (DrumKit::isSnareFamily(hit.note))
+                hit.note = GmDrum::kSideStick;
+        break;
+    }
+    case DrumFeel::KickOrRim:
+        filter(kit, [](const KitHit& hit) { return isKick(hit.note) || DrumKit::isSnareFamily(hit.note); });
+        for (auto& hit : kit)
+            if (DrumKit::isSnareFamily(hit.note))
+                hit.note = GmDrum::kSideStick;
+        break;
+    case DrumFeel::HalfTime:
+    {
+        const int middle = barTicks / 2;
+        filter(kit, [&](const KitHit& hit) { return !DrumKit::isSnareFamily(hit.note) || hit.tick == middle; });
+        if (!hasNoteAt(kit, middle, DrumKit::isSnareFamily))
+            kit.push_back(hitOf(middle, GmDrum::kSnare, kNormalHitVelocity, false));
+        break;
+    }
+    case DrumFeel::Normal:
+    case DrumFeel::SnareBuild:
+    case DrumFeel::ThinOut:
+        break;
+    }
+}
+
+bool wantsFill(const BarContext& context) noexcept
+{
+    return context.transitionOut == TransitionKind::DrumFill || context.transitionOut == TransitionKind::SnareBuild;
+}
+
+int fillLength(const DrumSettings& settings) noexcept
+{
+    return fillTicks(settings) * GrooveLibrary2::kLegacyScale;
+}
+
+void addFill(const DrumSettings& settings, std::int64_t bar, int barTicks, KitBar& kit) noexcept
+{
+    const int fillFrom = barTicks - std::min(fillLength(settings), barTicks / 2);
+    filter(kit, [&](const KitHit& hit) { return hit.tick < fillFrom || hit.anchor; });
+    Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(bar), kFillStream)};
+    const int steps = (barTicks - fillFrom) / kFillStepTicks;
+    for (int step = 0; step < steps; ++step)
+    {
+        if (step > 0 && step + 1 < steps && random.nextFloat() < kFillRestChance * (1.0f - settings.complexity))
+            continue;
+        const int descent = step * static_cast<int>(kFillVoices.size()) / std::max(1, steps);
+        const int voice = std::clamp(descent + random.nextInt(kFillVariation) - (step == 0 ? 0 : 1), 0,
+                                     static_cast<int>(kFillVoices.size()) - 1);
+        const int velocity = kFillFirstVelocity + kFillVelocityRise * step / std::max(1, steps);
+        kit.push_back(hitOf(fillFrom + step * kFillStepTicks, kFillVoices[static_cast<std::size_t>(voice)],
+                            static_cast<std::uint8_t>(velocity), false));
+    }
+    if (!hasNoteAt(kit, fillFrom, [](std::uint8_t note) { return isKick(note); }))
+        kit.push_back(hitOf(fillFrom, GmDrum::kKick, DrumEngine::kCrashVelocity, false));
+}
+}
+
+void DrumEngine::planBar(const DrumSettings& settings, std::int64_t bar, DrumBar& output) noexcept
+{
+    planBar(settings, BarContext{}, DrumAttackMaps{}, bar, output);
+}
+
+void DrumEngine::planBar(const DrumSettings& settings, const BarContext& context, const DrumAttackMaps& maps,
+                         std::int64_t bar, DrumBar& output) noexcept
+{
+    if (!context.active)
+    {
+        legacyPlanBar(settings, bar, output);
+        return;
+    }
+    KitBar kit;
+    planKit(settings, context, maps, bar, kit);
+    toNotes(settings, context, bar, kit, output);
+}
+
+bool DrumEngine::planKit(const DrumSettings& settings, const BarContext& context, const DrumAttackMaps& maps,
+                         std::int64_t bar, KitBar& output) noexcept
+{
+    output.clear();
+    const int barTicks = GrooveLibrary2::ticksPerBar(settings.meter);
+    const float complexity = effectiveComplexity(settings, context);
+    GrooveBar legacy;
+    GrooveLibrary::bar(GrooveLibrary::resolve(settings.groove, settings.followed), settings.meter, legacy);
+    GrooveLibrary2::convert(legacy, complexity, output);
+    applySectionFeel(context, barTicks, output);
+
+    const bool kicks = kicksAllowed(context);
+    for (const auto& change : context.chordChanges)
+    {
+        const int tick = AttackMap::tickOf(change.beat);
+        if (tick <= 0 || tick >= barTicks || !kicks)
+            continue;
+        if (!hasNoteAt(output, tick, [](std::uint8_t note) { return isKick(note); }))
+            output.push_back(hitOf(tick, GmDrum::kKick, kNormalHitVelocity, true));
+    }
+
+    if (kicks && maps.bass != nullptr && complexity + kThresholdEpsilon >= kBassLockComplexity)
+        for (int tick = 0; tick < barTicks; tick += GrooveLibrary2::kTicksPerQuarter)
+            if (maps.bass->has(tick) && !hasNoteAt(output, tick, [](std::uint8_t note) { return isKick(note); }))
+                output.push_back(hitOf(tick, GmDrum::kKick, kNormalHitVelocity, false));
+
+    if (maps.comp != nullptr)
+        filter(output, [&](const KitHit& hit) {
+            return DrumDynamics::classOf(hit.velocity) != VelocityClass::Ghost || !maps.comp->has(hit.tick) ||
+                   hit.tick % GrooveLibrary2::kTicksPerQuarter == 0;
+        });
+
+    const bool fill = wantsFill(context);
+    if (fill)
+        addFill(settings, bar, barTicks, output);
+
+    if (complexity + kThresholdEpsilon >= kOpenHatComplexity && context.intensityEnd >= kOpenHatIntensity && !fill)
+        for (auto& hit : output)
+            if (hit.note == GmDrum::kClosedHat && hit.tick == barTicks - GrooveLibrary2::kTicksPerEighth)
+                hit.note = GmDrum::kOpenHat;
+
+    const bool sectionStart = context.barInSection == 0 && context.sectionIndex > 0;
+    if (sectionStart)
+        output.push_back(hitOf(0, GmDrum::kCrash, kCrashVelocity, true));
+
+    for (auto& hit : output)
+    {
+        const bool onChange = std::any_of(context.chordChanges.begin(), context.chordChanges.end(),
+                                          [&](const BarChordChange& change) {
+                                              return AttackMap::tickOf(change.beat) == hit.tick;
+                                          });
+        if (isKick(hit.note) && (hit.tick == 0 || onChange))
+            hit.anchor = true;
+        if (hit.note == GmDrum::kCrash && hit.tick == 0)
+            hit.anchor = true;
+    }
+
+    DrumKit::assignLimbs(output);
+    DrumKit::repair(output);
+    DrumKit::closeHats(output, barTicks, fill);
+    DrumKit::repair(output);
+    return fill;
+}
+
+void DrumEngine::toNotes(const DrumSettings& settings, const BarContext& context, std::int64_t bar, const KitBar& kit,
+                         DrumBar& output) noexcept
+{
+    const double start = settings.meter.barStart(bar);
+    const int barTicks = std::max(1, GrooveLibrary2::ticksPerBar(settings.meter));
+    const bool sectionStart = context.barInSection == 0 && context.sectionIndex > 0;
+    for (const auto& hit : kit)
+    {
+        const double beats = kitTickToBeats(hit.tick);
+        const double fraction = static_cast<double>(hit.tick) / barTicks;
+        const float intensity = context.intensityStart +
+                                static_cast<float>(fraction) * (context.intensityEnd - context.intensityStart);
+        const bool crashOpening = sectionStart && hit.tick == 0 && DrumKit::isCymbalAccent(hit.note);
+        const auto type = crashOpening ? VelocityClass::SectionCrash : DrumDynamics::classOf(hit.velocity);
+        const int velocity = DrumDynamics::velocity(type, settings.meter.metricWeight(start + beats), intensity,
+                                                    settings.seed, bar, hit.tick, hit.limb, settings.humanize);
+        const double swing = hit.anchor ? 0.0 : DrumDynamics::swingBeats(hit.note, hit.tick, settings.swing);
+        const double offset = hit.anchor ? 0.0
+                                         : DrumDynamics::timingOffsetMs(hit.note, hit.limb, hit.tick, settings.seed,
+                                                                        bar, settings.feelMs, settings.humanize);
+        const float length = hit.note == GmDrum::kOpenHat && hit.lengthTicks > 0
+                                 ? static_cast<float>(kitTickToBeats(hit.lengthTicks))
+                                 : kHitLength;
+        output.push_back({start + beats + swing, length, hit.note, static_cast<std::uint8_t>(velocity),
+                          static_cast<float>(offset), hit.anchor});
+    }
 }
 }

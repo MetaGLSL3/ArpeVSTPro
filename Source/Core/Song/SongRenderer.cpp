@@ -174,12 +174,13 @@ void SongRenderer::planDrums(const BarFrame& frame, BarEvents& output) const noe
     DrumSettings settings = frame.settings.drums;
     settings.meter = frame.plan.meter;
     DrumBar notes;
-    DrumEngine::planBar(settings, frame.context.bar, notes);
+    DrumEngine::planBar(settings, frame.context, DrumAttackMaps{&bassMap, &compMap}, frame.context.bar, notes);
     for (const auto& note : notes)
     {
-        const bool anchor = note.pitch == GmDrum::kKick || note.pitch == GmDrum::kAcousticKick ||
-                            note.pitch == GmDrum::kCrash || isChangeBeat(frame, note.ppq - frame.barStart);
-        add(frame, {note.ppq, note.length, note.pitch, note.velocity, PartId::Drums, 0, anchor, 0.0f}, output);
+        const bool anchor = note.anchor || isChangeBeat(frame, note.ppq - frame.barStart);
+        add(frame,
+            {note.ppq, note.length, note.pitch, note.velocity, PartId::Drums, 0, anchor, anchor ? 0.0f : note.offsetMs},
+            output);
     }
 }
 
@@ -208,6 +209,7 @@ void SongRenderer::anchorEntries(const BarFrame& frame, BarEvents& output) const
             if (event.part == part && sameBeat(event.ppq, frame.barStart))
             {
                 event.humanizeExempt = true;
+                event.offsetMs = 0.0f;
                 onDownbeat = true;
             }
         if (onDownbeat)
@@ -250,7 +252,7 @@ void SongRenderer::anchorEntries(const BarFrame& frame, BarEvents& output) const
 void SongRenderer::humanize(const BarFrame& frame, BarEvents& output) const noexcept
 {
     for (auto& event : output)
-        if (!event.humanizeExempt)
+        if (!event.humanizeExempt && event.part != PartId::Drums)
             event.offsetMs = static_cast<float>(Humanizer::offsetMs(frame.settings.seed, frame.context.bar, event.part,
                                                                     AttackMap::tickOf(event.ppq - frame.barStart),
                                                                     frame.settings.humanize));
