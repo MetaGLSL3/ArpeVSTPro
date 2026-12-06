@@ -55,7 +55,7 @@ own audio output or one of 18 built-in instruments, and everything is drawn in m
 
 ### Workflow
 
-- 86 factory presets in nine categories, with a browser, search, tags and favourites.
+- 116 factory presets: 92 across nine categories and 24 complete Song arrangements, with search, tags and favourites.
 - Undo and redo, A/B compare, MIDI learn on every control and Inspire to randomise chosen sections.
 - Export the band as a multitrack MIDI file, drag it into your DAW, or capture the last 64 bars you played.
 - Build complete songs in Song Mode: choose the base note and mode, form, section counts and lengths, and end

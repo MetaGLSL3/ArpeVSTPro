@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Content
+
+- Added 30 stylistically distinct factory presets, bringing the library to 116 presets.
+
 ## 2.1.1
 
 ### Mixer

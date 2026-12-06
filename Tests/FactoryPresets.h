@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "Plugin/StateMigration.h"
 #include "Plugin/StateSerializer.h"
 
 namespace arpetest
@@ -24,6 +25,17 @@ inline juce::Array<juce::File> factoryPresetFiles()
                                                             "*" + arpe::StateSerializer::presetExtension);
     files.sort();
     return files;
+}
+
+inline juce::File schemaTwoPresetFile()
+{
+    for (const auto& file : factoryPresetFiles())
+    {
+        const auto xml = juce::XmlDocument::parse(file);
+        if (xml != nullptr && xml->getIntAttribute("schema") == arpe::StateMigration::kSecondSchema)
+            return file;
+    }
+    return {};
 }
 
 inline bool isLegacyPreset(const juce::File& file)

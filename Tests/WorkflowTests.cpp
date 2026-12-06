@@ -299,7 +299,7 @@ TEST_CASE("the preset browser filters the factory set by search, category, tag a
     const auto user = emptyFolder("ArpeVSTProBrowserTest");
     auto processor = processorWithPresets(user);
     const auto library = processor->presetLibrary();
-    REQUIRE(library.presets().size() >= 60);
+    REQUIRE(library.presets().size() >= 116);
     for (const auto& preset : library.presets())
     {
         INFO(preset.name);
@@ -319,14 +319,14 @@ TEST_CASE("the preset browser filters the factory set by search, category, tag a
     for (int row = 0; row < browser.resultCount(); ++row)
         CHECK(browser.result(row).metadata.category == "Jazz");
 
-    browser.setSearch("TONIC");
+    browser.setSearch("THREE TONIC CYCLES");
     REQUIRE(browser.resultCount() == 1);
     CHECK(browser.result(0).name == "Three Tonic Cycles");
     browser.setCategory("Blues");
     CHECK(browser.resultCount() == 0);
 
     browser.setCategory({});
-    browser.setSearch("gospel turnaround");
+    browser.setSearch("GOSPEL PASSING CHORDS");
     REQUIRE(browser.resultCount() == 1);
     CHECK(browser.result(0).name == "Gospel Turnaround");
 

@@ -274,7 +274,9 @@ TEST_CASE("schema 2 states load as schema 3 with Song Mode off and default song 
 TEST_CASE("song parameters stored in a schema 2 state are reset by the migration", "[song][state][migration]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
-    auto xml = juce::XmlDocument::parse(arpetest::factoryPresetFiles().getFirst());
+    const auto schemaTwoFile = arpetest::schemaTwoPresetFile();
+    REQUIRE(schemaTwoFile.existsAsFile());
+    auto xml = juce::XmlDocument::parse(schemaTwoFile);
     REQUIRE(xml != nullptr);
     REQUIRE(xml->getIntAttribute("schema") == arpe::StateMigration::kSecondSchema);
     auto* parameters = xml->getChildByName("Parameters");

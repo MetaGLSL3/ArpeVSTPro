@@ -50,10 +50,11 @@ Every control shows a tooltip when the mouse rests on it, has an accessible titl
 | About (i) | Shows the version, the copyright, the license summary and the third-party notices. |
 
 Presets store every parameter and the progression. They do not store the window size, the favourites or the MIDI
-learn assignments. The installer adds 62 factory presets in nine categories (Jazz, Blues, Latin, Pop, Electronic,
-Cinematic, Ambient, Classical and Live) to the read-only folder `ProgramData/MetaGLSL/ArpeVST Pro/Factory Presets`.
-They cover every improviser style, every combination of bass, comping and drums, and every interaction mode. The 20
-presets of version 1 are kept with matching instruments; their voices and arpeggio play exactly as before.
+learn assignments. The installer adds 92 factory presets in nine categories (Jazz, Blues, Latin, Pop, Electronic,
+Cinematic, Ambient, Classical and Live), plus 24 Song presets, to the read-only folder
+`ProgramData/MetaGLSL/ArpeVST Pro/Factory Presets`. The library contains 116 presets in total. They cover every
+improviser style, every combination of bass, comping and drums, and every interaction mode. The 20 presets of version
+1 are kept with matching instruments; their voices and arpeggio play exactly as before.
 
 ### Preset browser
 

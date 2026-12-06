@@ -351,7 +351,9 @@ TEST_CASE("random schema 1 and schema 2 states always load into schema 3 without
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     const auto schemaOne = juce::XmlDocument::parse(schemaOnePreset());
     REQUIRE(schemaOne != nullptr);
-    const auto schemaTwo = juce::XmlDocument::parse(arpetest::factoryPresetFiles().getFirst());
+    const auto schemaTwoFile = arpetest::schemaTwoPresetFile();
+    REQUIRE(schemaTwoFile.existsAsFile());
+    const auto schemaTwo = juce::XmlDocument::parse(schemaTwoFile);
     REQUIRE(schemaTwo != nullptr);
     REQUIRE(schemaTwo->getIntAttribute("schema") == arpe::StateMigration::kSecondSchema);
     std::array<int, 2> perSchema{};
