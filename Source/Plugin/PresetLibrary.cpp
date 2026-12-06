@@ -38,7 +38,7 @@ bool matchesSource(const PresetInfo& preset, PresetSource source)
 const juce::StringArray& PresetLibrary::categories()
 {
     static const juce::StringArray names{"Jazz",      "Blues",   "Latin",     "Pop", "Electronic",
-                                         "Cinematic", "Ambient", "Classical", "Live"};
+                                         "Cinematic", "Ambient", "Classical", "Live", "Songs"};
     return names;
 }
 

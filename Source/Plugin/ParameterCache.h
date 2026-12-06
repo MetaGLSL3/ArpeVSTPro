@@ -63,6 +63,9 @@ private:
     Value play;
     Value hostSync;
     Value bpm;
+    Value voicesOn;
+    Value arpOn;
+    Value improvOn;
     Value chordSource;
     Value liveQuantize;
     Value voiceCount;

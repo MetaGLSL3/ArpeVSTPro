@@ -98,7 +98,9 @@ void muteOutsideOutputPart(PartSettingsSet& parts, OutputPart output) noexcept
 
 ParameterCache::ParameterCache(const juce::AudioProcessorValueTreeState& state)
     : play(rawValue(state, ParameterIds::play)), hostSync(rawValue(state, ParameterIds::hostSync)),
-      bpm(rawValue(state, ParameterIds::bpm)), chordSource(rawValue(state, ParameterIds::chordSource)),
+      bpm(rawValue(state, ParameterIds::bpm)), voicesOn(rawValue(state, ParameterIds::voicesOn)),
+      arpOn(rawValue(state, ParameterIds::arpOn)), improvOn(rawValue(state, ParameterIds::improvOn)),
+      chordSource(rawValue(state, ParameterIds::chordSource)),
       liveQuantize(rawValue(state, ParameterIds::liveQuantize)), voiceCount(rawValue(state, ParameterIds::voiceCount)),
       lowNote(rawValue(state, ParameterIds::lowNote)), highNote(rawValue(state, ParameterIds::highNote)),
       leadingMode(rawValue(state, ParameterIds::leadingMode)),
@@ -321,6 +323,9 @@ EngineSettings ParameterCache::build() const noexcept
 
     settings.routing = enumOf<MidiRouting>(readInt(routing), kRoutingCount);
     settings.parts = readParts();
+    settings.parts[indexOf(PartId::Voices)].enabled = readBool(voicesOn);
+    settings.parts[indexOf(PartId::Arp)].enabled = readBool(arpOn);
+    settings.parts[indexOf(PartId::Improv)].enabled = readBool(improvOn);
     muteOutsideOutputPart(settings.parts, enumOf<OutputPart>(readInt(outputPart), kOutputPartCount));
     settings.meter = Meter{enumOf<MeterKind>(readInt(meter), kMeterCount)};
     settings.improv.meter = settings.meter;

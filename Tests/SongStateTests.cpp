@@ -14,6 +14,7 @@
 #include "Plugin/StateMigration.h"
 #include "Plugin/StateSerializer.h"
 #include "PluginRig.h"
+#include "Core/Song/SongBuilder.h"
 
 namespace
 {
@@ -176,6 +177,36 @@ TEST_CASE("the parameter cache reads the song parameters", "[song][state][parame
         rig.set(Ids::songRoot, static_cast<float>(choice));
         CHECK(songOf(*rig.processor).key.root == kPitchClassOfChoice[static_cast<std::size_t>(choice)]);
     }
+}
+
+TEST_CASE("factory Song presets are schema 3 and build valid plans", "[song][presets]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    int found = 0;
+    for (const auto& file : arpetest::factoryPresetFiles())
+    {
+        if (!file.getFileName().contains("Song "))
+            continue;
+        ++found;
+        CHECK(file.getSize() < 16 * 1024);
+        const auto xml = juce::XmlDocument::parse(file);
+        REQUIRE(xml != nullptr);
+        CHECK(xml->getIntAttribute("schema") == arpe::StateMigration::kCurrentSchema);
+        CHECK(xml->getStringAttribute("category") == "Songs");
+        arpetest::PluginRig rig;
+        REQUIRE(rig.processor->loadPreset(file));
+        const arpe::EngineSettings settings = rig.processor->currentSettings();
+        CHECK(settings.song.on);
+        arpe::SongInputs inputs;
+        inputs.settings = settings.song;
+        inputs.bpm = settings.bpm;
+        inputs.meter = settings.meter;
+        inputs.progression = rig.processor->progressionText().toStdString();
+        arpe::SongPlan plan;
+        arpe::SongBuilder::build(inputs, plan);
+        CHECK(plan.totalBars > 0);
+    }
+    CHECK(found >= 24);
 }
 
 TEST_CASE("song sections with a count or length of zero are removed", "[song][state]")

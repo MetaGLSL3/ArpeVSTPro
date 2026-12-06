@@ -706,6 +706,7 @@ void PluginProcessor::applyState(const PluginState& restored)
     if (restored.uiScale.has_value())
         scale = *restored.uiScale;
     publishProgression();
+    rebuildSongPlan();
 }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination)
