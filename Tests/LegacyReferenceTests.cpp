@@ -157,7 +157,7 @@ TEST_CASE("factory presets reproduce the recorded 1.x voices and arp output", "[
     compare(loadReference().legacy, rendered);
 }
 
-TEST_CASE("schema 2 factory presets reproduce the recorded 2.0.0 output of every part", "[legacy][state]")
+TEST_CASE("schema 2 factory presets reproduce the recorded output of every part", "[legacy][state]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     const auto rendered = renderReleaseTwoPresets();

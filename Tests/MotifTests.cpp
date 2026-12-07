@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <set>
 #include <vector>
 
 #include "Core/Improv/ImprovMetrics.h"
@@ -78,6 +79,17 @@ std::vector<int> onsetTicks(const arpe::PhrasePlan& plan, double limitBeats)
             ticks.push_back(static_cast<int>(std::lround(beat * arpe::kTicksPerBeat)));
     }
     return ticks;
+}
+
+std::vector<int> phraseSignature(const arpe::PhrasePlan& plan)
+{
+    std::vector<int> signature;
+    for (const auto& note : plan.notes)
+    {
+        signature.push_back(static_cast<int>(std::lround((note.ppq - plan.startPpq) * arpe::kTicksPerBeat)));
+        signature.push_back(note.note);
+    }
+    return signature;
 }
 
 double similarityOfPairs(const arpe::PhraseRequest& request, int bars, int& pairs, int& similar)
@@ -397,4 +409,30 @@ TEST_CASE("motif phrases draw on the last four motifs of the frame", "[improv][m
     CHECK(first.notes.size() == second.notes.size());
     for (std::size_t index = 0; index < first.notes.size(); ++index)
         CHECK(first.notes[index] == second.notes[index]);
+}
+
+TEST_CASE("motif identity does not collapse into one repeated full-song phrase", "[improv][motif][quality]")
+{
+    const arpetest::Package package{"Cmaj7 Am7 Dm7 G7"};
+    auto request = package.request();
+    request.settings.motif = 1.0f;
+    request.settings.rest = 0.0f;
+    request.settings.phraseBars = 2;
+
+    std::vector<std::vector<int>> signatures;
+    for (const auto& plan : arpetest::planBars(request, 192))
+        signatures.push_back(phraseSignature(plan));
+    const std::set<std::vector<int>> distinct(signatures.begin(), signatures.end());
+
+    int longestRun = signatures.empty() ? 0 : 1;
+    int currentRun = longestRun;
+    for (std::size_t index = 1; index < signatures.size(); ++index)
+    {
+        currentRun = signatures[index] == signatures[index - 1] ? currentRun + 1 : 1;
+        longestRun = std::max(longestRun, currentRun);
+    }
+    INFO("phrases " << signatures.size() << " unique " << distinct.size() << " longest repeated run " << longestRun);
+    REQUIRE(signatures.size() >= 24);
+    CHECK(distinct.size() >= signatures.size() / 2);
+    CHECK(longestRun <= 3);
 }
