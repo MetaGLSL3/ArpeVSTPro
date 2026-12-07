@@ -57,7 +57,8 @@ LocalHarmony harmonyAt(const AnalyzedProgression& source, double ppq) noexcept
     const Chord* target = function.resolvesTo >= 0
                               ? &source.progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
                               : nullptr;
-    local.scale = ChordScaleSelector::select(source.progression.slots[index], function, source.analysis.keys[index], target);
+    local.scale = ChordScaleSelector::select(source.progression.slots[index], function, source.analysis.keys[index],
+                                              target, source.analysis.keyConfidence[index]);
     if (local.scale.mask == 0)
         local.scale.mask = kChromaticMask;
     local.classes = ChordScaleSelector::classify(local.chord, local.scale);

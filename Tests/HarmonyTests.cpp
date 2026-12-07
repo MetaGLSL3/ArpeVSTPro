@@ -289,3 +289,117 @@ TEST_CASE("harmonic analysis ships with the progression", "[theory][harmony]")
     CHECK(analyzed.analysis.chordCount == 4);
     CHECK(isKey(analyzed.analysis.keys[0], kC, false));
 }
+
+TEST_CASE("ambiguous key analysis exposes confidence and falls back to chord tones", "[theory][harmony]")
+{
+    const auto ambiguous = analyze("Cmaj7");
+    const auto scale = arpe::ChordScaleSelector::select(
+        ambiguous.chord(0), ambiguous.analysis.functions[0], ambiguous.analysis.keys[0], nullptr,
+        ambiguous.analysis.keyConfidence[0]);
+    CHECK(ambiguous.analysis.keyConfidence[0] < arpe::ChordScaleSelector::kMinimumKeyConfidence);
+    CHECK(scale.selectionSource == arpe::ChordScale::SelectionSource::ChordToneFallback);
+    CHECK(scale.confidence == ambiguous.analysis.keyConfidence[0]);
+    CHECK(scale.mask == arpe::pitchClassMask(ambiguous.chord(0)));
+
+    const auto resolved = analyze("Dm7 G7 Cmaj7");
+    for (std::size_t index = 0; index < resolved.progression.slots.size(); ++index)
+        CHECK(resolved.analysis.keyConfidence[index] >= arpe::ChordScaleSelector::kMinimumKeyConfidence);
+}
+
+TEST_CASE("every chord root quality and scale override preserves chord tones", "[theory][harmony]")
+{
+    std::array<bool, arpe::kScaleTypeCount> acceptedOverrides{};
+    for (int root = 0; root < arpe::kPitchClasses; ++root)
+    {
+        for (int quality = 0; quality < arpe::kChordQualityCount; ++quality)
+        {
+            const arpe::Chord chord{static_cast<std::uint8_t>(root), static_cast<std::uint8_t>(root),
+                                    static_cast<arpe::ChordQuality>(quality)};
+            const auto inferred = arpe::ChordScaleSelector::select(chord, {}, {static_cast<std::uint8_t>(root), false},
+                                                                    nullptr);
+            INFO("root " << root << " quality " << quality);
+            CHECK((inferred.mask & arpe::pitchClassMask(chord)) == arpe::pitchClassMask(chord));
+
+            for (int scaleIndex = 0; scaleIndex < arpe::kScaleTypeCount; ++scaleIndex)
+            {
+                const auto scale = static_cast<ScaleType>(scaleIndex);
+                const arpe::ChordSlot slot{chord, 4.0f, static_cast<std::uint8_t>(scaleIndex)};
+                const auto selected = arpe::ChordScaleSelector::select(
+                    slot, {}, {static_cast<std::uint8_t>(root), false}, nullptr, 0);
+                if (selected.selectionSource == arpe::ChordScale::SelectionSource::ExplicitOverride)
+                {
+                    acceptedOverrides[static_cast<std::size_t>(scaleIndex)] = true;
+                    CHECK(selected.scale == scale);
+                    CHECK(selected.mask == arpe::transposeMask(arpe::scaleIntervalMask(scale), chord.root));
+                    const std::uint16_t essentialTones = static_cast<std::uint16_t>(
+                        (1u << root) | arpe::ChordScaleSelector::guideToneMask(chord));
+                    CHECK((selected.mask & essentialTones) == essentialTones);
+                }
+                else
+                {
+                    CHECK(selected.selectionSource == arpe::ChordScale::SelectionSource::ChordToneFallback);
+                    CHECK(selected.overrideRejected);
+                    CHECK(selected.mask == arpe::pitchClassMask(chord));
+                }
+                CHECK((selected.mask & (1u << root)) != 0);
+            }
+        }
+    }
+
+    for (int scaleIndex = 0; scaleIndex < arpe::kScaleTypeCount; ++scaleIndex)
+    {
+        INFO("scale " << scaleIndex);
+        CHECK(acceptedOverrides[static_cast<std::size_t>(scaleIndex)]);
+    }
+}
+
+TEST_CASE("explicit compatible scales win and incompatible scales use a visible fallback", "[theory][harmony]")
+{
+    const auto cMajorSeventh = chordOf("Cmaj7");
+    const auto compatible = arpe::ChordSlot{cMajorSeventh, 4.0f, static_cast<std::uint8_t>(ScaleType::Lydian)};
+    const auto selected =
+        arpe::ChordScaleSelector::select(compatible, {}, {kC, false}, nullptr, 0);
+    CHECK(selected.selectionSource == arpe::ChordScale::SelectionSource::ExplicitOverride);
+    CHECK(selected.scale == ScaleType::Lydian);
+    CHECK(selected.confidence == 100);
+    CHECK_FALSE(selected.overrideRejected);
+
+    const auto incompatible = arpe::ChordSlot{cMajorSeventh, 4.0f, static_cast<std::uint8_t>(ScaleType::Dorian)};
+    const auto fallback =
+        arpe::ChordScaleSelector::select(incompatible, {}, {kC, false}, nullptr, 100);
+    CHECK(fallback.selectionSource == arpe::ChordScale::SelectionSource::ChordToneFallback);
+    CHECK(fallback.overrideRejected);
+    CHECK(fallback.mask == arpe::pitchClassMask(cMajorSeventh));
+
+    const auto diminished = arpe::ChordScaleSelector::select(chordOf("Cdim7"), {}, {kC, false}, nullptr);
+    CHECK(diminished.scale == ScaleType::WholeHalf);
+    const auto altered = arpe::ChordScaleSelector::select(chordOf("C7alt"), {}, {kC, false}, nullptr);
+    CHECK(altered.scale == ScaleType::Altered);
+    const auto lowConfidenceDiminished =
+        arpe::ChordScaleSelector::select(chordOf("Cdim7"), {}, {kC, false}, nullptr, 0);
+    CHECK(lowConfidenceDiminished.scale == ScaleType::WholeHalf);
+    CHECK(lowConfidenceDiminished.selectionSource == arpe::ChordScale::SelectionSource::HarmonicContext);
+}
+
+TEST_CASE("borrowed chords and enharmonic roots retain their harmonic identity", "[theory][harmony]")
+{
+    const auto borrowedChord = chordOf("Fm7");
+    const auto next = chordOf("Bb7");
+    const auto borrowedFunction =
+        arpe::ChordFunctionAnalyzer::describe(borrowedChord, {kC, false}, &next, false);
+    const auto borrowedScale =
+        arpe::ChordScaleSelector::select(borrowedChord, borrowedFunction, {kC, false}, &next);
+    CHECK(borrowedScale.scale == ScaleType::Dorian);
+
+    CHECK(chordOf("C#7") == chordOf("Db7"));
+    const auto slashChord = chordOf("Cmaj7/D");
+    CHECK(slashChord.root == kC);
+    CHECK(slashChord.bass == 2);
+
+    const auto invalidOverride =
+        arpe::ChordSlot{chordOf("Cmaj7"), 4.0f, static_cast<std::uint8_t>(arpe::kScaleTypeCount)};
+    const auto rejected =
+        arpe::ChordScaleSelector::select(invalidOverride, {}, {kC, false}, nullptr);
+    CHECK(rejected.selectionSource == arpe::ChordScale::SelectionSource::ChordToneFallback);
+    CHECK(rejected.overrideRejected);
+}

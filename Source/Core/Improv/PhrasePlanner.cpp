@@ -1496,6 +1496,10 @@ void Builder::assignLines() noexcept
             current.strong = isStrong(onset.ppq);
             current.desired = desiredPitch(onset.ppq);
             current.favouredMask = style.ninthReward > 0.0f ? ninthMaskAt(onset.ppq) : std::uint16_t{0};
+            const HarmonicContext& harmonic = contextAt(onset.ppq);
+            if (harmonic.cadenceArrival && std::abs(onset.ppq - harmonic.chordStartPpq) <= kEpsilon)
+                current.resolutionArrivalMask =
+                    static_cast<std::uint16_t>(harmonic.guideToneMask | harmonic.chordToneMask);
         }
 
         const bool found = line.generate(parameters, context, steps.data(), static_cast<int>(count), lineRandom, pitches.data());

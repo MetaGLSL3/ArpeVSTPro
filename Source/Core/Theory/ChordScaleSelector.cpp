@@ -63,11 +63,56 @@ ScaleType dominantScale(const Chord& chord, const ChordFunction& function, const
         return ScaleType::PhrygianDominant;
     return chord.quality == ChordQuality::Dominant7Flat9 ? ScaleType::HalfWhole : ScaleType::Mixolydian;
 }
+
+bool requiresKeyContext(ChordQuality quality) noexcept
+{
+    switch (quality)
+    {
+    case ChordQuality::Major:
+    case ChordQuality::Six:
+    case ChordQuality::Major7:
+    case ChordQuality::Minor:
+    case ChordQuality::MinorSix:
+    case ChordQuality::Minor7:
+        return true;
+    default:
+        return false;
+    }
+}
+
+ChordScale chordToneFallback(const Chord& chord, std::uint8_t confidence, bool overrideRejected = false) noexcept
+{
+    ChordScale result;
+    result.scale = definitionOf(chord.quality).scale;
+    result.mask = pitchClassMask(chord);
+    result.confidence = confidence;
+    result.selectionSource = ChordScale::SelectionSource::ChordToneFallback;
+    result.overrideRejected = overrideRejected;
+    return result;
+}
+
+bool scaleContainsChordTones(const Chord& chord, ScaleType scale) noexcept
+{
+    const std::uint16_t mask = transposeMask(scaleIntervalMask(scale), chord.root);
+    const std::uint16_t chordTones = pitchClassMask(chord);
+    return (mask & chordTones) == chordTones;
+}
+
+bool scaleSupportsOverride(const Chord& chord, ScaleType scale) noexcept
+{
+    const std::uint16_t mask = transposeMask(scaleIntervalMask(scale), chord.root);
+    const std::uint16_t essentialTones =
+        static_cast<std::uint16_t>((1u << pitchClassOf(chord.root)) | ChordScaleSelector::guideToneMask(chord));
+    return (mask & essentialTones) == essentialTones;
+}
 }
 
 ChordScale ChordScaleSelector::select(const Chord& chord, const ChordFunction& function, Key key,
-                                      const Chord* target) noexcept
+                                      const Chord* target, std::uint8_t keyConfidence) noexcept
 {
+    if (requiresKeyContext(chord.quality) && keyConfidence < kMinimumKeyConfidence)
+        return chordToneFallback(chord, keyConfidence);
+
     ChordScale result;
 
     switch (chord.quality)
@@ -110,25 +155,33 @@ ChordScale ChordScaleSelector::select(const Chord& chord, const ChordFunction& f
     }
 
     result.mask = transposeMask(scaleIntervalMask(result.scale), chord.root);
-    const std::uint16_t chordTones = pitchClassMask(chord);
-    if ((result.mask & chordTones) != chordTones)
-    {
-        result.scale = definitionOf(chord.quality).scale;
-        result.mask = transposeMask(scaleIntervalMask(result.scale), chord.root);
-    }
+    if (!scaleContainsChordTones(chord, result.scale))
+        return chordToneFallback(chord, keyConfidence);
+    result.confidence = requiresKeyContext(chord.quality) ? keyConfidence : 100;
     return result;
 }
 
 ChordScale ChordScaleSelector::select(const ChordSlot& slot, const ChordFunction& function, Key key,
-                                      const Chord* target) noexcept
+                                      const Chord* target, std::uint8_t keyConfidence) noexcept
 {
-    ChordScale result = select(slot.chord, function, key, target);
-    if (slot.scale != kAutomaticScale)
+    ChordScale result = select(slot.chord, function, key, target, keyConfidence);
+    if (slot.scale == kAutomaticScale)
+        return result;
+
+    if (static_cast<int>(slot.scale) < kScaleTypeCount)
     {
-        result.scale = static_cast<ScaleType>(slot.scale);
-        result.mask = transposeMask(scaleIntervalMask(result.scale), slot.chord.root);
+        const auto scale = static_cast<ScaleType>(slot.scale);
+        if (scaleSupportsOverride(slot.chord, scale))
+        {
+            result.scale = scale;
+            result.mask = transposeMask(scaleIntervalMask(scale), slot.chord.root);
+            result.confidence = 100;
+            result.selectionSource = ChordScale::SelectionSource::ExplicitOverride;
+            result.overrideRejected = false;
+            return result;
+        }
     }
-    return result;
+    return chordToneFallback(slot.chord, 0, true);
 }
 
 std::uint16_t ChordScaleSelector::guideToneMask(const Chord& chord) noexcept

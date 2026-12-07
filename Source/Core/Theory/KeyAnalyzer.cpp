@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 
 #include "Core/Theory/ChordFunction.h"
 #include "Core/Theory/Note.h"
@@ -37,6 +38,30 @@ int mostFrequentDominantRoot(const Chord* chords, int count) noexcept
             counts[chords[index].root] == counts[static_cast<std::size_t>(best)])
             return chords[index].root;
     return best;
+}
+
+std::uint8_t confidenceFor(const Chord* chords, const Key* keys, int count, int index, Key selected) noexcept
+{
+    const int selectedScore = KeyAnalyzer::score(chords, count, index, selected);
+    int runnerUp = kNegativeInfinity;
+    for (int keyIndex = 0; keyIndex < kKeyCount; ++keyIndex)
+    {
+        const Key candidate = KeyAnalyzer::keyOfIndex(keyIndex);
+        if (candidate == selected)
+            continue;
+        const int candidateScore = KeyAnalyzer::score(chords, count, index, candidate);
+        if (candidateScore > selectedScore)
+            return 0;
+        runnerUp = std::max(runnerUp, candidateScore);
+    }
+
+    int margin = selectedScore - runnerUp;
+    if (index > 0 && index + 1 < count && keys[index - 1] == selected && keys[index + 1] == selected)
+        margin += KeyAnalyzer::kChangeCost;
+    if (margin <= 0)
+        return 0;
+    const int denominator = std::max(1, std::abs(selectedScore));
+    return static_cast<std::uint8_t>(std::min(100, margin * 100 / denominator));
 }
 }
 
@@ -163,6 +188,10 @@ HarmonicAnalysis KeyAnalyzer::analyze(const Progression& progression) noexcept
     for (int index = 0; index < count; ++index)
     {
         const auto position = static_cast<std::size_t>(index);
+        analysis.keyConfidence[position] =
+            analysis.bluesLike
+                ? 100
+                : confidenceFor(chords.data(), analysis.keys.data(), count, index, analysis.keys[position]);
         const int nextIndex = (index + 1) % count;
         const Chord* next = count > 1 ? &chords[static_cast<std::size_t>(nextIndex)] : nullptr;
         ChordFunction function =

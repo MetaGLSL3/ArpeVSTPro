@@ -33,6 +33,7 @@ struct ChordFunction
 struct HarmonicAnalysis
 {
     std::array<Key, kMaxChords> keys{};
+    std::array<std::uint8_t, kMaxChords> keyConfidence{};
     std::array<ChordFunction, kMaxChords> functions{};
     std::uint16_t chordCount = 0;
     bool bluesLike = false;

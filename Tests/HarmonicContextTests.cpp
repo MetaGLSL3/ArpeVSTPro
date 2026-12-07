@@ -63,6 +63,7 @@ TEST_CASE("harmonic context follows progression and preserves chord intent", "[i
     CHECK(context.resolution == context.next);
     CHECK(context.scaleOverride == static_cast<std::uint8_t>(arpe::ScaleType::Altered));
     CHECK(context.scale.scale == arpe::ScaleType::Altered);
+    CHECK(context.keyConfidence == source.analysis.keyConfidence[1]);
     CHECK(context.chordToneMask != 0);
     CHECK(context.guideToneMask != 0);
     CHECK(context.approvedTensionMask != 0);
@@ -186,4 +187,43 @@ TEST_CASE("strict safety evaluates pitches against the song chord timeline", "[i
     REQUIRE(ending.valid);
     for (const auto& planned : ending.notes)
         CHECK(planned.ppq + static_cast<double>(planned.length) <= 12.0 + 1.0e-6);
+}
+
+TEST_CASE("progression context exposes modal vamp and slash bass intent", "[improv][harmony]")
+{
+    auto vampSource = sourceOf("Dm7 G7 Dm7 G7");
+    arpe::HarmonicContext vamp;
+    REQUIRE(arpe::HarmonicContextBuilder::build(vampSource, nullptr, arpe::ImprovStyle::Bebop, false,
+                                                 arpe::Meter{}, 4.0, nullptr, 0, vamp));
+    CHECK(vamp.vamp);
+    CHECK(vamp.previous == vamp.next);
+    CHECK(vamp.current != vamp.previous);
+
+    auto slashSource = sourceOf("Cmaj7/D");
+    arpe::HarmonicContext slash;
+    REQUIRE(arpe::HarmonicContextBuilder::build(slashSource, nullptr, arpe::ImprovStyle::Bebop, false,
+                                                 arpe::Meter{}, 0.0, nullptr, 0, slash));
+    CHECK(slash.bassPitchClass == 2);
+    CHECK((slash.chordToneMask & (1u << slash.bassPitchClass)) != 0);
+}
+
+TEST_CASE("harmonic context follows fractional chord lengths at exact changes", "[improv][harmony]")
+{
+    auto source = sourceOf("Cmaj7:1.5 Dm7:2.5 G7:4");
+    arpe::HarmonicContext context;
+    REQUIRE(arpe::HarmonicContextBuilder::build(source, nullptr, arpe::ImprovStyle::Bebop, false,
+                                                 arpe::Meter{}, 1.5 - 1.0e-6, nullptr, 0, context));
+    CHECK(context.current == source.progression.slots[0].chord);
+    CHECK(context.chordEndPpq == 1.5);
+
+    REQUIRE(arpe::HarmonicContextBuilder::build(source, nullptr, arpe::ImprovStyle::Bebop, false,
+                                                 arpe::Meter{}, 1.5, nullptr, 0, context));
+    CHECK(context.current == source.progression.slots[1].chord);
+    CHECK(context.chordStartPpq == 1.5);
+    CHECK(context.chordEndPpq == 4.0);
+
+    REQUIRE(arpe::HarmonicContextBuilder::build(source, nullptr, arpe::ImprovStyle::Bebop, false,
+                                                 arpe::Meter{}, 4.0, nullptr, 0, context));
+    CHECK(context.current == source.progression.slots[2].chord);
+    CHECK(context.chordStartPpq == 4.0);
 }

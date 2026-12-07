@@ -108,7 +108,8 @@ SlotMasks NoteSafetyGuard::masksOf(const AnalyzedProgression& source, std::size_
     const Chord* target = function.resolvesTo >= 0
                               ? &source.progression.slots[static_cast<std::size_t>(function.resolvesTo)].chord
                               : nullptr;
-    ChordScale scale = ChordScaleSelector::select(slot, function, source.analysis.keys[slotIndex], target);
+    ChordScale scale = ChordScaleSelector::select(slot, function, source.analysis.keys[slotIndex], target,
+                                                   source.analysis.keyConfidence[slotIndex]);
     scale.blueNotes = false;
     const PitchClassClasses classes = ChordScaleSelector::classify(chord, scale);
 

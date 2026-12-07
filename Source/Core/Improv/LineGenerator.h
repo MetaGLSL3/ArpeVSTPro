@@ -18,6 +18,7 @@ struct LineStep
     std::uint16_t preferredMask = 0;
     std::uint16_t hardMask = 0xFFF;
     std::uint16_t favouredMask = 0;
+    std::uint16_t resolutionArrivalMask = 0;
     bool strong = false;
     double desired = 60.0;
 };

@@ -13,6 +13,7 @@ constexpr int kStepLimit = 2;
 constexpr double kOffScaleCost = 1.5;
 constexpr double kBaseTensionScale = 1.5;
 constexpr double kBeamPruning = 8.0;
+constexpr double kResolutionArrivalReward = 2.0;
 constexpr float kUnreached = 1.0e18f;
 
 int signOf(int value) noexcept
@@ -190,6 +191,8 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                     continue;
 
                 cost += parentCost + moveCost(distance);
+                if (distance == 1 && (current.resolutionArrivalMask >> pitchClassOf(pitch) & 1u) != 0)
+                    cost -= kResolutionArrivalReward;
                 if (afterLeap && !recovers(parent.interval, move))
                     cost += kRecoveryCost + (continuesLeap(parent.interval, move) ? kChainedLeapCost : 0.0);
 

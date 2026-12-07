@@ -46,6 +46,7 @@ struct HarmonicContext
     int barsInSection = 0;
     float sectionIntensity = 0.0f;
     std::int64_t cycle = 0;
+    std::uint8_t keyConfidence = 100;
     double chordStartPpq = 0.0;
     double chordEndPpq = 0.0;
     double metricalWeight = 0.0;

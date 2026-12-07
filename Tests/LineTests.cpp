@@ -111,6 +111,46 @@ TEST_CASE("the line search obeys the interval limits and resolves chromatic note
     }
 }
 
+TEST_CASE("the line search favours stepwise resolution into an arriving chord", "[improv][line][harmony]")
+{
+    const auto parsed = arpe::ChordParser::parseProgression("F7 Cmaj7");
+    REQUIRE_FALSE(parsed.error.has_value());
+    const auto& progression = parsed.progression;
+    const auto fromClasses = arpe::ChordScaleSelector::classify(
+        progression.slots[0].chord,
+        arpe::ChordScaleSelector::select(progression.slots[0].chord, {}, {5, false}, nullptr));
+    const auto arrivalClasses = arpe::ChordScaleSelector::classify(
+        progression.slots[1].chord,
+        arpe::ChordScaleSelector::select(progression.slots[1].chord, {}, {0, false}, nullptr));
+    std::array<arpe::LineStep, 2> steps{};
+    steps[0].classes = &fromClasses;
+    steps[0].hardMask = static_cast<std::uint16_t>(1u << 3);
+    steps[0].strong = true;
+    steps[0].desired = 63.0;
+    steps[1].classes = &arrivalClasses;
+    steps[1].strong = true;
+    steps[1].desired = 71.0;
+    steps[1].resolutionArrivalMask = static_cast<std::uint16_t>(
+        arpe::ChordScaleSelector::guideToneMask(progression.slots[1].chord) |
+        arpe::pitchClassMask(progression.slots[1].chord));
+
+    arpe::LineGenerator generator;
+    arpe::LineParameters parameters;
+    parameters.low = 63;
+    parameters.high = 71;
+    parameters.leaps = 1.0;
+    parameters.creativity = 0.0;
+    parameters.chromatic = 1.0;
+    arpe::LineContext context;
+    context.startPitch = 63;
+    std::array<int, 2> output{};
+    arpe::Random random{3};
+    REQUIRE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()), random,
+                               output.data()));
+    CHECK(output[0] == 63);
+    CHECK(output[1] == 64);
+}
+
 TEST_CASE("a creativity of zero picks the cheapest path", "[improv][line]")
 {
     const auto classes = classesOfCmaj7();

@@ -176,6 +176,7 @@ bool buildProgressionContext(const AnalyzedProgression& source, const ChordSpan&
     context.scaleOverride = slot.scale;
     context.allowedLimit = source.allowedLimit;
     context.key = source.analysis.keys[static_cast<std::size_t>(index)];
+    context.keyConfidence = source.analysis.keyConfidence[static_cast<std::size_t>(index)];
     context.function = source.analysis.functions[static_cast<std::size_t>(index)];
     context.songMode = context.key.minor ? SongMode::Minor : SongMode::Major;
 
