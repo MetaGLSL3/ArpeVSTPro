@@ -41,10 +41,33 @@ struct PhraseSlot
     int lengthBars = 1;
 };
 
+enum class PhraseGoal : std::uint8_t
+{
+    Establish,
+    Develop,
+    Intensify,
+    Answer,
+    Resolve,
+    LeaveSpace
+};
+
+struct PhraseArcPlan
+{
+    std::int64_t index = 0;
+    std::uint8_t position = 0;
+    PhraseGoal goal = PhraseGoal::Establish;
+    float intensity = 0.5f;
+    float density = 1.0f;
+    float tension = 0.5f;
+
+    friend bool operator==(const PhraseArcPlan&, const PhraseArcPlan&) = default;
+};
+
 struct PhrasePlan
 {
     FixedVector<PlannedNote, kMaxPhraseNotes> notes;
     PhraseSlot slot{};
+    PhraseArcPlan arc{};
     double startPpq = 0.0;
     double endPpq = 0.0;
     double nextStartPpq = 0.0;
@@ -63,6 +86,7 @@ struct PhraseRequest
     const SoundingNote* soundingNotes = nullptr;
     std::size_t soundingCount = 0;
     std::uint32_t songRevision = 0;
+    bool arcPlanning = false;
     ImprovSettings settings{};
     StyleProfile style{};
 };
@@ -78,6 +102,7 @@ class PhrasePlanner
 public:
     static constexpr int kFrameBars = 32;
     static constexpr std::int64_t kPhrasesPerFrame = 64;
+    static constexpr int kPhrasesPerArc = 6;
     static constexpr int kMinimumBars = 1;
     static constexpr int kMaximumBars = 8;
     static constexpr double kShorterWeight = 0.2;
@@ -94,6 +119,7 @@ public:
     static double gapBeats(const ImprovSettings& settings, int lengthBars) noexcept;
     static PhraseSlot slotContaining(const ImprovSettings& settings, double ppq) noexcept;
     static PhraseSlot slotAfter(const ImprovSettings& settings, const PhraseSlot& slot) noexcept;
+    static PhraseArcPlan arcFor(std::int64_t phraseIndex) noexcept;
     static void plan(const PhraseRequest& request, const PhraseSlot& slot, PhrasePlan& output) noexcept;
     static double contourHeight(Contour contour, double progress) noexcept;
 
@@ -121,6 +147,7 @@ private:
         std::uint32_t songRevision = 0;
         const SoundingNote* soundingNotes = nullptr;
         std::size_t soundingCount = 0;
+        bool arcPlanning = false;
 
         friend bool operator==(const PlanKey&, const PlanKey&) = default;
     };

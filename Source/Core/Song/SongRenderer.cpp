@@ -1,5 +1,6 @@
 #include "Core/Song/SongRenderer.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Core/Band/GrooveLibrary.h"
@@ -15,6 +16,8 @@ namespace
 constexpr double kBeatTolerance = 1.0e-9;
 constexpr double kEntryLength = 1.0;
 constexpr int kOctave = 12;
+constexpr int kHighestMidiNote = 127;
+constexpr int kNoPitchDistance = kHighestMidiNote + 1;
 
 bool sameBeat(double a, double b) noexcept
 {
@@ -133,7 +136,7 @@ void SongRenderer::planVoices(const BarFrame& frame, BarEvents& output) const no
             int pitch = voicing[voice];
             if (frame.context.sectionType == SectionType::Chorus &&
                 voice == voicing.size() - 1)
-                pitch = std::min(pitch + SectionProfile::row(SectionType::Chorus).topVoiceLift, 127);
+                pitch = std::min(pitch + SectionProfile::row(SectionType::Chorus).topVoiceLift, kHighestMidiNote);
             const float sustain = SectionProfile::row(frame.context.sectionType).softVoices
                                       ? static_cast<float>(frame.beatsPerBar)
                                       : length;
@@ -206,7 +209,7 @@ void SongRenderer::planComp(const BarFrame& frame, BarEvents& output) noexcept
     if (frame.context.sectionType == SectionType::Chorus)
     {
         settings.low = std::max(0, settings.low - kOctave);
-        settings.high = std::min(127, settings.high + kOctave);
+        settings.high = std::min(kHighestMidiNote, settings.high + kOctave);
     }
     settings.rolled = settings.followed == ImprovStyle::Ballad ||
                       frame.context.sectionType == SectionType::Breakdown;
@@ -281,6 +284,7 @@ void SongRenderer::planImprov(const BarFrame& frame, BarEvents& output) const no
 
     PhraseRequest request;
     request.source = &local;
+    request.arcPlanning = true;
     request.settings = settings;
     request.style = styleProfile(settings.style);
 
@@ -291,15 +295,6 @@ void SongRenderer::planImprov(const BarFrame& frame, BarEvents& output) const no
     const bool finalSoloBar =
         frame.context.sectionType == SectionType::Solo &&
         frame.context.barInSection + 1 == frame.context.barsInSection;
-    std::size_t finalInBar = plan.notes.size();
-    if (finalSoloBar)
-        for (std::size_t index = plan.notes.size(); index > 0; --index)
-            if (plan.notes[index - 1].ppq >= frame.barStart &&
-                plan.notes[index - 1].ppq < frame.barStart + frame.beatsPerBar)
-            {
-                finalInBar = index - 1;
-                break;
-            }
 
     for (std::size_t index = 0; index < plan.notes.size(); ++index)
     {
@@ -311,44 +306,9 @@ void SongRenderer::planImprov(const BarFrame& frame, BarEvents& output) const no
         bool structural = note.structural;
         if (finalSoloBar)
             structural = true;
-        if (finalSoloBar && index == finalInBar)
-        {
-            structural = true;
-            if (frame.context.hasNextSection)
-            {
-            const Chord& next = frame.context.nextChord;
-            const std::array<int, 3> candidates{
-                next.root,
-                pitchClassOf(next.root + (next.quality == ChordQuality::Minor || next.quality == ChordQuality::Minor7 ||
-                                          next.quality == ChordQuality::MinorMajor7 ||
-                                          next.quality == ChordQuality::MinorSix ||
-                                          next.quality == ChordQuality::HalfDiminished ||
-                                          next.quality == ChordQuality::Diminished ||
-                                          next.quality == ChordQuality::Diminished7
-                                              ? 3
-                                              : 4)),
-                pitchClassOf(next.root + 7)};
-            int best = -1;
-            int bestDistance = 128;
-            for (int candidate = settings.low; candidate <= settings.high; ++candidate)
-                if (std::any_of(candidates.begin(), candidates.end(),
-                                [&](int pitchClass) { return pitchClassOf(candidate) == pitchClass; }))
-                {
-                    const int distance = std::abs(candidate - pitch);
-                    if (distance < bestDistance)
-                    {
-                        best = candidate;
-                        bestDistance = distance;
-                    }
-                }
-            if (best >= 0)
-                pitch = best;
-            structural = true;
-            }
-        }
 
         add(frame,
-            {note.ppq, note.length, static_cast<std::uint8_t>(std::clamp(pitch, 0, 127)),
+            {note.ppq, note.length, static_cast<std::uint8_t>(std::clamp(pitch, 0, kHighestMidiNote)),
              note.velocity, PartId::Improv, 0, structural, 0.0f, structural},
             output);
     }
@@ -449,5 +409,52 @@ void SongRenderer::planBar(const SongPlan& plan, const SongRenderSettings& setti
     anchorEntries(frame, output);
     humanize(frame, output);
     std::sort(output.begin(), output.end(), earlier);
+
+    const bool finalSoloBar =
+        context.sectionType == SectionType::Solo && context.barInSection + 1 == context.barsInSection;
+    if (finalSoloBar && context.hasNextSection)
+    {
+        const Chord& next = context.nextChord;
+        const bool minorThird = next.quality == ChordQuality::Minor ||
+                                next.quality == ChordQuality::Minor7 ||
+                                next.quality == ChordQuality::MinorMajor7 ||
+                                next.quality == ChordQuality::MinorSix ||
+                                next.quality == ChordQuality::HalfDiminished ||
+                                next.quality == ChordQuality::Diminished ||
+                                next.quality == ChordQuality::Diminished7;
+        const std::array<int, 3> candidates{
+            next.root, pitchClassOf(next.root + (minorThird ? 3 : 4)), pitchClassOf(next.root + 7)};
+        for (std::size_t index = output.size(); index > 0; --index)
+        {
+            SongEvent& event = output[index - 1];
+            if (event.part != PartId::Improv || event.ppq < frame.barStart ||
+                event.ppq >= frame.barStart + frame.beatsPerBar)
+                continue;
+
+            int best = -1;
+            int bestDistance = kNoPitchDistance;
+            const int low = std::clamp(settings.improv.low, 0, kHighestMidiNote);
+            const int high = std::clamp(settings.improv.high, low, kHighestMidiNote);
+            for (int pitch = low; pitch <= high; ++pitch)
+                if (std::any_of(candidates.begin(), candidates.end(),
+                                [&](int pitchClass) { return pitchClassOf(pitch) == pitchClass; }))
+                {
+                    const int distance = std::abs(pitch - static_cast<int>(event.pitch));
+                    if (distance < bestDistance)
+                    {
+                        best = pitch;
+                        bestDistance = distance;
+                    }
+                }
+            if (best >= 0)
+            {
+                event.pitch = static_cast<std::uint8_t>(best);
+                event.structural = true;
+            }
+            else
+                event.structural = false;
+            break;
+        }
+    }
 }
 }

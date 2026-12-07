@@ -290,7 +290,14 @@ TEST_CASE("choruses double the verse arpeggio rate and solos end on the next sec
             const BarContext context = SongConductor::contextFor(*song->plan, soloLast);
             const arpe::Chord& next = context.nextChord;
             const int root = pitchClassOf(next.root);
-            const int third = pitchClassOf(next.root + 4);
+            const bool minorThird = next.quality == arpe::ChordQuality::Minor ||
+                                    next.quality == arpe::ChordQuality::Minor7 ||
+                                    next.quality == arpe::ChordQuality::MinorMajor7 ||
+                                    next.quality == arpe::ChordQuality::MinorSix ||
+                                    next.quality == arpe::ChordQuality::HalfDiminished ||
+                                    next.quality == arpe::ChordQuality::Diminished ||
+                                    next.quality == arpe::ChordQuality::Diminished7;
+            const int third = pitchClassOf(next.root + (minorThird ? 3 : 4));
             const int fifth = pitchClassOf(next.root + 7);
             const int pitchClass = final->pitch % 12;
             CHECK((pitchClass == root || pitchClass == third || pitchClass == fifth));

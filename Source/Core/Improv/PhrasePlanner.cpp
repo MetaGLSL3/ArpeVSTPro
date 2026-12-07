@@ -61,6 +61,23 @@ constexpr double kBandCentreRange = 0.3;
 constexpr double kPlateauHeight = 0.65;
 constexpr double kWaveCycles = 1.5;
 constexpr std::array<double, kContourCount> kPeakPositions{0.5, 0.1, 0.9, 0.1, 0.17, 0.5};
+constexpr std::array<PhraseGoal, PhrasePlanner::kPhrasesPerArc> kPhraseGoals{
+    PhraseGoal::Establish, PhraseGoal::Develop, PhraseGoal::Intensify,
+    PhraseGoal::Answer, PhraseGoal::Resolve, PhraseGoal::LeaveSpace};
+constexpr std::array<float, PhrasePlanner::kPhrasesPerArc> kArcIntensity{
+    0.45f, 0.58f, 0.9f, 0.62f, 0.48f, 0.3f};
+constexpr std::array<float, PhrasePlanner::kPhrasesPerArc> kArcDensity{
+    0.85f, 1.0f, 1.15f, 0.9f, 0.75f, 0.5f};
+constexpr std::array<float, PhrasePlanner::kPhrasesPerArc> kArcTension{
+    0.55f, 0.72f, 0.9f, 0.58f, 0.3f, 0.2f};
+constexpr std::array<std::array<float, kContourCount>, PhrasePlanner::kPhrasesPerArc> kGoalContourMultipliers{{
+    {1.0f, 0.8f, 0.8f, 0.8f, 0.8f, 1.3f},
+    {0.9f, 0.8f, 1.35f, 0.7f, 1.0f, 0.8f},
+    {1.35f, 0.6f, 1.4f, 0.6f, 0.8f, 0.6f},
+    {0.8f, 0.9f, 0.65f, 1.25f, 1.2f, 0.8f},
+    {0.8f, 0.8f, 0.7f, 1.35f, 0.8f, 1.2f},
+    {0.8f, 0.8f, 0.7f, 0.9f, 0.8f, 1.5f}
+}};
 
 constexpr int kFinalReduction = 4;
 constexpr int kPickupReduction = 8;
@@ -271,6 +288,7 @@ private:
     double densityJitter = 1.0;
     bool motifPhrase = false;
     bool answer = false;
+    PhraseArcPlan arc{};
 
     double start = 0.0;
     double end = 0.0;
@@ -341,7 +359,7 @@ const HarmonicContext& Builder::contextAt(double ppq) noexcept
             ppq < note.ppq + note.length)
             context.simultaneousPitchClassMask |= static_cast<std::uint16_t>(1u << pitchClassOf(note.pitch));
     }
-    if (request.songPlan != nullptr)
+    if (request.arcPlanning && request.songPlan != nullptr)
     {
         const auto bar = contextMeter.barIndex(localPpq);
         if (bar >= 0 && bar < request.songPlan->totalBars)
@@ -525,12 +543,22 @@ void Builder::setup() noexcept
     rng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kPhraseStream)};
     velocityRng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kVelocityStream)};
 
-    contour = drawContour(rng, request.style.contourWeights);
+    arc = request.arcPlanning ? PhrasePlanner::arcFor(slot.index) : PhraseArcPlan{};
+    output.arc = arc;
+    std::array<float, kContourCount> contourWeights = style.contourWeights;
+    if (request.arcPlanning)
+    {
+        const auto& goalContourMultipliers = kGoalContourMultipliers[static_cast<std::size_t>(arc.goal)];
+        for (std::size_t index = 0; index < contourWeights.size(); ++index)
+            contourWeights[index] *= goalContourMultipliers[index];
+    }
+    contour = drawContour(rng, contourWeights);
     pickupEighths = drawPickup(rng, request.style.pickupProbability);
     const double motifChance = std::clamp(static_cast<double>(settings.motif) + static_cast<double>(style.motifBias), 0.0, 1.0);
     motifPhrase = static_cast<double>(rng.nextFloat()) < motifChance;
-    answer = (slot.index & 1) != 0;
-    densityJitter = kJitterFloor + kJitterRange * static_cast<double>(rng.nextFloat());
+    answer = request.arcPlanning ? arc.goal == PhraseGoal::Answer : (slot.index & 1) != 0;
+    densityJitter = (kJitterFloor + kJitterRange * static_cast<double>(rng.nextFloat())) *
+                    (request.arcPlanning ? static_cast<double>(arc.density) : 1.0);
 
     const bool hasGap = slot.nextStartBar > slot.startBar + slot.lengthBars;
     const int nextPickup = hasGap ? 0 : pickupOf(request, PhrasePlanner::slotAfter(settings, slot));
@@ -539,9 +567,12 @@ void Builder::setup() noexcept
 
     low = std::clamp(settings.low, 0, kHighestNote);
     high = std::clamp(settings.high, low + kOctave, kHighestNote);
-    intensity = settings.intensityOverride >= 0.0f
-                    ? static_cast<double>(settings.intensityOverride)
-                    : IntensityArc::at(settings, slot.startBar);
+    const double baseIntensity = settings.intensityOverride >= 0.0f
+                                     ? static_cast<double>(settings.intensityOverride)
+                                     : IntensityArc::at(settings, slot.startBar);
+    intensity = request.arcPlanning && !settings.build
+                    ? std::clamp(baseIntensity + (static_cast<double>(arc.intensity) - 0.5) * 0.3, 0.0, 1.0)
+                    : baseIntensity;
     const double middle = static_cast<double>(low) +
                           static_cast<double>(high - low) * (kBandCentreBase + kBandCentreRange * intensity);
     const int widthSpan = std::max(0, request.style.bandWidthMaximum - request.style.bandWidthMinimum);
@@ -556,6 +587,13 @@ void Builder::setup() noexcept
     }
     cap = std::max(std::min(bandHigh, high), low + kOctave - 1);
     previousTarget = centre;
+
+    if (request.arcPlanning && arc.goal == PhraseGoal::LeaveSpace)
+    {
+        const double cutoff = end - PhrasePlanner::kMinimumFinalBeats;
+        soundingEnd = std::min(soundingEnd, cutoff);
+        releaseEnd = std::min(releaseEnd, cutoff);
+    }
 }
 
 void Builder::addPickup() noexcept
@@ -627,9 +665,11 @@ void Builder::addRhythm() noexcept
 
 Motif Builder::baseMotif() noexcept
 {
-    const std::int64_t frame = slot.index / PhrasePlanner::kPhrasesPerFrame;
-    Random random{Random::mix(seed, static_cast<std::uint64_t>(frame), kMotifStream)};
-    const auto pair = frame;
+    const std::int64_t sourceIndex = request.arcPlanning
+                                        ? floorDivide(slot.index, PhrasePlanner::kPhrasesPerArc)
+                                        : slot.index / PhrasePlanner::kPhrasesPerFrame;
+    Random random{Random::mix(seed, static_cast<std::uint64_t>(sourceIndex), kMotifStream)};
+    const auto pair = sourceIndex;
     Motif motif;
     int step = 0;
 
@@ -695,8 +735,11 @@ MotifOperation Builder::drawOperation(Random& random, double total) const noexce
 
 Motif Builder::slotMotif(const Motif& first, std::int64_t index) const noexcept
 {
-    const std::int64_t frameStart = (index / PhrasePlanner::kPhrasesPerFrame) * PhrasePlanner::kPhrasesPerFrame;
-    if (index <= frameStart)
+    const std::int64_t interval = request.arcPlanning ? PhrasePlanner::kPhrasesPerArc : PhrasePlanner::kPhrasesPerFrame;
+    const std::int64_t intervalStart = request.arcPlanning
+                                          ? floorDivide(index, interval) * interval
+                                          : (index / interval) * interval;
+    if (index <= intervalStart)
         return first;
     double total = 0.0;
     for (const double weight : kOperationWeights)
@@ -709,10 +752,33 @@ Motif Builder::slotMotif(const Motif& first, std::int64_t index) const noexcept
 
 Motif Builder::sourceMotif(const Motif& first) const noexcept
 {
+    if (request.arcPlanning)
+    {
+        const std::int64_t arcStart =
+            floorDivide(slot.index, PhrasePlanner::kPhrasesPerArc) * PhrasePlanner::kPhrasesPerArc;
+        MotifMemory memory;
+        for (std::int64_t earlier = std::max(arcStart, slot.index - kMotifMemorySize);
+             earlier < slot.index; ++earlier)
+            memory.push(slotMotif(first, earlier));
+
+        if (arc.goal == PhraseGoal::Answer && memory.size() > 0)
+            return memory.recent(0);
+        if (arc.goal == PhraseGoal::Establish)
+            return first;
+        if (arc.goal == PhraseGoal::Develop || arc.goal == PhraseGoal::Intensify)
+            return slotMotif(first, slot.index);
+        if (memory.size() == 0)
+            return first;
+
+        Random random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kMemoryStream + 1)};
+        return memory.recent(random.nextInt(memory.size()));
+    }
+
     const std::int64_t question = slot.index - (slot.index & 1);
-    const std::int64_t frameStart = (question / PhrasePlanner::kPhrasesPerFrame) * PhrasePlanner::kPhrasesPerFrame;
+    const std::int64_t intervalStart = (question / PhrasePlanner::kPhrasesPerFrame) *
+                                       PhrasePlanner::kPhrasesPerFrame;
     MotifMemory memory;
-    for (std::int64_t earlier = std::max(frameStart, question - kMotifMemorySize); earlier < question; ++earlier)
+    for (std::int64_t earlier = std::max(intervalStart, question - kMotifMemorySize); earlier < question; ++earlier)
         memory.push(slotMotif(first, earlier));
     if (memory.size() == 0)
         return first;
@@ -832,6 +898,21 @@ void Builder::addStructuralOnsets() noexcept
         times.push_back(ppq);
     };
 
+    if (request.songPlan != nullptr)
+    {
+        const Meter& songMeter = request.songPlan->meter;
+        const std::int64_t firstBar = songMeter.barIndex(start);
+        const std::int64_t lastBar = songMeter.barIndex(end - kEpsilon);
+        for (std::int64_t bar = firstBar; bar <= lastBar; ++bar)
+        {
+            const BarContext section = SongConductor::contextFor(*request.songPlan, static_cast<int>(bar));
+            const bool sectionCadence = section.active && section.transitionOut == TransitionKind::Cadence &&
+                                        section.barInSection + 1 == section.barsInSection;
+            if (sectionCadence)
+                addTime(songMeter.barStart(bar + 1));
+        }
+    }
+
     ChordSpan span = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, start);
     if (span.index < 0)
         return;
@@ -869,7 +950,8 @@ void Builder::finishPhrase() noexcept
     const double chordAtEnd = endingSpan.index >= 0 ? endingSpan.end : end;
     const bool changesAtEnd = std::abs(chordAtEnd - end) < kEpsilon;
     const HarmonicContext endingContext = contextAt(end - kEpsilon);
-    anticipated = changesAtEnd && endingContext.hasNextChord && anticipationAllowed &&
+    anticipated = (!request.arcPlanning || arc.goal != PhraseGoal::LeaveSpace) && changesAtEnd &&
+                  endingContext.hasNextChord && anticipationAllowed &&
                   static_cast<double>(rng.nextFloat()) < static_cast<double>(request.style.anticipationProbability);
 
     removeAfter(soundingEnd - PhrasePlanner::kMinimumFinalBeats);
@@ -978,12 +1060,41 @@ void Builder::assignTargets() noexcept
 
 void Builder::assignFinal() noexcept
 {
+    bool endsOnChordChange = false;
+    bool endsOnSectionCadence = false;
+    if (request.arcPlanning)
+    {
+        const ChordSpan endingSpan =
+            HarmonicContextBuilder::spanAt(*request.source, request.songPlan, end - kEpsilon);
+        endsOnChordChange = endingSpan.index >= 0 && std::abs(endingSpan.end - end) < kEpsilon;
+        if (request.songPlan != nullptr)
+        {
+            const Meter& songMeter = request.songPlan->meter;
+            const std::int64_t endingBar = songMeter.barIndex(end - kEpsilon);
+            const BarContext section = SongConductor::contextFor(*request.songPlan, static_cast<int>(endingBar));
+            endsOnSectionCadence = section.active && section.transitionOut == TransitionKind::Cadence &&
+                                   section.barInSection + 1 == section.barsInSection &&
+                                   std::abs(songMeter.barStart(endingBar + 1) - end) < kEpsilon;
+        }
+    }
+
     for (Onset& onset : onsets)
     {
         if (onset.kind != Kind::Final)
             continue;
 
-        const Chord chord = anticipated ? chordAt(end + kEpsilon) : chordAt(onset.ppq);
+        Chord chord = anticipated ? chordAt(end + kEpsilon) : chordAt(onset.ppq);
+        if (request.arcPlanning)
+        {
+            const HarmonicContext& endingContext = contextAt(end - kEpsilon);
+            if (endingContext.cadenceApproach && endingContext.hasResolution &&
+                (arc.goal == PhraseGoal::Resolve || endsOnChordChange || endsOnSectionCadence))
+                chord = endingContext.resolution;
+            else if (arc.goal == PhraseGoal::Resolve)
+                chord = endsOnChordChange && endingContext.hasNextChord ? endingContext.next : endingContext.current;
+            else if (endsOnSectionCadence && endingContext.hasNextChord)
+                chord = endingContext.next;
+        }
         const std::uint8_t third = requiredTones(chord)[0];
         const int fifth = (chord.quality == ChordQuality::Diminished || chord.quality == ChordQuality::HalfDiminished ||
                            chord.quality == ChordQuality::Diminished7)
@@ -1444,7 +1555,11 @@ void Builder::assignLines() noexcept
     parameters.high = cap;
     parameters.creativity = static_cast<double>(settings.creativity);
     parameters.leaps = static_cast<double>(settings.leaps);
-    parameters.tension = static_cast<double>(settings.tension);
+    parameters.tension = request.arcPlanning && settings.leaps > 0.0f
+                             ? std::clamp(static_cast<double>(settings.tension) +
+                                              static_cast<double>(arc.tension) - 0.5,
+                                          0.0, 1.0)
+                             : static_cast<double>(settings.tension);
     parameters.chromatic = static_cast<double>(settings.chromatic);
     parameters.chromaticFactor = static_cast<double>(style.chromaticFactor);
     parameters.costScale = IntensityArc::costScale(intensity);
@@ -1735,6 +1850,14 @@ double PhrasePlanner::gapBeats(const ImprovSettings& settings, int lengthBars) n
     return std::max(kMinimumGapBeats, rest / (1.0 - rest) * phraseBeats);
 }
 
+PhraseArcPlan PhrasePlanner::arcFor(std::int64_t phraseIndex) noexcept
+{
+    const std::int64_t arcIndex = floorDivide(phraseIndex, kPhrasesPerArc);
+    const auto position = static_cast<std::size_t>(phraseIndex - arcIndex * kPhrasesPerArc);
+    return {arcIndex, static_cast<std::uint8_t>(position), kPhraseGoals[position],
+            kArcIntensity[position], kArcDensity[position], kArcTension[position]};
+}
+
 PhraseSlot PhrasePlanner::slotContaining(const ImprovSettings& settings, double ppq) noexcept
 {
     return slotAt(settings, settings.meter.barIndex(ppq));
@@ -1785,7 +1908,8 @@ void PhrasePlanner::prepare(const PhraseRequest& request, double ppqStart, doubl
         return;
 
     const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source,
-                         request.songPlan, request.songRevision, request.soundingNotes, request.soundingCount};
+                         request.songPlan, request.songRevision, request.soundingNotes, request.soundingCount,
+                         request.arcPlanning};
     if (!hasKey || !(key == wanted))
     {
         reset();

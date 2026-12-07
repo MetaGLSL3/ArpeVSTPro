@@ -61,6 +61,7 @@ void ImprovEngine::render(const ImprovSettings& settings, const StageTiming& tim
     request.source = source();
     request.songPlan = liveMode ? nullptr : songPlan;
     request.songRevision = songRevision;
+    request.arcPlanning = liveMode || request.songPlan != nullptr;
     request.settings = settings;
     request.style = styleProfile(settings.style);
     expression.render(request, timing, blockStart, numSamples, leads, leadCount, output);
