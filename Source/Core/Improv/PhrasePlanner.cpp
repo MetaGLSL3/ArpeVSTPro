@@ -89,6 +89,8 @@ constexpr float kMinimumLength = 1.0f / 24.0f;
 constexpr double kBeatsPerTick = 1.0 / kTicksPerBeat;
 constexpr int kLeapRepairPasses = 8;
 constexpr int kComfortableReach = 5;
+constexpr int kLeapRecoveryThreshold = 5;
+constexpr int kLeapRecoveryStep = 2;
 constexpr int kFallbackTierWeight = 100;
 constexpr std::size_t kContextCacheSize = 32;
 
@@ -193,6 +195,7 @@ struct Onset
     int pitch = -1;
     bool accent = false;
     bool line = false;
+    bool rest = false;
     int copy = -1;
     int noteIndex = 0;
 };
@@ -223,7 +226,8 @@ private:
     void assignMotifPitches() noexcept;
     void assignDevices() noexcept;
     void assignLines() noexcept;
-    int fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining) noexcept;
+    int fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining, bool stableOnly,
+                      int previousInterval = 0) noexcept;
     void limitFixedLeaps() noexcept;
     void unitBounds(std::size_t index, std::size_t& begin, std::size_t& last) const noexcept;
     bool shiftUnit(std::size_t index, int direction, int reference) noexcept;
@@ -1543,23 +1547,52 @@ void Builder::limitFixedLeaps() noexcept
     }
 }
 
-int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining) noexcept
+int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int remaining, bool stableOnly,
+                           int previousInterval) noexcept
 {
     const int limit = settings.leaps > 0.0f ? LineGenerator::kMaximumInterval : LineGenerator::kStepLimitWithoutLeaps;
     const std::uint16_t tones = pitchClassMask(chordAt(ppq));
     const std::uint16_t scaleTones = scaleAt(ppq).mask;
     const PitchClassClasses& classes = classesAt(ppq);
-    const std::uint16_t safe = safeMaskAt(ppq);
+    const HarmonicContext& harmonic = contextAt(ppq);
+    const std::uint16_t safe = stableOnly ? hardMaskAt(ppq) : safeMaskAt(ppq);
+    const std::uint16_t guideTones = stableOnly ? harmonic.guideToneMask : std::uint16_t{0};
+    const std::uint16_t stableTones = stableOnly
+                                          ? static_cast<std::uint16_t>((harmonic.chordToneMask | guideTones) & safe)
+                                          : std::uint16_t{0};
     const bool resolving = ChordScaleSelector::classOf(classesAt(ppq), previous) == NoteClass::Chromatic;
     const int reach = resolving ? 1 : limit;
+    const auto isAllowed = [&](int pitch) {
+        if (pitch < std::max(low, previous - reach) || pitch > std::min(cap, previous + reach) ||
+            (endPitch >= 0 && std::abs(endPitch - pitch) > limit * remaining))
+            return false;
+        const int pitchClass = pitchClassOf(pitch);
+        if ((resolving && pitch == previous) || ChordScaleSelector::classOf(classes, pitch) == NoteClass::Chromatic ||
+            (safe >> pitchClass & 1u) == 0)
+            return false;
+        return !stableOnly || (stableTones >> pitchClass & 1u) != 0;
+    };
+    bool recoveryAvailable = false;
+    if (stableOnly && std::abs(previousInterval) > kLeapRecoveryThreshold)
+    {
+        const int recoveryDirection = previousInterval > 0 ? -1 : 1;
+        for (int distance = 1; distance <= kLeapRecoveryStep; ++distance)
+            if (isAllowed(previous + recoveryDirection * distance))
+            {
+                recoveryAvailable = true;
+                break;
+            }
+    }
     int best = -1;
     int bestScore = 0;
     for (int pitch = std::max(low, previous - reach); pitch <= std::min(cap, previous + reach); ++pitch)
     {
-        if (endPitch >= 0 && std::abs(endPitch - pitch) > limit * remaining)
+        if (!isAllowed(pitch))
             continue;
-        if ((resolving && pitch == previous) || ChordScaleSelector::classOf(classes, pitch) == NoteClass::Chromatic ||
-            (safe >> pitchClassOf(pitch) & 1u) == 0)
+        const int move = pitch - previous;
+        const int moveSize = std::abs(move);
+        if (recoveryAvailable &&
+            (moveSize < 1 || moveSize > kLeapRecoveryStep || (move > 0) == (previousInterval > 0)))
             continue;
         const int pitchClass = pitchClassOf(pitch);
         const int tier = (tones >> pitchClass & 1u) != 0 ? 0 : (scaleTones >> pitchClass & 1u) != 0 ? 1 : 2;
@@ -1572,6 +1605,8 @@ int Builder::fallbackPitch(double ppq, int previous, int aim, int endPitch, int 
     }
     if (best >= 0)
         return best;
+    if (stableOnly)
+        return -1;
     const int nearest = MotifEngine::nearestInMask(aim, tones, low, cap);
     return nearest >= 0 ? nearest : centre;
 }
@@ -1670,14 +1705,14 @@ void Builder::assignLines() noexcept
                 const int aim = legacyContext.endPitch >= 0
                                     ? previous + (legacyContext.endPitch - previous) / (remaining + 1)
                                     : previous;
-                onset.pitch = fallbackPitch(onset.ppq, previous, aim, legacyContext.endPitch, remaining);
+                onset.pitch = fallbackPitch(onset.ppq, previous, aim, legacyContext.endPitch, remaining, false);
             }
             index = last + 1;
         }
         return;
     }
 
-    parameters.weights.voiceLeading = 1.25;
+    parameters.weights.voiceLeading = 3.0;
     parameters.weights.motifRelationship *=
         std::clamp(static_cast<double>(settings.motif) + static_cast<double>(style.motifBias), 0.0, 1.0);
     LineContext context;
@@ -1717,11 +1752,13 @@ void Builder::assignLines() noexcept
     const bool found =
         line.generate(parameters, context, steps.data(), static_cast<int>(onsets.size()), lineRandom, pitches.data());
     int previous = context.startPitch;
+    int previousInterval = 0;
     for (std::size_t index = 0; index < onsets.size(); ++index)
     {
         Onset& onset = onsets[index];
         if (onset.kind != Kind::Free)
         {
+            previousInterval = onset.pitch - previous;
             previous = onset.pitch;
             continue;
         }
@@ -1730,6 +1767,7 @@ void Builder::assignLines() noexcept
         if (found)
         {
             onset.pitch = pitches[index];
+            previousInterval = onset.pitch - previous;
             previous = onset.pitch;
             continue;
         }
@@ -1741,7 +1779,15 @@ void Builder::assignLines() noexcept
         const int endPitch = nextFixed < onsets.size() ? onsets[nextFixed].pitch : -1;
         const int remaining = endPitch >= 0 ? static_cast<int>(nextFixed - index) : 1;
         const int aim = endPitch >= 0 ? previous + (endPitch - previous) / (remaining + 1) : previous;
-        onset.pitch = fallbackPitch(onset.ppq, previous, aim, endPitch, remaining);
+        const int fallback = fallbackPitch(onset.ppq, previous, aim, endPitch, remaining, true, previousInterval);
+        if (fallback < 0)
+        {
+            onset.rest = true;
+            ++output.lineFallbackRests;
+            continue;
+        }
+        onset.pitch = fallback;
+        previousInterval = onset.pitch - previous;
         previous = onset.pitch;
     }
 }
@@ -1754,6 +1800,8 @@ void Builder::writeNotes() noexcept
     for (std::size_t index = 0; index < onsets.size(); ++index)
     {
         const Onset& onset = onsets[index];
+        if (onset.rest)
+            continue;
         PlannedNote note;
         note.ppq = onset.ppq;
         note.note = static_cast<std::uint8_t>(std::clamp(onset.pitch, 0, kHighestNote));
@@ -2002,6 +2050,8 @@ void PhrasePlanner::plan(const PhraseRequest& request, const PhraseSlot& slot, P
     const SafetyStats stats = NoteSafetyGuard::apply(context, output);
     output.repairs = stats.repairs;
     output.restsInserted = stats.restsInserted;
+    output.repairsByFailure = stats.repairsByFailure;
+    output.restsByFailure = stats.restsByFailure;
 }
 
 void PhrasePlanner::reset() noexcept

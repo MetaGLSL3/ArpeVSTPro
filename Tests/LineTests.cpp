@@ -215,6 +215,66 @@ TEST_CASE("the complete line search can weight a motif pitch target", "[improv][
     CHECK(output[0] == step.motifPitch);
 }
 
+TEST_CASE("strict search rejects chromatic-only candidates and supports a narrow repeated register",
+          "[improv][line][safety]")
+{
+    const auto classes = classesOfCmaj7();
+    arpe::LineGenerator generator;
+    arpe::LineParameters parameters;
+    parameters.low = 60;
+    parameters.high = 61;
+    parameters.leaps = 0.0;
+    parameters.repeatedNotes = true;
+    parameters.strict = true;
+    std::array<arpe::LineStep, 4> steps{};
+    for (auto& step : steps)
+    {
+        step.classes = &classes;
+        step.hardMask = 1u;
+    }
+
+    arpe::LineContext context;
+    context.startPitch = 60;
+    std::array<int, 4> output{};
+    arpe::Random random{31};
+    REQUIRE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()), random,
+                               output.data()));
+    CHECK(std::all_of(output.begin(), output.end(), [](int pitch) { return pitch == 60; }));
+
+    arpe::LineStep chromaticOnly;
+    chromaticOnly.classes = &classes;
+    chromaticOnly.hardMask = static_cast<std::uint16_t>(1u << 1);
+    REQUIRE(arpe::ChordScaleSelector::classOf(classes, 61) == arpe::NoteClass::Chromatic);
+    parameters.low = 61;
+    parameters.high = 61;
+    arpe::Random chromaticRandom{31};
+    CHECK_FALSE(generator.generate(parameters, context, &chromaticOnly, 1, chromaticRandom, output.data()));
+}
+
+TEST_CASE("strict search recovers from a leap when a safe step is available", "[improv][line][safety]")
+{
+    const auto classes = classesOfCmaj7();
+    arpe::LineGenerator generator;
+    arpe::LineParameters parameters;
+    parameters.low = 60;
+    parameters.high = 84;
+    parameters.strict = true;
+    std::array<arpe::LineStep, 2> steps{};
+    for (auto& step : steps)
+        step.classes = &classes;
+    steps[0].fixedPitch = 69;
+
+    arpe::LineContext context;
+    context.startPitch = 60;
+    arpe::Random random{41};
+    std::array<int, 2> output{};
+    REQUIRE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()), random,
+                               output.data()));
+    CHECK(output[0] - context.startPitch > 5);
+    CHECK(output[1] < output[0]);
+    CHECK(output[0] - output[1] <= 2);
+}
+
 TEST_CASE("a creativity of zero picks the cheapest path", "[improv][line]")
 {
     const auto classes = classesOfCmaj7();

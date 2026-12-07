@@ -63,6 +63,9 @@ struct Rendered
     std::vector<arpe::AuditNote> notes;
     int repairs = 0;
     int rests = 0;
+    std::array<int, arpe::kWrongNoteKinds> repairsByFailure{};
+    std::array<int, arpe::kWrongNoteKinds> restsByFailure{};
+    int lineFallbackRests = 0;
 };
 
 Rendered render(const arpe::AnalyzedProgression& source, ImprovStyle style, ImprovSafety safety, std::uint32_t seed,
@@ -85,6 +88,12 @@ Rendered render(const arpe::AnalyzedProgression& source, ImprovStyle style, Impr
         arpe::PhrasePlanner::plan(request, slot, plan);
         rendered.repairs += plan.repairs;
         rendered.rests += plan.restsInserted;
+        rendered.lineFallbackRests += plan.lineFallbackRests;
+        for (std::size_t failure = 0; failure < rendered.repairsByFailure.size(); ++failure)
+        {
+            rendered.repairsByFailure[failure] += plan.repairsByFailure[failure];
+            rendered.restsByFailure[failure] += plan.restsByFailure[failure];
+        }
         for (const auto& note : plan.notes)
             rendered.notes.push_back({note.ppq, note.length, note.note});
         bar = slot.nextStartBar;
@@ -188,6 +197,9 @@ TEST_CASE("strict audit corpus has no wrong notes", "[improv][wrongnote]")
     int notes = 0;
     int wrong = 0;
     int repairs = 0;
+    int repairTypes = 0;
+    int rests = 0;
+    int restTypes = 0;
     for (int style = 0; style < arpe::kImprovStyleCount; ++style)
         for (int root = 0; root < kRootCount; ++root)
             for (const bool minor : {false, true})
@@ -200,10 +212,91 @@ TEST_CASE("strict audit corpus has no wrong notes", "[improv][wrongnote]")
                     notes += report.total;
                     wrong += wrongTotal(report);
                     repairs += rendered.repairs;
+                    for (std::size_t failure = 0; failure < rendered.repairsByFailure.size(); ++failure)
+                    {
+                        repairTypes += rendered.repairsByFailure[failure];
+                        restTypes += rendered.restsByFailure[failure];
+                    }
+                    rests += rendered.rests;
                 }
     CHECK(wrong == 0);
     CHECK(notes > 0);
     CHECK(static_cast<double>(repairs) / notes <= kRepairRateLimit);
+    CHECK(repairTypes == repairs);
+    CHECK(restTypes == rests);
+}
+
+TEST_CASE("strict generation rests when the allowed-note intersection is empty", "[improv][wrongnote]")
+{
+    Source source{"Cmaj7"};
+    source.data->allowedLimit = 0;
+    arpe::PhraseRequest request;
+    request.source = source.data.get();
+    request.style = arpe::styleProfile(ImprovStyle::Bebop);
+    arpe::ImprovSettings settings;
+    settings.safety = ImprovSafety::Strict;
+    settings.low = 60;
+    settings.high = 72;
+    request.settings = arpe::resolveStyleDefaults(settings, request.style);
+    const auto slot = arpe::PhrasePlanner::slotAt(request.settings, 0);
+    arpe::PhrasePlan plan;
+    arpe::PhrasePlanner::plan(request, slot, plan);
+
+    int repairTypes = 0;
+    int restTypes = 0;
+    for (std::size_t failure = 0; failure < plan.repairsByFailure.size(); ++failure)
+    {
+        repairTypes += plan.repairsByFailure[failure];
+        restTypes += plan.restsByFailure[failure];
+    }
+    CHECK(plan.valid);
+    CHECK(plan.lineFallbackRests > 0);
+    CHECK(plan.notes.size() == 0);
+    CHECK(repairTypes == plan.repairs);
+    CHECK(restTypes == plan.restsInserted);
+    CHECK(plan.restsInserted > 0);
+}
+
+TEST_CASE("strict planning stays safe through dense changes in a narrow register", "[improv][wrongnote]")
+{
+    Source source{"Cmaj7 Dm7 Em7 Fmaj7 G7 Am7 Bm7b5 Cmaj7"};
+    for (auto& slot : source.data->progression.slots)
+        slot.lengthInBeats = 0.5f;
+    source.data->analysis = arpe::KeyAnalyzer::analyze(source.data->progression);
+
+    arpe::PhraseRequest request;
+    request.source = source.data.get();
+    request.style = arpe::styleProfile(ImprovStyle::Bebop);
+    arpe::ImprovSettings settings;
+    settings.phraseBars = 1;
+    settings.safety = ImprovSafety::Strict;
+    settings.low = 60;
+    settings.high = 64;
+    request.settings = arpe::resolveStyleDefaults(settings, request.style);
+    request.settings.phraseBars = 1;
+    request.settings.low = 60;
+    request.settings.high = 64;
+
+    std::vector<arpe::AuditNote> notes;
+    for (std::int64_t bar = 0; bar < 4;)
+    {
+        const auto slot = arpe::PhrasePlanner::slotAt(request.settings, bar);
+        arpe::PhrasePlan plan;
+        arpe::PhrasePlanner::plan(request, slot, plan);
+        for (const auto& note : plan.notes)
+            notes.push_back({note.ppq, note.length, note.note});
+        bar = slot.nextStartBar;
+    }
+
+    arpe::AuditSettings auditSettings;
+    auditSettings.style = ImprovStyle::Bebop;
+    auditSettings.level = ImprovSafety::Strict;
+    auditSettings.low = request.settings.low;
+    auditSettings.high = request.settings.high;
+    const auto report =
+        arpe::NoteAudit::run(notes.data(), notes.size(), *source.data, nullptr, 0, auditSettings);
+    CHECK(wrongTotal(report) == 0);
+    CHECK(report.total > 0);
 }
 
 TEST_CASE("random progressions with every chord quality stay safe", "[improv][wrongnote]")

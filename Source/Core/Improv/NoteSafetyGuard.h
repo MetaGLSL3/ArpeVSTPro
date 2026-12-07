@@ -56,20 +56,9 @@ struct SafetyStats
 {
     int repairs = 0;
     int restsInserted = 0;
+    std::array<int, kWrongNoteKinds> repairsByFailure{};
+    std::array<int, kWrongNoteKinds> restsByFailure{};
 };
-
-enum class WrongNote : std::uint8_t
-{
-    None,
-    OutsideChord,
-    Avoid,
-    AcrossChange,
-    Clash,
-    OutOfRange,
-    Chromatic
-};
-
-inline constexpr int kWrongNoteKinds = 6;
 
 class NoteSafetyGuard
 {

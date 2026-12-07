@@ -332,7 +332,7 @@ void NoteSafetyGuard::clipAtChange(const SafetyContext& context, PlannedNote& no
 SafetyStats NoteSafetyGuard::apply(const SafetyContext& context, PhrasePlan& plan) noexcept
 {
     SafetyStats stats;
-    if (context.safety == ImprovSafety::Free || context.source == nullptr)
+    if (context.safety == ImprovSafety::Free || context.source == nullptr || plan.notes.size() == 0)
         return stats;
     PlannedNote* notes = &plan.notes[0];
     for (int pass = 0; pass < kMaximumPasses; ++pass)
@@ -341,15 +341,19 @@ SafetyStats NoteSafetyGuard::apply(const SafetyContext& context, PhrasePlan& pla
         std::array<bool, kMaxPhraseNotes> remove{};
         for (std::size_t index = 0; index < plan.notes.size(); ++index)
         {
-            if (classify(context, notes, plan.notes.size(), index) == WrongNote::None)
+            const WrongNote failure = classify(context, notes, plan.notes.size(), index);
+            if (failure == WrongNote::None)
                 continue;
             changed = true;
             ++stats.repairs;
+            const std::size_t failureIndex = static_cast<std::size_t>(failure) - 1;
+            ++stats.repairsByFailure[failureIndex];
             if (shorten(context, notes, plan.notes.size(), index) ||
                 movePitch(context, notes, plan.notes.size(), index))
                 continue;
             remove[index] = true;
             ++stats.restsInserted;
+            ++stats.restsByFailure[failureIndex];
             notes[index].length = 0.0f;
             notes[index].note = static_cast<std::uint8_t>(std::clamp(static_cast<int>(notes[index].note), 0, 127));
         }

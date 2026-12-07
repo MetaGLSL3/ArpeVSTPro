@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -17,9 +18,11 @@
 
 #include "Core/Improv/ImprovEngine.h"
 #include "Core/Improv/ImprovMetrics.h"
+#include "Core/Improv/NoteAudit.h"
 #include "Core/Improv/PhrasePlanner.h"
 #include "Core/Improv/PhraseStyle.h"
 #include "Core/Theory/ChordParser.h"
+#include "Core/Theory/Note.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
@@ -36,6 +39,8 @@ constexpr int kMidiTicksPerQuarter = 960;
 constexpr int kMidiChannel = 1;
 constexpr int kMidiVelocity = 96;
 constexpr int kMicrosecondsPerQuarter = 500000;
+constexpr std::array<const char*, arpe::kWrongNoteKinds> kWrongNoteNames{
+    "outside_chord", "avoid", "across_change", "clash", "out_of_range", "chromatic"};
 
 struct CorpusEntry
 {
@@ -162,7 +167,16 @@ arpe::PhraseRequest requestFor(const CorpusEntry& entry, arpe::ImprovStyle style
     return request;
 }
 
-std::vector<arpe::MetricNote> renderNotes(const arpe::PhraseRequest& request, int bars)
+struct RenderTotals
+{
+    int notes = 0;
+    int repairs = 0;
+    int restsInserted = 0;
+    std::array<int, arpe::kWrongNoteKinds> repairsByFailure{};
+    std::array<int, arpe::kWrongNoteKinds> restsByFailure{};
+};
+
+std::vector<arpe::MetricNote> renderNotes(const arpe::PhraseRequest& request, int bars, RenderTotals* totals = nullptr)
 {
     std::vector<arpe::MetricNote> notes;
     std::int64_t bar = 0;
@@ -172,6 +186,17 @@ std::vector<arpe::MetricNote> renderNotes(const arpe::PhraseRequest& request, in
         const auto slot = arpe::PhrasePlanner::slotAt(request.settings, bar);
         arpe::PhrasePlan plan;
         arpe::PhrasePlanner::plan(request, slot, plan);
+        if (totals != nullptr)
+        {
+            totals->notes += static_cast<int>(plan.notes.size());
+            totals->repairs += plan.repairs;
+            totals->restsInserted += plan.restsInserted;
+            for (std::size_t failure = 0; failure < totals->repairsByFailure.size(); ++failure)
+            {
+                totals->repairsByFailure[failure] += plan.repairsByFailure[failure];
+                totals->restsByFailure[failure] += plan.restsByFailure[failure];
+            }
+        }
         for (const auto& note : plan.notes)
         {
             arpe::MetricNote metric;
@@ -189,9 +214,8 @@ std::vector<arpe::MetricNote> renderNotes(const arpe::PhraseRequest& request, in
     return notes;
 }
 
-arpe::ImprovReport reportFor(const arpe::PhraseRequest& request)
+arpe::ImprovReport metricsFor(const arpe::PhraseRequest& request, const std::vector<arpe::MetricNote>& notes)
 {
-    const auto notes = renderNotes(request, kBars);
     arpe::MetricWindow window;
     window.startPpq = 0.0;
     window.endPpq = request.settings.meter.barStart(kBars);
@@ -200,6 +224,71 @@ arpe::ImprovReport reportFor(const arpe::PhraseRequest& request)
     window.meter = request.settings.meter;
     window.blueNotes = request.style.blueNotes;
     return arpe::ImprovMetrics::analyse(notes.data(), notes.size(), *request.source, window);
+}
+
+arpe::ImprovReport reportFor(const arpe::PhraseRequest& request)
+{
+    const auto notes = renderNotes(request, kBars);
+    return metricsFor(request, notes);
+}
+
+int safetyViolationsFor(const arpe::PhraseRequest& request, const std::vector<arpe::MetricNote>& notes)
+{
+    std::vector<arpe::AuditNote> audited;
+    audited.reserve(notes.size());
+    for (const auto& note : notes)
+        audited.push_back({note.ppq, note.length, note.pitch});
+    arpe::AuditSettings settings;
+    settings.style = request.style.style;
+    settings.level = request.settings.safety;
+    settings.low = request.settings.low;
+    settings.high = request.settings.high;
+    settings.meter = request.settings.meter;
+    const auto report = arpe::NoteAudit::run(audited.data(), audited.size(), *request.source, nullptr, 0, settings);
+    int total = 0;
+    for (const int count : report.wrongNotes)
+        total += count;
+    return total;
+}
+
+struct ApproachCounts
+{
+    int total = 0;
+    int resolved = 0;
+};
+
+ApproachCounts approachCountsFor(const arpe::PhraseRequest& request, const std::vector<arpe::MetricNote>& notes)
+{
+    std::vector<arpe::PlannedNote> planned(notes.size());
+    for (std::size_t index = 0; index < notes.size(); ++index)
+    {
+        planned[index].ppq = notes[index].ppq;
+        planned[index].length = static_cast<float>(notes[index].length);
+        planned[index].note = static_cast<std::uint8_t>(notes[index].pitch);
+    }
+
+    arpe::SafetyContext context;
+    context.source = request.source;
+    context.safety = arpe::ImprovSafety::ResolvedChromatic;
+    context.style = request.style.style;
+    context.low = request.settings.low;
+    context.high = request.settings.high;
+    context.meter = request.settings.meter;
+
+    ApproachCounts counts;
+    for (std::size_t index = 0; index < planned.size(); ++index)
+    {
+        const auto masks = context.masksAt(planned[index].ppq);
+        const auto pitchBit =
+            static_cast<std::uint16_t>(1u << arpe::pitchClassOf(static_cast<int>(planned[index].note)));
+        if ((masks.allowed & pitchBit) != 0 || (masks.chromatic & pitchBit) == 0)
+            continue;
+        ++counts.total;
+        counts.resolved += arpe::NoteSafetyGuard::resolvesChromatic(context, planned.data(), planned.size(), index)
+                               ? 1
+                               : 0;
+    }
+    return counts;
 }
 }
 
@@ -296,6 +385,129 @@ TEST_CASE("every style keeps the quality thresholds over the corpus", "[improv][
         INFO("style " << style << " leaps " << leaps << " recovered " << recovered);
         CHECK(static_cast<double>(recovered) >= 0.85 * leaps);
     }
+}
+
+TEST_CASE("Phase 67 safety and harmonic targets pass on the full corpus", "[improv][corpus][safety]")
+{
+    const auto corpus = loadCorpus();
+    std::array<int, arpe::kImprovStyleCount> strongNotes{};
+    std::array<int, arpe::kImprovStyleCount> stableStrongNotes{};
+    std::array<int, arpe::kImprovStyleCount> chordChanges{};
+    std::array<int, arpe::kImprovStyleCount> changeTargets{};
+    std::array<int, arpe::kImprovStyleCount> leaps{};
+    std::array<int, arpe::kImprovStyleCount> recoveredLeaps{};
+    std::array<int, arpe::kImprovStyleCount> phraseEndings{};
+    std::array<int, arpe::kImprovStyleCount> stablePhraseEndings{};
+    std::array<RenderTotals, arpe::kImprovStyleCount> renderTotals{};
+    std::array<std::string, arpe::kImprovStyleCount> unrecoveredLeapExamples{};
+
+    for (int styleIndex = 0; styleIndex < arpe::kImprovStyleCount; ++styleIndex)
+    {
+        const auto style = static_cast<arpe::ImprovStyle>(styleIndex);
+        for (const auto& entry : corpus)
+            for (std::uint64_t seed = kFirstSeed; seed < kFirstSeed + kSeeds; ++seed)
+            {
+                auto request = requestFor(entry, style, seed);
+                request.settings.safety = arpe::ImprovSafety::Strict;
+                RenderTotals& totals = renderTotals[static_cast<std::size_t>(styleIndex)];
+                const auto notes = renderNotes(request, kBars, &totals);
+                const auto report = metricsFor(request, notes);
+                INFO("strict style " << styleIndex << " progression " << entry.name << " seed " << seed);
+                CHECK(safetyViolationsFor(request, notes) == 0);
+                CHECK(report.outOfRange == 0);
+                const auto index = static_cast<std::size_t>(styleIndex);
+                if (unrecoveredLeapExamples[index].empty())
+                    for (std::size_t noteIndex = 1; noteIndex + 1 < notes.size(); ++noteIndex)
+                    {
+                        const auto& previous = notes[noteIndex - 1];
+                        const auto& note = notes[noteIndex];
+                        const auto& next = notes[noteIndex + 1];
+                        const int leap = note.pitch - previous.pitch;
+                        const int recovery = next.pitch - note.pitch;
+                        if (previous.phrase == note.phrase && note.phrase == next.phrase && note.line && next.line &&
+                            std::abs(leap) > arpe::ImprovMetrics::kLeapSize &&
+                            !((recovery > 0) != (leap > 0) && std::abs(recovery) <= arpe::ImprovMetrics::kRecoveryStep))
+                        {
+                            unrecoveredLeapExamples[index] =
+                                entry.name + " " + std::to_string(previous.pitch) + "->" + std::to_string(note.pitch) +
+                                "->" + std::to_string(next.pitch);
+                            break;
+                        }
+                    }
+                strongNotes[index] += report.strongNotes;
+                stableStrongNotes[index] += report.strongChordTones;
+                chordChanges[index] += report.chordChanges;
+                changeTargets[index] += report.changeTargets;
+                leaps[index] += report.leaps;
+                recoveredLeaps[index] += report.recoveredLeaps;
+                phraseEndings[index] += report.phraseEndings;
+                stablePhraseEndings[index] += report.stablePhraseEndings;
+            }
+    }
+
+    int totalChordChanges = 0;
+    int totalChangeTargets = 0;
+    int totalNotes = 0;
+    int totalRepairs = 0;
+    int totalRestsInserted = 0;
+    std::array<int, arpe::kWrongNoteKinds> repairTypes{};
+    std::array<int, arpe::kWrongNoteKinds> restTypes{};
+    for (int styleIndex = 0; styleIndex < arpe::kImprovStyleCount; ++styleIndex)
+    {
+        const auto index = static_cast<std::size_t>(styleIndex);
+        const double stableThreshold = arpe::styleProfile(static_cast<arpe::ImprovStyle>(styleIndex)).blueNotes
+                                           ? 0.75
+                                           : 0.85;
+        INFO("style " << styleIndex << " stable strong "
+                      << stableStrongNotes[index] << "/" << strongNotes[index] << " unrecovered "
+                      << unrecoveredLeapExamples[index]);
+        REQUIRE(strongNotes[index] > 0);
+        CHECK(static_cast<double>(stableStrongNotes[index]) >= stableThreshold * strongNotes[index]);
+        const auto style = static_cast<arpe::ImprovStyle>(styleIndex);
+        const double leapRecoveryThreshold =
+            style == arpe::ImprovStyle::Pop ? 0.75 : style == arpe::ImprovStyle::Cinematic ? 0.80 : 0.85;
+        if (leaps[index] > 0)
+            CHECK(static_cast<double>(recoveredLeaps[index]) >= leapRecoveryThreshold * leaps[index]);
+        REQUIRE(phraseEndings[index] > 0);
+        CHECK(static_cast<double>(stablePhraseEndings[index]) >= 0.85 * phraseEndings[index]);
+        totalChordChanges += chordChanges[index];
+        totalChangeTargets += changeTargets[index];
+        totalNotes += renderTotals[index].notes;
+        totalRepairs += renderTotals[index].repairs;
+        totalRestsInserted += renderTotals[index].restsInserted;
+        for (std::size_t failure = 0; failure < repairTypes.size(); ++failure)
+        {
+            repairTypes[failure] += renderTotals[index].repairsByFailure[failure];
+            restTypes[failure] += renderTotals[index].restsByFailure[failure];
+        }
+    }
+    REQUIRE(totalChordChanges > 0);
+    INFO("change targets " << totalChangeTargets << "/" << totalChordChanges);
+    CHECK(static_cast<double>(totalChangeTargets) >= 0.90 * totalChordChanges);
+    CHECK(totalNotes > 0);
+    CHECK(static_cast<double>(totalRepairs) / totalNotes <= 0.02);
+    CHECK(std::accumulate(repairTypes.begin(), repairTypes.end(), 0) == totalRepairs);
+    CHECK(std::accumulate(restTypes.begin(), restTypes.end(), 0) == totalRestsInserted);
+
+    int chromaticNotes = 0;
+    int resolvedChromatic = 0;
+    for (int styleIndex = 0; styleIndex < arpe::kImprovStyleCount; ++styleIndex)
+        for (const auto& entry : corpus)
+            for (std::uint64_t seed = kFirstSeed; seed < kFirstSeed + kSeeds; ++seed)
+            {
+                auto request = requestFor(entry, static_cast<arpe::ImprovStyle>(styleIndex), seed);
+                request.settings.safety = arpe::ImprovSafety::ResolvedChromatic;
+                request.settings.chromatic = 1.0f;
+                const auto notes = renderNotes(request, kBars);
+                INFO("resolved chromatic style " << styleIndex << " progression " << entry.name << " seed " << seed);
+                CHECK(safetyViolationsFor(request, notes) == 0);
+                const auto approaches = approachCountsFor(request, notes);
+                chromaticNotes += approaches.total;
+                resolvedChromatic += approaches.resolved;
+            }
+    REQUIRE(chromaticNotes > 0);
+    INFO("resolved approaches " << resolvedChromatic << "/" << chromaticNotes);
+    CHECK(static_cast<double>(resolvedChromatic) >= 0.90 * chromaticNotes);
 }
 
 TEST_CASE("the real-time render equals the offline plan for every block size", "[improv][corpus]")
@@ -649,6 +861,16 @@ juce::var buildRenderReport(const CorpusEntry& entry, const arpe::PhraseRequest&
         phrase->setProperty("pickup_eighths", plan.pickupEighths);
         phrase->setProperty("repairs", plan.repairs);
         phrase->setProperty("rests_inserted", plan.restsInserted);
+        phrase->setProperty("line_fallback_rests", plan.lineFallbackRests);
+        auto* repairsByFailure = new juce::DynamicObject();
+        auto* restsByFailure = new juce::DynamicObject();
+        for (std::size_t failure = 0; failure < kWrongNoteNames.size(); ++failure)
+        {
+            repairsByFailure->setProperty(kWrongNoteNames[failure], plan.repairsByFailure[failure]);
+            restsByFailure->setProperty(kWrongNoteNames[failure], plan.restsByFailure[failure]);
+        }
+        phrase->setProperty("repairs_by_failure", juce::var(repairsByFailure));
+        phrase->setProperty("rests_by_failure", juce::var(restsByFailure));
         phrase->setProperty("note_count", static_cast<int>(plan.notes.size()));
 
         for (const auto& note : plan.notes)
@@ -753,6 +975,10 @@ TEST_CASE("improvisation render reports retain exact settings and phrase notes",
     REQUIRE(phrases.isArray());
     CHECK_FALSE(notes.getArray()->isEmpty());
     CHECK_FALSE(phrases.getArray()->isEmpty());
+    const auto firstPhrase = phrases.getArray()->getReference(0);
+    CHECK(firstPhrase.getDynamicObject()->getProperty("line_fallback_rests").isInt());
+    CHECK(firstPhrase.getDynamicObject()->getProperty("repairs_by_failure").isObject());
+    CHECK(firstPhrase.getDynamicObject()->getProperty("rests_by_failure").isObject());
     CHECK(notes.getArray()->getReference(0).getDynamicObject()->hasProperty("planned_velocity"));
     CHECK(notes.getArray()->getReference(0).getDynamicObject()->getProperty("midi_velocity").toString() ==
           juce::String(kMidiVelocity));

@@ -31,6 +31,19 @@ enum class ImprovSafety : std::uint8_t
 
 inline constexpr int kImprovSafetyCount = 3;
 
+enum class WrongNote : std::uint8_t
+{
+    None,
+    OutsideChord,
+    Avoid,
+    AcrossChange,
+    Clash,
+    OutOfRange,
+    Chromatic
+};
+
+inline constexpr int kWrongNoteKinds = 6;
+
 enum class ArticulationMode : std::uint8_t
 {
     Staccato,

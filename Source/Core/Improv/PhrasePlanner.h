@@ -6,6 +6,7 @@
 
 #include "Core/FixedVector.h"
 #include "Core/Improv/HarmonicContext.h"
+#include "Core/Improv/ImprovTypes.h"
 #include "Core/Improv/PhraseStyle.h"
 #include "Core/Improv/ImprovSettings.h"
 #include "Core/Song/SongTypes.h"
@@ -84,6 +85,9 @@ struct PhrasePlan
     int pickupEighths = 0;
     int repairs = 0;
     int restsInserted = 0;
+    int lineFallbackRests = 0;
+    std::array<int, kWrongNoteKinds> repairsByFailure{};
+    std::array<int, kWrongNoteKinds> restsByFailure{};
     bool valid = false;
 };
 
