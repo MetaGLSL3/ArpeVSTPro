@@ -1,6 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+
 #include "Core/Improv/PhraseStyle.h"
+#include "Core/Theory/ChordScaleSelector.h"
 #include "ImprovCorpus.h"
 
 namespace
@@ -12,6 +18,85 @@ constexpr double kEpsilon = 1.0e-9;
 double share(int part, int whole)
 {
     return whole == 0 ? 0.0 : static_cast<double>(part) / whole;
+}
+
+struct StyleFeatures
+{
+    std::array<int, arpe::kContourCount> contours{};
+    int notes = 0;
+    int bars = 0;
+    int strongNotes = 0;
+    int stableStrongNotes = 0;
+    int offbeatNotes = 0;
+    int ghosts = 0;
+    int lineIntervals = 0;
+    int chromaticNotes = 0;
+    int phrases = 0;
+    double length = 0.0;
+    double velocity = 0.0;
+    double interval = 0.0;
+    double range = 0.0;
+};
+
+StyleFeatures featuresFor(ImprovStyle style)
+{
+    constexpr int kBars = 32;
+    constexpr std::uint64_t kSeeds = 32;
+    StyleFeatures features;
+    for (const auto& text : arpetest::corpusProgressions())
+    {
+        const arpetest::Package package{text};
+        auto request = package.request(style);
+        request.settings = arpe::resolveStyleDefaults(request.settings, request.style);
+        for (std::uint64_t seed = 1; seed <= kSeeds; ++seed)
+        {
+            request.settings.seed = seed;
+            features.bars += kBars;
+            for (const auto& plan : arpetest::planBars(request, kBars))
+            {
+                int phraseLow = 127;
+                int phraseHigh = 0;
+                ++features.phrases;
+                ++features.contours[static_cast<std::size_t>(plan.contour)];
+                for (std::size_t index = 0; index < plan.notes.size(); ++index)
+                {
+                    const auto& note = plan.notes[index];
+                    const auto classes = package.classesAt(note.ppq, style == ImprovStyle::Blues);
+                    const auto noteClass = arpe::ChordScaleSelector::classOf(classes, note.note);
+                    ++features.notes;
+                    features.length += note.length;
+                    features.velocity += note.velocity;
+                    features.ghosts += note.ghost ? 1 : 0;
+                    features.chromaticNotes += noteClass == arpe::NoteClass::Chromatic ? 1 : 0;
+                    features.offbeatNotes +=
+                        request.settings.meter.metricWeight(note.ppq) < arpe::Meter::kBeatWeight - kEpsilon ? 1 : 0;
+                    if (request.settings.meter.metricWeight(note.ppq) >= arpe::Meter::kBeatWeight - kEpsilon)
+                    {
+                        ++features.strongNotes;
+                        features.stableStrongNotes +=
+                            noteClass == arpe::NoteClass::ChordTone || noteClass == arpe::NoteClass::GuideTone ? 1 : 0;
+                    }
+                    phraseLow = std::min<int>(phraseLow, note.note);
+                    phraseHigh = std::max<int>(phraseHigh, note.note);
+
+                    if (index == 0 || !note.line || !plan.notes[index - 1].line)
+                        continue;
+                    const int move = static_cast<int>(note.note) - plan.notes[index - 1].note;
+                    ++features.lineIntervals;
+                    features.interval += std::abs(move);
+                }
+                if (plan.notes.size() > 0)
+                    features.range += phraseHigh - phraseLow;
+            }
+        }
+    }
+    return features;
+}
+
+double rangeOf(const std::array<double, arpe::kImprovStyleCount>& values)
+{
+    const auto [minimum, maximum] = std::minmax_element(values.begin(), values.end());
+    return *maximum - *minimum;
 }
 }
 
@@ -102,11 +187,82 @@ TEST_CASE("every style keeps the global line quality", "[improv][style]")
     }
 }
 
+TEST_CASE("all styles differ measurably in rhythm, melody and expression", "[improv][style][quality]")
+{
+    std::array<StyleFeatures, arpe::kImprovStyleCount> features{};
+    std::array<double, arpe::kImprovStyleCount> notesPerBar{};
+    std::array<double, arpe::kImprovStyleCount> offbeatShare{};
+    std::array<double, arpe::kImprovStyleCount> intervalSize{};
+    std::array<double, arpe::kImprovStyleCount> meanPhraseRange{};
+    std::array<double, arpe::kImprovStyleCount> meanLength{};
+    std::array<double, arpe::kImprovStyleCount> meanVelocity{};
+    std::array<double, arpe::kImprovStyleCount> ghostShare{};
+    std::array<double, arpe::kImprovStyleCount> chromaticShare{};
+
+    for (int index = 0; index < arpe::kImprovStyleCount; ++index)
+    {
+        const auto style = static_cast<ImprovStyle>(index);
+        features[static_cast<std::size_t>(index)] = featuresFor(style);
+        const auto& current = features[static_cast<std::size_t>(index)];
+        INFO("style " << index << " notes/bar " << share(current.notes, current.bars) << " offbeat "
+                      << share(current.offbeatNotes, current.notes) << " interval "
+                      << (current.lineIntervals > 0 ? current.interval / current.lineIntervals : 0.0)
+                      << " length " << (current.notes > 0 ? current.length / current.notes : 0.0)
+                      << " ghosts " << share(current.ghosts, current.notes));
+        REQUIRE(current.notes > 100);
+        REQUIRE(current.strongNotes > 0);
+        CHECK(share(current.stableStrongNotes, current.strongNotes) >= 0.75);
+        notesPerBar[static_cast<std::size_t>(index)] = share(current.notes, current.bars);
+        offbeatShare[static_cast<std::size_t>(index)] = share(current.offbeatNotes, current.notes);
+        intervalSize[static_cast<std::size_t>(index)] =
+            current.lineIntervals > 0 ? current.interval / current.lineIntervals : 0.0;
+        meanPhraseRange[static_cast<std::size_t>(index)] =
+            current.phrases > 0 ? current.range / current.phrases : 0.0;
+        meanLength[static_cast<std::size_t>(index)] =
+            current.notes > 0 ? current.length / current.notes : 0.0;
+        meanVelocity[static_cast<std::size_t>(index)] =
+            current.notes > 0 ? current.velocity / current.notes : 0.0;
+        ghostShare[static_cast<std::size_t>(index)] = share(current.ghosts, current.notes);
+        chromaticShare[static_cast<std::size_t>(index)] = share(current.chromaticNotes, current.notes);
+
+        const auto profile = arpe::styleProfile(style);
+        double totalContourWeight = 0.0;
+        for (const float weight : profile.contourWeights)
+            totalContourWeight += std::max(weight, 0.0f);
+        REQUIRE(totalContourWeight > 0.0);
+        for (int contour = 0; contour < arpe::kContourCount; ++contour)
+        {
+            const double expected =
+                std::max(profile.contourWeights[static_cast<std::size_t>(contour)], 0.0f) / totalContourWeight;
+            const double observed =
+                share(current.contours[static_cast<std::size_t>(contour)], current.phrases);
+            INFO("contour " << contour << " expected " << expected << " observed " << observed);
+            CHECK(std::abs(expected - observed) < 0.06);
+        }
+    }
+
+    const int rhythmFamilies =
+        (rangeOf(notesPerBar) >= 0.5 ? 1 : 0) + (rangeOf(offbeatShare) >= 0.05 ? 1 : 0);
+    const int melodicFamilies =
+        (rangeOf(intervalSize) >= 0.25 ? 1 : 0) + (rangeOf(meanPhraseRange) >= 1.0 ? 1 : 0);
+    const int expressionFamilies =
+        (rangeOf(meanLength) >= 0.1 ? 1 : 0) + (rangeOf(meanVelocity) >= 3.0 ? 1 : 0) +
+        (rangeOf(ghostShare) >= 0.05 ? 1 : 0);
+    const int ornamentFamilies = rangeOf(chromaticShare) >= 0.05 ? 1 : 0;
+    INFO("family spreads: rhythm " << rhythmFamilies << " melody " << melodicFamilies << " expression "
+                                   << expressionFamilies << " ornament " << ornamentFamilies);
+    CHECK(rhythmFamilies >= 2);
+    CHECK(melodicFamilies >= 1);
+    CHECK(expressionFamilies >= 1);
+    CHECK(ornamentFamilies == 1);
+}
+
 namespace
 {
 struct IntervalCounts
 {
     int intervals = 0;
+    int repeated = 0;
     int fourths = 0;
     int octaves = 0;
     int notes = 0;
@@ -134,6 +290,7 @@ IntervalCounts countIntervals(const arpe::PhraseRequest& base)
                         continue;
                     const int size = std::abs(static_cast<int>(note.note) - plan.notes[index - 1].note);
                     ++counts.intervals;
+                    counts.repeated += size == 0 ? 1 : 0;
                     counts.fourths += size == 5 ? 1 : 0;
                     counts.octaves += size == 12 ? 1 : 0;
                 }
@@ -183,6 +340,18 @@ TEST_CASE("lo-fi lines favour ninths", "[improv][style]")
     INFO("lo-fi " << loFi.ninths << "/" << loFi.notes << " plain " << plain.ninths << "/" << plain.notes);
     REQUIRE(loFi.notes > 200);
     CHECK(share(loFi.ninths, loFi.notes) >= 1.3 * share(plain.ninths, plain.notes));
+}
+
+TEST_CASE("repeated-note styles repeat more when their profile enables it", "[improv][style]")
+{
+    auto request = styleRequest(ImprovStyle::Funk);
+    const auto profile = countIntervals(request);
+    request.style.repeatedNotes = false;
+    const auto withoutRepeats = countIntervals(request);
+    REQUIRE(profile.intervals > 100);
+    INFO("profile " << share(profile.repeated, profile.intervals) << " without "
+                    << share(withoutRepeats.repeated, withoutRepeats.intervals));
+    CHECK(share(profile.repeated, profile.intervals) > share(withoutRepeats.repeated, withoutRepeats.intervals));
 }
 
 TEST_CASE("style defaults fill swing, feel and phrase length", "[improv][style]")
