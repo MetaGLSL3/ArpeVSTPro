@@ -89,12 +89,14 @@ NoteKey keyOf(const PlannedNote& note)
     return {note.ppq, note.note, note.velocity, note.length};
 }
 
-std::vector<PlannedNote> runStraight(const PhraseRequest& request, double fromPpq, double toPpq)
+std::vector<PlannedNote> runStraight(const PhraseRequest& request, double fromPpq, double toPpq,
+                                     double blockBeats = kBlockBeats)
 {
     PhrasePlanner planner;
     std::vector<PlannedNote> notes;
-    for (double ppq = fromPpq; ppq < toPpq; ppq += kBlockBeats)
-        planner.generate(request, ppq, ppq + kBlockBeats, [&](const PlannedNote& note) { notes.push_back(note); });
+    for (double ppq = fromPpq; ppq < toPpq; ppq += blockBeats)
+        planner.generate(request, ppq, std::min(ppq + blockBeats, toPpq),
+                         [&](const PlannedNote& note) { notes.push_back(note); });
     return notes;
 }
 }
@@ -162,7 +164,8 @@ TEST_CASE("phrase lengths are clamped between one and eight bars", "[improv][phr
 TEST_CASE("phrase boundaries are identical after locating to random positions", "[improv][phrase]")
 {
     const Package package{kSevenths};
-    const auto request = package.request();
+    auto request = package.request();
+    request.arcPlanning = true;
     constexpr double kBarBeats = 4.0;
     constexpr double kStraightBars = 700;
 
@@ -448,7 +451,8 @@ TEST_CASE("target next chord approaches the target by a semitone", "[improv][phr
 TEST_CASE("planning is a pure function of the request", "[improv][phrase]")
 {
     const Package package{kSevenths};
-    const auto request = package.request();
+    auto request = package.request();
+    request.arcPlanning = true;
     const PhraseSlot slot = PhrasePlanner::slotAt(request.settings, 40);
     PhrasePlan first;
     PhrasePlan second;
@@ -502,21 +506,27 @@ TEST_CASE("phrase slots carry deterministic arc goals and shape arrivals", "[imp
         bar = slot.nextStartBar;
     }
 
-    const PhrasePlan& resolve = plans[static_cast<std::size_t>(PhrasePlanner::kPhrasesPerArc - 2)];
-    const auto ending = arpe::ProgressionTimeline::at(package.data->progression, resolve.endPpq - kEpsilon);
-    arpe::HarmonicContext harmonic;
-    REQUIRE(arpe::HarmonicContextBuilder::build(
-        *package.data, nullptr, request.style.style, request.style.blueNotes, request.settings.meter,
-        resolve.endPpq - kEpsilon, request.soundingNotes, request.soundingCount, harmonic));
-    const arpe::Chord target = harmonic.cadenceApproach && harmonic.hasResolution
-                                   ? harmonic.resolution
-                                   : ending.end <= resolve.endPpq + kEpsilon && harmonic.hasNextChord
-                                         ? harmonic.next
-                                         : harmonic.current;
-    const auto finalNote = std::find_if(resolve.notes.begin(), resolve.notes.end(),
-                                        [](const PlannedNote& note) { return note.finalNote; });
-    REQUIRE(finalNote != resolve.notes.end());
-    CHECK((arpe::pitchClassMask(target) >> (finalNote->note % 12) & 1u) == 1u);
+    for (const PhrasePlan& phrase : plans)
+    {
+        const double arrivalPpq = phrase.endPpq - kEpsilon;
+        const auto ending = arpe::ProgressionTimeline::at(package.data->progression, arrivalPpq);
+        arpe::HarmonicContext harmonic;
+        REQUIRE(arpe::HarmonicContextBuilder::build(
+            *package.data, nullptr, request.style.style, request.style.blueNotes, request.settings.meter,
+            arrivalPpq, request.soundingNotes, request.soundingCount, harmonic));
+        const arpe::Chord target = harmonic.cadenceApproach && harmonic.hasResolution
+                                       ? harmonic.resolution
+                                       : ending.end <= phrase.endPpq + kEpsilon && harmonic.hasNextChord
+                                             ? harmonic.next
+                                             : harmonic.current;
+        const auto finalNote = std::find_if(phrase.notes.begin(), phrase.notes.end(),
+                                            [](const PlannedNote& note) { return note.finalNote; });
+        REQUIRE(finalNote != phrase.notes.end());
+        INFO("phrase " << phrase.slot.index << " goal " << static_cast<int>(phrase.arc.goal)
+                       << " ending " << phrase.endPpq << " pitch " << static_cast<int>(finalNote->note)
+                       << " target " << static_cast<int>(target.root));
+        CHECK((arpe::pitchClassMask(target) >> (finalNote->note % 12) & 1u) == 1u);
+    }
 
     const PhrasePlan& leaveSpace = plans.back();
     REQUIRE(leaveSpace.notes.size() > 0);
@@ -531,32 +541,62 @@ TEST_CASE("phrase slots carry deterministic arc goals and shape arrivals", "[imp
         CHECK(repeated.notes[index] == plans[3].notes[index]);
 
     arpe::SongPlan song;
-    song.totalBars = 3;
-    song.targetBars = 3;
+    song.totalBars = 6;
+    song.targetBars = 6;
     song.end = arpe::SongEnd::Stop;
-    song.sections.push_back(
-        arpe::SongSection{arpe::SectionType::Intro, 1, 0, 0.2f, 0.3f, arpe::TransitionKind::Cadence, 0});
-    song.sections.push_back(
-        arpe::SongSection{arpe::SectionType::Chorus, 1, 0, 0.6f, 0.9f, arpe::TransitionKind::Cadence, 0});
-    song.sections.push_back(
-        arpe::SongSection{arpe::SectionType::Outro, 1, 0, 0.4f, 0.2f, arpe::TransitionKind::Cadence, 0});
+    constexpr std::array<arpe::SectionType, 6> sectionTypes{
+        arpe::SectionType::Intro, arpe::SectionType::Verse, arpe::SectionType::Chorus,
+        arpe::SectionType::Bridge, arpe::SectionType::Solo, arpe::SectionType::Outro};
+    constexpr std::array<float, 6> intensityStarts{0.15f, 0.35f, 0.55f, 0.3f, 0.7f, 0.4f};
+    constexpr std::array<float, 6> intensityEnds{0.2f, 0.5f, 0.9f, 0.55f, 0.95f, 0.1f};
+    for (std::size_t index = 0; index < sectionTypes.size(); ++index)
+        song.sections.push_back(arpe::SongSection{
+            sectionTypes[index], 1, 0, intensityStarts[index], intensityEnds[index],
+            arpe::TransitionKind::Cadence, 0});
     song.chords.push_back(arpe::SongChord{
-        arpe::Chord{0, 0, arpe::ChordQuality::Major7}, 0, 0.0f, 12.0f, 0,
+        arpe::Chord{0, 0, arpe::ChordQuality::Major7}, 0, 0.0f, 24.0f, 0,
         arpe::SongKey{0, arpe::SongMode::Major}, {}, arpe::ChordTransition::Repeat,
         static_cast<std::uint8_t>(arpe::ScaleType::Ionian)});
     arpe::SongConductor::index(song);
     auto songRequest = request;
     songRequest.songPlan = &song;
     PhrasePlan sectionPlan;
-    PhrasePlanner::plan(songRequest, PhraseSlot{3, 0, 3, 3}, sectionPlan);
+    PhrasePlanner::plan(songRequest, PhraseSlot{3, 0, 6, 6}, sectionPlan);
     REQUIRE(sectionPlan.valid);
-    for (const double arrival : {4.0, 8.0})
+    CHECK(sectionPlan.arc.hasSongSection);
+    CHECK(sectionPlan.arc.section == arpe::SectionType::Intro);
+    for (const double arrival : {4.0, 8.0, 12.0, 16.0, 20.0})
     {
         const auto targetNote = std::find_if(
             sectionPlan.notes.begin(), sectionPlan.notes.end(),
             [arrival](const PlannedNote& note) { return std::abs(note.ppq - arrival) < kEpsilon; });
         REQUIRE(targetNote != sectionPlan.notes.end());
         CHECK(targetNote->structural);
+        CHECK((arpe::pitchClassMask(song.chords[0].chord) >> (targetNote->note % 12) & 1u) == 1u);
+    }
+
+    PhrasePlan repeatedSection;
+    PhrasePlanner::plan(songRequest, sectionPlan.slot, repeatedSection);
+    CHECK(repeatedSection.arc == sectionPlan.arc);
+    REQUIRE(repeatedSection.notes.size() == sectionPlan.notes.size());
+    for (std::size_t index = 0; index < sectionPlan.notes.size(); ++index)
+        CHECK(repeatedSection.notes[index] == sectionPlan.notes[index]);
+
+    const auto fullBlocks = runStraight(songRequest, 0.0, 24.0, 1.0);
+    const auto shortBlocks = runStraight(songRequest, 0.0, 24.0, 0.25);
+    CHECK(shortBlocks == fullBlocks);
+
+    for (std::size_t barIndex = 0; barIndex < sectionTypes.size(); ++barIndex)
+    {
+        PhrasePlan formPlan;
+        const auto bar = static_cast<std::int64_t>(barIndex);
+        PhrasePlanner::plan(songRequest, PhraseSlot{bar, bar, bar + 1, 1}, formPlan);
+        REQUIRE(formPlan.valid);
+        CHECK(formPlan.arc.hasSongSection);
+        CHECK(formPlan.arc.section == sectionTypes[barIndex]);
+        CHECK(formPlan.arc.sectionIndex == static_cast<int>(barIndex));
+        CHECK(formPlan.arc.sectionIntensity == intensityStarts[barIndex]);
+        CHECK(formPlan.arc.sectionCadence);
     }
 }
 
@@ -564,6 +604,7 @@ TEST_CASE("the planner replans when the settings or the progression change", "[i
 {
     const Package package{kSevenths};
     auto request = package.request();
+    request.arcPlanning = true;
     PhrasePlanner planner;
     planner.generate(request, 0.0, 1.0, [](const PlannedNote&) {});
     const int first = planner.planCount();
@@ -573,6 +614,48 @@ TEST_CASE("the planner replans when the settings or the progression change", "[i
     request.settings.seed += 1;
     planner.generate(request, 2.0, 3.0, [](const PlannedNote&) {});
     CHECK(planner.planCount() == 1 + (planner.upcomingPlan().valid ? 1 : 0));
+
+    ++package.data->progression.revision;
+    planner.generate(request, 3.0, 4.0, [](const PlannedNote&) {});
+    CHECK(planner.planCount() == 1 + (planner.upcomingPlan().valid ? 1 : 0));
+
+    request.arcPlanning = false;
+    planner.generate(request, 4.0, 5.0, [](const PlannedNote&) {});
+    CHECK(planner.planCount() == 1 + (planner.upcomingPlan().valid ? 1 : 0));
+
+    arpe::SongPlan song;
+    song.totalBars = 8;
+    song.targetBars = 8;
+    song.sections.push_back(
+        arpe::SongSection{arpe::SectionType::Verse, 8, 0, 0.4f, 0.6f, arpe::TransitionKind::Cadence, 0});
+    song.chords.push_back(arpe::SongChord{
+        arpe::Chord{0, 0, arpe::ChordQuality::Major7}, 0, 0.0f, 32.0f, 0,
+        arpe::SongKey{0, arpe::SongMode::Major}, {}, arpe::ChordTransition::Repeat,
+        static_cast<std::uint8_t>(arpe::ScaleType::Ionian)});
+    arpe::SongConductor::index(song);
+    request.arcPlanning = true;
+    request.songPlan = &song;
+    request.songRevision = 1;
+    planner.generate(request, 8.0, 9.0, [](const PlannedNote&) {});
+    REQUIRE(planner.currentPlan().arc.hasSongSection);
+
+    song.sections[0].intensityStart = 0.9f;
+    request.songRevision = 2;
+    planner.generate(request, 9.0, 10.0, [](const PlannedNote&) {});
+    REQUIRE(planner.currentPlan().arc.hasSongSection);
+    CHECK(planner.currentPlan().arc.sectionIntensity == 0.9f);
+
+    arpe::SongPlan replacementSong = song;
+    replacementSong.sections[0].type = arpe::SectionType::Chorus;
+    request.songPlan = &replacementSong;
+    planner.generate(request, 10.0, 11.0, [](const PlannedNote&) {});
+    REQUIRE(planner.currentPlan().arc.hasSongSection);
+    CHECK(planner.currentPlan().arc.section == arpe::SectionType::Chorus);
+
+    request.songPlan = nullptr;
+    request.songRevision = 0;
+    planner.generate(request, 11.0, 12.0, [](const PlannedNote&) {});
+    CHECK_FALSE(planner.currentPlan().arc.hasSongSection);
 }
 
 TEST_CASE("an eight bar phrase is planned in under 200 microseconds", "[improv][phrase][benchmark]")
@@ -582,6 +665,20 @@ TEST_CASE("an eight bar phrase is planned in under 200 microseconds", "[improv][
     request.settings.phraseBars = 8;
     request.settings.density = 0.7f;
     request.settings.rest = 0.1f;
+    request.arcPlanning = true;
+
+    arpe::SongPlan song;
+    song.totalBars = 32;
+    song.targetBars = 32;
+    song.end = arpe::SongEnd::Stop;
+    song.sections.push_back(
+        arpe::SongSection{arpe::SectionType::Verse, 32, 0, 0.35f, 0.75f, arpe::TransitionKind::Cadence, 0});
+    song.chords.push_back(arpe::SongChord{
+        arpe::Chord{0, 0, arpe::ChordQuality::Major7}, 0, 0.0f, 128.0f, 0,
+        arpe::SongKey{0, arpe::SongMode::Major}, {}, arpe::ChordTransition::Repeat,
+        static_cast<std::uint8_t>(arpe::ScaleType::Ionian)});
+    arpe::SongConductor::index(song);
+    request.songPlan = &song;
 
     PhraseSlot slot = PhrasePlanner::slotAt(request.settings, 0);
     for (std::int64_t bar = 0; bar < PhrasePlanner::kFrameBars && slot.lengthBars < 8;)
@@ -610,6 +707,7 @@ TEST_CASE("an unlocked seed gives each progression cycle its own phrases", "[imp
     const Package package{"Dm7 G7 Cmaj7 Cmaj7"};
     auto request = package.request();
     request.settings.phraseBars = 4;
+    request.arcPlanning = true;
     const auto pitchesAt = [&](const arpe::PhraseRequest& phrase, std::int64_t bar) {
         arpe::PhrasePlan plan;
         arpe::PhrasePlanner::plan(phrase, arpe::PhrasePlanner::slotAt(phrase.settings, bar), plan);

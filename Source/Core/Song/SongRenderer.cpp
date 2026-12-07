@@ -284,6 +284,7 @@ void SongRenderer::planImprov(const BarFrame& frame, BarEvents& output) const no
 
     PhraseRequest request;
     request.source = &local;
+    request.songPlan = &frame.plan;
     request.arcPlanning = true;
     request.settings = settings;
     request.style = styleProfile(settings.style);

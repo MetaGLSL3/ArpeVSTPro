@@ -70,6 +70,8 @@ constexpr std::array<float, PhrasePlanner::kPhrasesPerArc> kArcDensity{
     0.85f, 1.0f, 1.15f, 0.9f, 0.75f, 0.5f};
 constexpr std::array<float, PhrasePlanner::kPhrasesPerArc> kArcTension{
     0.55f, 0.72f, 0.9f, 0.58f, 0.3f, 0.2f};
+constexpr std::array<float, kSectionTypeCount> kSectionDensityScales{
+    0.8f, 0.9f, 1.0f, 1.08f, 0.95f, 1.12f, 0.72f, 0.78f};
 constexpr std::array<std::array<float, kContourCount>, PhrasePlanner::kPhrasesPerArc> kGoalContourMultipliers{{
     {1.0f, 0.8f, 0.8f, 0.8f, 0.8f, 1.3f},
     {0.9f, 0.8f, 1.35f, 0.7f, 1.0f, 0.8f},
@@ -544,6 +546,32 @@ void Builder::setup() noexcept
     velocityRng = Random{Random::mix(seed, static_cast<std::uint64_t>(slot.index), kVelocityStream)};
 
     arc = request.arcPlanning ? PhrasePlanner::arcFor(slot.index) : PhraseArcPlan{};
+    bool hasSectionContext = false;
+    if (request.arcPlanning && request.songPlan != nullptr)
+    {
+        const HarmonicContext& sectionContext = contextAt(start);
+        if (sectionContext.hasSongSection)
+        {
+            hasSectionContext = true;
+            arc.hasSongSection = true;
+            arc.section = sectionContext.section;
+            arc.sectionIndex = sectionContext.sectionIndex;
+            arc.barInSection = sectionContext.barInSection;
+            arc.barsInSection = sectionContext.barsInSection;
+            arc.sectionIntensity = sectionContext.sectionIntensity;
+            arc.sectionCadence = sectionContext.sectionCadence;
+            const std::size_t sectionIndex = static_cast<std::size_t>(sectionContext.section);
+            arc.intensity = static_cast<float>(std::clamp(
+                static_cast<double>(arc.intensity) +
+                    (static_cast<double>(arc.sectionIntensity) - 0.5) * 0.25,
+                0.0, 1.0));
+            arc.density *= kSectionDensityScales[sectionIndex];
+            arc.tension = static_cast<float>(std::clamp(
+                static_cast<double>(arc.tension) +
+                    (static_cast<double>(arc.sectionIntensity) - 0.5) * 0.2,
+                0.0, 1.0));
+        }
+    }
     output.arc = arc;
     std::array<float, kContourCount> contourWeights = style.contourWeights;
     if (request.arcPlanning)
@@ -567,9 +595,12 @@ void Builder::setup() noexcept
 
     low = std::clamp(settings.low, 0, kHighestNote);
     high = std::clamp(settings.high, low + kOctave, kHighestNote);
-    const double baseIntensity = settings.intensityOverride >= 0.0f
-                                     ? static_cast<double>(settings.intensityOverride)
-                                     : IntensityArc::at(settings, slot.startBar);
+    double baseIntensity = settings.intensityOverride >= 0.0f
+                               ? static_cast<double>(settings.intensityOverride)
+                               : settings.build ? IntensityArc::at(settings, slot.startBar)
+                                                : static_cast<double>(settings.intensity);
+    if (hasSectionContext && settings.intensityOverride < 0.0f && !settings.build)
+        baseIntensity = std::clamp(baseIntensity + static_cast<double>(arc.sectionIntensity) - 0.5, 0.0, 1.0);
     intensity = request.arcPlanning && !settings.build
                     ? std::clamp(baseIntensity + (static_cast<double>(arc.intensity) - 0.5) * 0.3, 0.0, 1.0)
                     : baseIntensity;
@@ -1087,11 +1118,14 @@ void Builder::assignFinal() noexcept
         if (request.arcPlanning)
         {
             const HarmonicContext& endingContext = contextAt(end - kEpsilon);
+            chord = endingContext.current;
             if (endingContext.cadenceApproach && endingContext.hasResolution &&
                 (arc.goal == PhraseGoal::Resolve || endsOnChordChange || endsOnSectionCadence))
                 chord = endingContext.resolution;
             else if (arc.goal == PhraseGoal::Resolve)
                 chord = endsOnChordChange && endingContext.hasNextChord ? endingContext.next : endingContext.current;
+            else if (endsOnChordChange && endingContext.hasNextChord)
+                chord = endingContext.next;
             else if (endsOnSectionCadence && endingContext.hasNextChord)
                 chord = endingContext.next;
         }

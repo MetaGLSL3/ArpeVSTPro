@@ -8,6 +8,7 @@
 #include "Core/Improv/HarmonicContext.h"
 #include "Core/Improv/PhraseStyle.h"
 #include "Core/Improv/ImprovSettings.h"
+#include "Core/Song/SongTypes.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/KeyAnalyzer.h"
 
@@ -59,6 +60,13 @@ struct PhraseArcPlan
     float intensity = 0.5f;
     float density = 1.0f;
     float tension = 0.5f;
+    SectionType section = SectionType::Verse;
+    int sectionIndex = -1;
+    int barInSection = -1;
+    int barsInSection = 0;
+    float sectionIntensity = 0.5f;
+    bool hasSongSection = false;
+    bool sectionCadence = false;
 
     friend bool operator==(const PhraseArcPlan&, const PhraseArcPlan&) = default;
 };
