@@ -18,9 +18,27 @@ struct LineStep
     std::uint16_t preferredMask = 0;
     std::uint16_t hardMask = 0xFFF;
     std::uint16_t favouredMask = 0;
+    std::uint16_t functionToneMask = 0;
+    std::uint16_t chordArrivalMask = 0;
     std::uint16_t resolutionArrivalMask = 0;
+    int fixedPitch = -1;
+    int motifPitch = -1;
     bool strong = false;
     double desired = 60.0;
+    double registerCentre = 60.0;
+};
+
+struct LineScoringWeights
+{
+    double harmonicFunction = 0.35;
+    double chordGuideArrival = 1.5;
+    double voiceLeading = 1.0;
+    double resolution = 2.0;
+    double metricalPlacement = 1.0;
+    double contour = 1.0;
+    double motifRelationship = 0.08;
+    double registerPosition = 0.025;
+    double tensionBudget = 1.0;
 };
 
 struct LineParameters
@@ -38,6 +56,7 @@ struct LineParameters
     double favouredReward = 0.0;
     double costScale = 1.0;
     bool strict = false;
+    LineScoringWeights weights{};
 };
 
 struct LineContext
@@ -77,6 +96,7 @@ private:
         std::int8_t interval = 0;
         std::uint8_t pitch = 0;
         std::uint8_t parent = 0;
+        float tensionUsed = 0.0f;
         bool chromatic = false;
     };
 

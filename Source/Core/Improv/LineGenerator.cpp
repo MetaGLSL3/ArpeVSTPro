@@ -14,6 +14,13 @@ constexpr double kOffScaleCost = 1.5;
 constexpr double kBaseTensionScale = 1.5;
 constexpr double kBeamPruning = 8.0;
 constexpr double kResolutionArrivalReward = 2.0;
+constexpr double kTensionBudgetBase = 0.25;
+constexpr double kTensionBudgetRange = 0.5;
+constexpr double kTensionLoad = 1.0;
+constexpr double kBlueTensionLoad = 0.75;
+constexpr double kChromaticTensionLoad = 1.5;
+constexpr double kPassingTensionLoad = 0.2;
+constexpr double kWeakMetricFactor = 0.5;
 constexpr float kUnreached = 1.0e18f;
 
 int signOf(int value) noexcept
@@ -30,6 +37,26 @@ bool recovers(int previousInterval, int move) noexcept
 {
     const int size = std::abs(move);
     return size >= 1 && size <= kStepLimit && signOf(move) == -signOf(previousInterval);
+}
+
+double tensionLoad(NoteClass noteClass) noexcept
+{
+    switch (noteClass)
+    {
+    case NoteClass::Tension:
+        return kTensionLoad;
+    case NoteClass::Blue:
+        return kBlueTensionLoad;
+    case NoteClass::Chromatic:
+        return kChromaticTensionLoad;
+    case NoteClass::Passing:
+        return kPassingTensionLoad;
+    case NoteClass::ChordTone:
+    case NoteClass::GuideTone:
+    case NoteClass::Avoid:
+        break;
+    }
+    return 0.0;
 }
 }
 
@@ -98,7 +125,8 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
     const int widest = parameters.octaveLeaps ? kOctaveInterval : kMaximumInterval;
     const int maxInterval = parameters.leaps <= 0.0 ? kStepLimitWithoutLeaps : widest;
     const double leaps = std::clamp(parameters.leaps, 0.0, 1.0);
-    const double tensionScale = (kBaseTensionScale - std::clamp(parameters.tension, 0.0, 1.0)) * parameters.costScale;
+    const double tension = std::clamp(parameters.tension, 0.0, 1.0);
+    const double tensionScale = (kBaseTensionScale - tension) * parameters.costScale;
     const bool chromaticAllowed = parameters.chromaticFactor > 0.0;
     const double chromaticScale =
         chromaticAllowed
@@ -126,11 +154,19 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
     for (int step = 0; step < count; ++step)
     {
         const LineStep& current = steps[step];
+        if (current.fixedPitch >= 0 &&
+            (current.fixedPitch < parameters.low || current.fixedPitch > parameters.high))
+        {
+            beamSize[static_cast<std::size_t>(step)] = 0;
+            return false;
+        }
         std::array<double, kPitchClasses> categoryCosts{};
         for (int pitchClass = 0; pitchClass < kPitchClasses; ++pitchClass)
         {
             const NoteClass noteClass = (*current.classes)[static_cast<std::size_t>(pitchClass)];
             double cost = categoryCost(noteClass, current.strong);
+            if (current.strong)
+                cost *= parameters.weights.metricalPlacement;
             if (parameters.strict &&
                 (noteClass == NoteClass::Avoid || noteClass == NoteClass::Chromatic || noteClass == NoteClass::Blue))
                 cost = kForbidden;
@@ -146,6 +182,10 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                 cost += kOffScaleCost;
             if (cost < kForbidden && (current.favouredMask >> pitchClass & 1u) != 0)
                 cost -= parameters.favouredReward;
+            if (cost < kForbidden && (current.functionToneMask >> pitchClass & 1u) != 0)
+                cost -= parameters.weights.harmonicFunction;
+            if (cost < kForbidden && (current.chordArrivalMask >> pitchClass & 1u) != 0)
+                cost -= parameters.weights.chordGuideArrival;
             categoryCosts[static_cast<std::size_t>(pitchClass)] = cost;
         }
         for (int pitch = parameters.low; pitch <= parameters.high; ++pitch)
@@ -153,10 +193,18 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
             const double category = categoryCosts[static_cast<std::size_t>(pitch % kPitchClasses)];
             pitchCosts[static_cast<std::size_t>(pitch)] =
                 category >= kForbidden ? kForbidden
-                                       : category + kContourCost * std::abs(static_cast<double>(pitch) - current.desired);
+                                       : category + kContourCost * parameters.weights.contour *
+                                                        std::abs(static_cast<double>(pitch) - current.desired) +
+                                             parameters.weights.registerPosition *
+                                                 std::abs(static_cast<double>(pitch) - current.registerCentre) +
+                                             (current.motifPitch >= 0
+                                                  ? parameters.weights.motifRelationship *
+                                                        std::abs(pitch - current.motifPitch)
+                                                  : 0.0);
         }
 
         std::array<float, kPitchSlots> bestCost;
+        std::array<float, kPitchSlots> bestTension{};
         std::array<std::uint8_t, kPitchSlots> bestParent{};
         std::array<std::int8_t, kPitchSlots> bestInterval{};
         std::array<std::uint8_t, kPitchSlots> touched{};
@@ -175,14 +223,20 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                 continue;
 
             const int reach = parent.chromatic ? 1 : maxInterval;
-            const int from = std::max(parameters.low, parent.pitch - reach);
-            const int to = std::min(parameters.high, parent.pitch + reach);
+            const int from = current.fixedPitch >= 0
+                                 ? current.fixedPitch
+                                 : std::max(parameters.low, parent.pitch - reach);
+            const int to = current.fixedPitch >= 0
+                               ? current.fixedPitch
+                               : std::min(parameters.high, parent.pitch + reach);
             const bool afterLeap = std::abs(parent.interval) > kLeapThreshold;
             const double parentCost = static_cast<double>(parent.cost);
             for (int pitch = from; pitch <= to; ++pitch)
             {
                 const int move = pitch - parent.pitch;
                 const int distance = std::abs(move);
+                if (distance > maxInterval)
+                    continue;
                 if (parent.chromatic && distance != 1)
                     continue;
 
@@ -190,11 +244,18 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                 if (cost >= kForbidden)
                     continue;
 
-                cost += parentCost + moveCost(distance);
+                const double usedTension =
+                    static_cast<double>(parent.tensionUsed) +
+                    tensionLoad((*current.classes)[static_cast<std::size_t>(pitch % kPitchClasses)]);
+                const double tensionAllowance =
+                    (kTensionBudgetBase + kTensionBudgetRange * tension) * static_cast<double>(step + 1);
+                cost += parentCost + moveCost(distance) * parameters.weights.voiceLeading +
+                        std::max(0.0, usedTension - tensionAllowance) * parameters.weights.tensionBudget;
                 if (distance == 1 && (current.resolutionArrivalMask >> pitchClassOf(pitch) & 1u) != 0)
-                    cost -= kResolutionArrivalReward;
+                    cost -= kResolutionArrivalReward * parameters.weights.resolution;
                 if (afterLeap && !recovers(parent.interval, move))
-                    cost += kRecoveryCost + (continuesLeap(parent.interval, move) ? kChainedLeapCost : 0.0);
+                    cost += (kRecoveryCost + (continuesLeap(parent.interval, move) ? kChainedLeapCost : 0.0)) *
+                            parameters.weights.voiceLeading;
 
                 const auto slot = static_cast<std::size_t>(pitch);
                 if (bestCost[slot] >= kUnreached)
@@ -202,6 +263,7 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
                 if (static_cast<float>(cost) < bestCost[slot])
                 {
                     bestCost[slot] = static_cast<float>(cost);
+                    bestTension[slot] = static_cast<float>(usedTension);
                     bestParent[slot] = static_cast<std::uint8_t>(index);
                     bestInterval[slot] = static_cast<std::int8_t>(move);
                 }
@@ -228,6 +290,7 @@ bool LineGenerator::generate(const LineParameters& parameters, const LineContext
             node.pitch = pitch;
             node.parent = bestParent[pitch];
             node.interval = bestInterval[pitch];
+            node.tensionUsed = bestTension[pitch];
             node.chromatic = (*current.classes)[static_cast<std::size_t>(pitch % kPitchClasses)] == NoteClass::Chromatic;
             if (size < kBeamWidth)
                 ++size;

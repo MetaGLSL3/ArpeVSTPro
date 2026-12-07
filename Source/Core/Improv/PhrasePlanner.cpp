@@ -257,7 +257,6 @@ private:
     double heightAt(double ppq) const noexcept;
     double desiredPitch(double ppq) const noexcept;
     int nearestPitch(int pitchClass, double desired) const noexcept;
-    int nextFixedPitch(std::size_t index) const noexcept;
     bool inRange(int pitch) const noexcept { return pitch >= low && pitch <= cap; }
 
     const PhraseRequest& request;
@@ -277,6 +276,7 @@ private:
     Motif base{};
     FixedVector<Motif, kMaximumCopies> copyMotifs;
     FixedVector<double, kMaximumCopies> copyStarts;
+    std::array<std::array<int, kMaxMotifNotes>, kMaximumCopies> copyPitchTargets{};
     struct ContextCacheEntry
     {
         int chordIndex = -1;
@@ -887,6 +887,7 @@ void Builder::assignMotifPitches() noexcept
 
         std::array<int, kMaxMotifNotes> pitches{};
         MotifEngine::realize(copyMotifs[copy], anchor, scaleAt(copyStart).mask, low, cap, pitches.data());
+        copyPitchTargets[copy] = pitches;
         previousAnchor = static_cast<double>(anchor);
 
         for (Onset& onset : onsets)
@@ -913,6 +914,7 @@ void Builder::assignMotifPitches() noexcept
                 pitch = fitted >= 0 ? fitted : pitch;
             }
             onset.pitch = pitch;
+            copyPitchTargets[copy][static_cast<std::size_t>(onset.noteIndex)] = pitch;
         }
     }
 }
@@ -1157,14 +1159,6 @@ void Builder::assignFinal() noexcept
         const int pitch = nearestPitch(candidates[chosen], desiredPitch(onset.ppq));
         onset.pitch = pitch >= 0 ? pitch : centre;
     }
-}
-
-int Builder::nextFixedPitch(std::size_t index) const noexcept
-{
-    for (std::size_t later = index + 1; later < onsets.size(); ++later)
-        if (onsets[later].kind != Kind::Free && onsets[later].kind != Kind::Device && onsets[later].pitch >= 0)
-            return onsets[later].pitch;
-    return -1;
 }
 
 void Builder::assignPitches() noexcept
@@ -1608,65 +1602,147 @@ void Builder::assignLines() noexcept
     std::array<int, kMaxLineSteps> pitches{};
     std::array<PitchClassClasses, kMaxLineSteps> lineClasses{};
 
-    std::size_t index = 0;
-    while (index < onsets.size())
+    if (settings.safety == ImprovSafety::Free)
     {
-        if (onsets[index].kind != Kind::Free)
+        parameters.weights.harmonicFunction = 0.0;
+        parameters.weights.chordGuideArrival = 0.0;
+        parameters.weights.motifRelationship = 0.0;
+        parameters.weights.registerPosition = 0.0;
+        parameters.weights.tensionBudget = 0.0;
+
+        std::size_t index = 0;
+        while (index < onsets.size())
         {
-            ++index;
+            if (onsets[index].kind != Kind::Free)
+            {
+                ++index;
+                continue;
+            }
+
+            std::size_t last = index;
+            while (last + 1 < onsets.size() && onsets[last + 1].kind == Kind::Free)
+                ++last;
+            const std::size_t count = last - index + 1;
+
+            LineContext legacyContext;
+            legacyContext.startPitch = centre;
+            if (index > 0)
+            {
+                legacyContext.startPitch = onsets[index - 1].pitch;
+                legacyContext.startChromatic =
+                    ChordScaleSelector::classOf(classesAt(onsets[index - 1].ppq), legacyContext.startPitch) ==
+                    NoteClass::Chromatic;
+                if (index > 1 && onsets[index - 2].pitch >= 0)
+                    legacyContext.startInterval = legacyContext.startPitch - onsets[index - 2].pitch;
+            }
+            legacyContext.endPitch = last + 1 < onsets.size() ? onsets[last + 1].pitch : -1;
+
+            for (std::size_t step = 0; step < count; ++step)
+            {
+                const Onset& onset = onsets[index + step];
+                LineStep& current = steps[step];
+                lineClasses[step] = classesAt(onset.ppq);
+                current.classes = &lineClasses[step];
+                current.preferredMask = preferredMaskAt(onset.ppq);
+                current.hardMask = hardMaskAt(onset.ppq);
+                current.strong = isStrong(onset.ppq);
+                current.desired = desiredPitch(onset.ppq);
+                current.favouredMask = style.ninthReward > 0.0f ? ninthMaskAt(onset.ppq) : std::uint16_t{0};
+                const HarmonicContext& harmonic = contextAt(onset.ppq);
+                if (harmonic.cadenceArrival && std::abs(onset.ppq - harmonic.chordStartPpq) <= kEpsilon)
+                    current.resolutionArrivalMask =
+                        static_cast<std::uint16_t>(harmonic.guideToneMask | harmonic.chordToneMask);
+            }
+
+            const bool found = line.generate(parameters, legacyContext, steps.data(), static_cast<int>(count),
+                                             lineRandom, pitches.data());
+            for (std::size_t step = 0; step < count; ++step)
+            {
+                Onset& onset = onsets[index + step];
+                onset.line = true;
+                if (found)
+                {
+                    onset.pitch = pitches[step];
+                    continue;
+                }
+                const int previous = step == 0 ? legacyContext.startPitch : onsets[index + step - 1].pitch;
+                const auto remaining = static_cast<int>(count - step);
+                const int aim = legacyContext.endPitch >= 0
+                                    ? previous + (legacyContext.endPitch - previous) / (remaining + 1)
+                                    : previous;
+                onset.pitch = fallbackPitch(onset.ppq, previous, aim, legacyContext.endPitch, remaining);
+            }
+            index = last + 1;
+        }
+        return;
+    }
+
+    parameters.weights.voiceLeading = 1.25;
+    parameters.weights.motifRelationship *=
+        std::clamp(static_cast<double>(settings.motif) + static_cast<double>(style.motifBias), 0.0, 1.0);
+    LineContext context;
+    context.startPitch = centre;
+
+    for (std::size_t index = 0; index < onsets.size(); ++index)
+    {
+        const Onset& onset = onsets[index];
+        LineStep& current = steps[index];
+        lineClasses[index] = classesAt(onset.ppq);
+        current.classes = &lineClasses[index];
+        current.preferredMask = preferredMaskAt(onset.ppq);
+        current.hardMask = hardMaskAt(onset.ppq);
+        current.strong = isStrong(onset.ppq);
+        current.desired = desiredPitch(onset.ppq);
+        current.registerCentre = static_cast<double>(centre);
+        current.favouredMask = style.ninthReward > 0.0f ? ninthMaskAt(onset.ppq) : std::uint16_t{0};
+        current.fixedPitch = onset.kind == Kind::Free ? -1 : onset.pitch;
+        const HarmonicContext& harmonic = contextAt(onset.ppq);
+        const bool dominantFunction =
+            harmonic.function.degree == 5 || harmonic.function.degree == 7 || harmonic.function.secondaryDominant ||
+            harmonic.function.tritoneSubstitute || harmonic.function.backdoorDominant;
+        current.functionToneMask = dominantFunction ? harmonic.guideToneMask : harmonic.chordToneMask;
+        if (harmonic.hasPreviousChord && std::abs(onset.ppq - harmonic.chordStartPpq) <= kEpsilon)
+            current.chordArrivalMask =
+                static_cast<std::uint16_t>(harmonic.guideToneMask | harmonic.chordToneMask);
+        if (harmonic.cadenceArrival && std::abs(onset.ppq - harmonic.chordStartPpq) <= kEpsilon)
+            current.resolutionArrivalMask =
+                static_cast<std::uint16_t>(harmonic.guideToneMask | harmonic.chordToneMask);
+        if (onset.copy >= 0 && static_cast<std::size_t>(onset.copy) < copyMotifs.size() && onset.noteIndex >= 0 &&
+            onset.noteIndex < copyMotifs[static_cast<std::size_t>(onset.copy)].count &&
+            copyMotifs[static_cast<std::size_t>(onset.copy)].notes[static_cast<std::size_t>(onset.noteIndex)].free)
+            current.motifPitch =
+                copyPitchTargets[static_cast<std::size_t>(onset.copy)][static_cast<std::size_t>(onset.noteIndex)];
+    }
+
+    const bool found =
+        line.generate(parameters, context, steps.data(), static_cast<int>(onsets.size()), lineRandom, pitches.data());
+    int previous = context.startPitch;
+    for (std::size_t index = 0; index < onsets.size(); ++index)
+    {
+        Onset& onset = onsets[index];
+        if (onset.kind != Kind::Free)
+        {
+            previous = onset.pitch;
             continue;
         }
 
-        std::size_t last = index;
-        while (last + 1 < onsets.size() && onsets[last + 1].kind == Kind::Free)
-            ++last;
-        const std::size_t count = last - index + 1;
-
-        LineContext context;
-        context.startPitch = centre;
-        if (index > 0)
+        onset.line = true;
+        if (found)
         {
-            context.startPitch = onsets[index - 1].pitch;
-            context.startChromatic =
-                ChordScaleSelector::classOf(classesAt(onsets[index - 1].ppq), context.startPitch) == NoteClass::Chromatic;
-            if (index > 1 && onsets[index - 2].pitch >= 0)
-                context.startInterval = context.startPitch - onsets[index - 2].pitch;
-        }
-        context.endPitch = last + 1 < onsets.size() ? onsets[last + 1].pitch : -1;
-
-        for (std::size_t step = 0; step < count; ++step)
-        {
-            const Onset& onset = onsets[index + step];
-            LineStep& current = steps[step];
-            lineClasses[step] = classesAt(onset.ppq);
-            current.classes = &lineClasses[step];
-            current.preferredMask = preferredMaskAt(onset.ppq);
-            current.hardMask = hardMaskAt(onset.ppq);
-            current.strong = isStrong(onset.ppq);
-            current.desired = desiredPitch(onset.ppq);
-            current.favouredMask = style.ninthReward > 0.0f ? ninthMaskAt(onset.ppq) : std::uint16_t{0};
-            const HarmonicContext& harmonic = contextAt(onset.ppq);
-            if (harmonic.cadenceArrival && std::abs(onset.ppq - harmonic.chordStartPpq) <= kEpsilon)
-                current.resolutionArrivalMask =
-                    static_cast<std::uint16_t>(harmonic.guideToneMask | harmonic.chordToneMask);
+            onset.pitch = pitches[index];
+            previous = onset.pitch;
+            continue;
         }
 
-        const bool found = line.generate(parameters, context, steps.data(), static_cast<int>(count), lineRandom, pitches.data());
-        for (std::size_t step = 0; step < count; ++step)
-        {
-            Onset& onset = onsets[index + step];
-            onset.line = true;
-            if (found)
-            {
-                onset.pitch = pitches[step];
-                continue;
-            }
-            const int previous = step == 0 ? context.startPitch : onsets[index + step - 1].pitch;
-            const auto remaining = static_cast<int>(count - step);
-            const int aim = context.endPitch >= 0 ? previous + (context.endPitch - previous) / (remaining + 1) : previous;
-            onset.pitch = fallbackPitch(onset.ppq, previous, aim, context.endPitch, remaining);
-        }
-        index = last + 1;
+        std::size_t nextFixed = index + 1;
+        while (nextFixed < onsets.size() &&
+               (onsets[nextFixed].kind == Kind::Free || onsets[nextFixed].pitch < 0))
+            ++nextFixed;
+        const int endPitch = nextFixed < onsets.size() ? onsets[nextFixed].pitch : -1;
+        const int remaining = endPitch >= 0 ? static_cast<int>(nextFixed - index) : 1;
+        const int aim = endPitch >= 0 ? previous + (endPitch - previous) / (remaining + 1) : previous;
+        onset.pitch = fallbackPitch(onset.ppq, previous, aim, endPitch, remaining);
+        previous = onset.pitch;
     }
 }
 void Builder::writeNotes() noexcept

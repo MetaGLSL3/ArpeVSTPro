@@ -133,6 +133,7 @@ TEST_CASE("the line search favours stepwise resolution into an arriving chord", 
     steps[1].resolutionArrivalMask = static_cast<std::uint16_t>(
         arpe::ChordScaleSelector::guideToneMask(progression.slots[1].chord) |
         arpe::pitchClassMask(progression.slots[1].chord));
+    steps[1].chordArrivalMask = steps[1].resolutionArrivalMask;
 
     arpe::LineGenerator generator;
     arpe::LineParameters parameters;
@@ -149,6 +150,69 @@ TEST_CASE("the line search favours stepwise resolution into an arriving chord", 
                                output.data()));
     CHECK(output[0] == 63);
     CHECK(output[1] == 64);
+}
+
+TEST_CASE("the complete line search preserves fixed anchors and rejects unreachable anchors", "[improv][line]")
+{
+    const auto classes = classesOfCmaj7();
+    arpe::LineGenerator generator;
+    arpe::LineParameters parameters;
+    parameters.low = 60;
+    parameters.high = 84;
+    parameters.leaps = 0.0;
+    std::array<arpe::LineStep, 5> steps{};
+    for (auto& step : steps)
+        step.classes = &classes;
+    steps[2].fixedPitch = 67;
+
+    arpe::LineContext context;
+    context.startPitch = 60;
+    std::array<int, 5> output{};
+    arpe::Random random{17};
+    REQUIRE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()), random,
+                               output.data()));
+    CHECK(output[2] == 67);
+    for (std::size_t index = 1; index < output.size(); ++index)
+        CHECK(std::abs(output[index] - output[index - 1]) <= arpe::LineGenerator::kStepLimitWithoutLeaps);
+
+    steps[2].fixedPitch = 84;
+    arpe::Random unreachableRandom{17};
+    CHECK_FALSE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()),
+                                   unreachableRandom, output.data()));
+
+    steps[2].fixedPitch = 90;
+    arpe::Random outOfRangeRandom{17};
+    CHECK_FALSE(generator.generate(parameters, context, steps.data(), static_cast<int>(steps.size()),
+                                   outOfRangeRandom, output.data()));
+}
+
+TEST_CASE("the complete line search can weight a motif pitch target", "[improv][line][motif]")
+{
+    const auto classes = classesOfCmaj7();
+    arpe::LineStep step;
+    step.classes = &classes;
+    step.motifPitch = 76;
+
+    arpe::LineParameters parameters;
+    parameters.low = 60;
+    parameters.high = 84;
+    parameters.weights.harmonicFunction = 0.0;
+    parameters.weights.chordGuideArrival = 0.0;
+    parameters.weights.voiceLeading = 0.0;
+    parameters.weights.resolution = 0.0;
+    parameters.weights.metricalPlacement = 0.0;
+    parameters.weights.contour = 0.0;
+    parameters.weights.motifRelationship = 5.0;
+    parameters.weights.registerPosition = 0.0;
+    parameters.weights.tensionBudget = 0.0;
+
+    arpe::LineGenerator generator;
+    arpe::LineContext context;
+    context.startPitch = 72;
+    std::array<int, 1> output{};
+    arpe::Random random{23};
+    REQUIRE(generator.generate(parameters, context, &step, 1, random, output.data()));
+    CHECK(output[0] == step.motifPitch);
 }
 
 TEST_CASE("a creativity of zero picks the cheapest path", "[improv][line]")
