@@ -26,7 +26,7 @@ constexpr std::uint64_t kListenStream = 0x4c5354;
 constexpr std::uint64_t kAnswerStream = 0x414e53;
 constexpr int kMinimumTradeBars = 2;
 constexpr int kMaximumTradeBars = 8;
-constexpr int kAnswerOperations = 4;
+constexpr int kAnswerOperations = 3;
 constexpr int kSequenceUp = 1;
 constexpr int kSequenceDown = 2;
 constexpr int kVariedEnding = 3;
@@ -438,6 +438,7 @@ int InteractionStage::capture(const AnalyzedProgression& source, int first, int 
         captured.step = static_cast<std::int8_t>(scaleSteps(firstPitch, note.note, local.scale.mask, alteration));
         captured.alteration = static_cast<std::int8_t>(alteration);
         captured.velocity = note.velocity;
+        captured.pitch = note.note;
         if (!output.push_back(captured))
             break;
     }
@@ -464,7 +465,7 @@ void InteractionStage::realise(const PhraseRequest& request, const StageTiming& 
     const int low = std::clamp(settings.low, 0, kHighestNote);
     const int high = std::clamp(settings.high, low, kHighestNote);
     Random random{Random::mix(settings.seed, key, kAnswerStream)};
-    const int operation = random.nextInt(kAnswerOperations);
+    const int operation = random.nextInt(kAnswerOperations) + kSequenceUp;
     const int shift = operation == kSequenceUp ? 1 : operation == kSequenceDown ? -1 : 0;
 
     const LocalHarmony opening = harmonyAt(*request.source, startPpq);
@@ -533,6 +534,39 @@ void InteractionStage::realise(const PhraseRequest& request, const StageTiming& 
         reactive.beats = static_cast<float>(length);
         phrase.notes.push_back(reactive);
     }
+
+    if (phrase.notes.size() != captured.size())
+        return;
+
+    bool differsFromCall = false;
+    for (std::size_t index = 0; index < captured.size(); ++index)
+        differsFromCall = differsFromCall || phrase.notes[index].pitch != captured[index].pitch;
+    if (differsFromCall)
+        return;
+
+    const std::size_t last = captured.size() - 1;
+    const double ppq = startPpq + captured[last].offset;
+    const LocalHarmony local = harmonyAt(*request.source, ppq);
+    const bool strong = settings.meter.metricWeight(ppq) >= Meter::kBeatWeight - kEpsilon;
+    const std::uint16_t alternateMask =
+        guarded ? safety.masksAt(ppq).chordTones : strong ? pitchClassMask(local.chord) : local.scale.mask;
+    const int original = phrase.notes[last].pitch;
+    int alternative = -1;
+    for (int distance = 1; distance <= high - low && alternative < 0; ++distance)
+    {
+        const int below = original - distance;
+        const int above = original + distance;
+        if (below >= low && inMask(alternateMask, below))
+            alternative = below;
+        else if (above <= high && inMask(alternateMask, above))
+            alternative = above;
+    }
+    if (alternative < 0)
+    {
+        phrase.notes.clear();
+        return;
+    }
+    phrase.notes[last].pitch = static_cast<std::uint8_t>(alternative);
 }
 
 int InteractionStage::dueTradeBlocks(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,

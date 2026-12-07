@@ -48,6 +48,7 @@ struct CapturedNote
     std::int8_t step = 0;
     std::int8_t alteration = 0;
     std::uint8_t velocity = 0;
+    std::uint8_t pitch = 0;
 };
 
 using Capture = FixedVector<CapturedNote, kMaxReactiveNotes>;

@@ -339,7 +339,7 @@ TEST_CASE("lead input reaches the improviser in call and response", "[processor]
     int answered = 0;
     for (const auto& event : rig.events)
     {
-        if (!event.isNoteOn)
+        if (!event.isNoteOn || event.channel != 2)
             continue;
         for (const auto& [beat, note] : call)
             REQUIRE_FALSE((event.sample >= sampleOf(beat) && event.sample < sampleOf(beat + kLength)));
@@ -347,6 +347,45 @@ TEST_CASE("lead input reaches the improviser in call and response", "[processor]
         answered += event.sample >= sampleOf(callEnd + 1.0) && event.sample <= sampleOf(callEnd + 2.0) ? 1 : 0;
     }
     CHECK(answered > 0);
+}
+
+TEST_CASE("lead input MIDI is forwarded byte-for-byte", "[processor][interaction]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    PluginRig rig;
+    rig.onlyPart(Ids::improvOn);
+    rig.set(Ids::improvInteraction, 2.0f);
+    rig.set(Ids::hostSync, 0.0f);
+
+    const std::vector<std::pair<int, juce::MidiMessage>> input{
+        {10, juce::MidiMessage::noteOn(16, 72, static_cast<juce::uint8>(93))},
+        {20, juce::MidiMessage::noteOn(16, 72, static_cast<juce::uint8>(101))},
+        {30, juce::MidiMessage::noteOff(16, 72, static_cast<juce::uint8>(37))},
+        {40, juce::MidiMessage::noteOff(16, 72, static_cast<juce::uint8>(53))},
+        {50, juce::MidiMessage::noteOn(16, 84, static_cast<juce::uint8>(0))},
+    };
+    std::vector<std::pair<int, std::array<std::uint8_t, 3>>> expected;
+    for (const auto& [sample, message] : input)
+    {
+        rig.scheduledInput.emplace_back(sample, message);
+        std::array<std::uint8_t, 3> bytes{};
+        std::copy_n(message.getRawData(), bytes.size(), bytes.begin());
+        expected.emplace_back(sample, bytes);
+    }
+
+    rig.process(512);
+
+    std::vector<std::pair<int, std::array<std::uint8_t, 3>>> actual;
+    for (const auto metadata : rig.midi)
+    {
+        if (!metadata.getMessage().isNoteOnOrOff() || metadata.getMessage().getChannel() != 16)
+            continue;
+        REQUIRE(metadata.numBytes == 3);
+        std::array<std::uint8_t, 3> bytes{};
+        std::copy_n(metadata.data, bytes.size(), bytes.begin());
+        actual.emplace_back(metadata.samplePosition, bytes);
+    }
+    CHECK(actual == expected);
 }
 
 TEST_CASE("blocks larger than announced are processed in chunks", "[processor]")

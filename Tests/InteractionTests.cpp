@@ -12,6 +12,7 @@
 #include "Core/Improv/ExpressionStage.h"
 #include "Core/Improv/ImprovMetrics.h"
 #include "Core/Improv/InteractionListener.h"
+#include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Random.h"
 #include "ImprovCorpus.h"
 
@@ -269,6 +270,80 @@ TEST_CASE("call and response plays alone, rests during the call and answers with
         return on.sample < sampleOf(4.0) || on.sample >= sampleOf(30.0);
     });
     CHECK(alone > 0);
+}
+
+TEST_CASE("call and response develops rather than repeats the captured melody", "[improv][interaction]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Cmaj7 Cmaj7"};
+    auto request = exactRequest(package, InteractionMode::CallAndResponse);
+    request.settings.safety = arpe::ImprovSafety::Strict;
+    const std::vector<Lead> leads{{0.0, 0.4, 60}, {1.0, 1.4, 64}, {2.0, 2.4, 67}, {3.0, 3.4, 72}};
+    const std::array<int, 4> call{60, 64, 67, 72};
+
+    for (std::uint64_t seed = 1; seed <= 4; ++seed)
+    {
+        request.settings.seed = seed;
+        const auto ons = noteOns(run(request, leads, kLargeBlock, 12.0));
+        std::vector<int> answer;
+        for (int beat = 5; beat < 9; ++beat)
+        {
+            const auto response = std::find_if(ons.begin(), ons.end(), [beat](const ExpressionEvent& on) {
+                return on.sample >= sampleOf(static_cast<double>(beat)) &&
+                       on.sample < sampleOf(static_cast<double>(beat) + 0.25);
+            });
+            REQUIRE(response != ons.end());
+            answer.push_back(response->data);
+        }
+
+        INFO("seed " << seed);
+        CHECK_FALSE(std::equal(answer.begin(), answer.end(), call.begin()));
+    }
+
+    const std::vector<Lead> singleNoteCall{{0.0, 0.4, 60}};
+    for (std::uint64_t seed = 1; seed <= 8; ++seed)
+    {
+        request.settings.seed = seed;
+        const auto ons = noteOns(run(request, singleNoteCall, kSmallBlock, 4.0));
+        const auto answer = std::find_if(ons.begin(), ons.end(), [](const ExpressionEvent& on) {
+            return on.sample >= sampleOf(2.0) && on.sample < sampleOf(2.25);
+        });
+        INFO("single note seed " << seed);
+        REQUIRE(answer != ons.end());
+        CHECK(answer->data != singleNoteCall.front().note);
+    }
+}
+
+TEST_CASE("overlapping leads interrupt stale responses until the next answer boundary", "[improv][interaction]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Dm7 G7"};
+    auto request = exactRequest(package, InteractionMode::CallAndResponse);
+    request.settings.safety = arpe::ImprovSafety::Strict;
+    const std::vector<Lead> leads{{4.0, 6.0, 72}, {4.5, 5.5, 72}, {5.0, 6.4, 76},
+                                  {8.5, 8.9, 74}, {9.5, 9.9, 76}, {10.5, 10.9, 79}};
+    const auto events = run(request, leads, kSmallBlock, 20.0);
+    const auto ons = noteOns(events);
+    arpe::SafetyContext safety;
+    safety.source = package.data.get();
+    safety.style = request.style.style;
+    safety.safety = arpe::ImprovSafety::Strict;
+    safety.low = request.settings.low;
+    safety.high = request.settings.high;
+    safety.meter = request.settings.meter;
+    int answeredOnNewChord = 0;
+
+    for (const auto& on : ons)
+    {
+        REQUIRE_FALSE((on.sample >= sampleOf(8.5) && on.sample < sampleOf(12.0)));
+        if (on.sample >= sampleOf(12.0) && on.sample < sampleOf(16.0))
+        {
+            ++answeredOnNewChord;
+            const double beat = static_cast<double>(on.sample) / kSamplesPerQuarter;
+            const auto allowed = safety.masksAt(beat).allowed;
+            CHECK((allowed >> (on.data % 12) & 1u) != 0);
+        }
+    }
+
+    CHECK(answeredOnNewChord > 0);
 }
 
 TEST_CASE("trade keeps the improviser inside its own blocks", "[improv][interaction]")

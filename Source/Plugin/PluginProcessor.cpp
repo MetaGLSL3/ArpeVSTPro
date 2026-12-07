@@ -492,6 +492,11 @@ void PluginProcessor::readMidiInput(const juce::MidiBuffer& input, const EngineS
         const int channel = (metadata.data[kStatusByte] & kChannelMask) + kFirstChannel;
         if (InteractionListener::isLeadNote(channel, metadata.data[kNoteByte], settings.improv, liveChords))
         {
+            if (outputEventCount < kMaxOutputEvents)
+            {
+                outputMidi.addEvent(metadata.data, metadata.numBytes, metadata.samplePosition);
+                ++outputEventCount;
+            }
             const bool leadOn = (metadata.data[kStatusByte] & kStatusMask) == kNoteOnStatus &&
                                 metadata.data[kVelocityByte] > 0;
             blockLeads.push_back({metadata.samplePosition, metadata.data[kNoteByte], metadata.data[kVelocityByte], leadOn});
