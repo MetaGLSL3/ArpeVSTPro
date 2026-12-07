@@ -30,6 +30,7 @@ constexpr int kMajorSecond = 2;
 constexpr int kMaximumSpans = 64;
 constexpr int kMaximumTimes = 64;
 constexpr int kMaximumCopies = 32;
+constexpr int kMotifIdentityCount = 255;
 constexpr int kPairBeats = 2;
 constexpr std::uint64_t kMotifStream = 0x4d4f54;
 constexpr std::uint64_t kPairStream = 0x504149;
@@ -1796,6 +1797,11 @@ void Builder::writeNotes() noexcept
     output.notes.clear();
     const ArticulationMode mode =
         settings.articulation != ArticulationMode::Normal ? settings.articulation : style.articulation;
+    const std::int64_t motifSource = request.arcPlanning
+                                         ? floorDivide(slot.index, PhrasePlanner::kPhrasesPerArc)
+                                         : slot.index / PhrasePlanner::kPhrasesPerFrame;
+    const std::int64_t motifIdentity =
+        ((motifSource % kMotifIdentityCount) + kMotifIdentityCount) % kMotifIdentityCount + 1;
 
     for (std::size_t index = 0; index < onsets.size(); ++index)
     {
@@ -1812,6 +1818,8 @@ void Builder::writeNotes() noexcept
         note.structural = onset.kind == Kind::Target || finalOnChange;
         note.finalNote = onset.kind == Kind::Final;
         note.line = onset.line;
+        note.articulation = static_cast<std::uint8_t>(mode);
+        note.motif = motifPhrase && onset.copy >= 0 ? static_cast<std::uint8_t>(motifIdentity) : 0;
 
         const float variationDraw = velocityRng.nextFloat();
         const float ghostDraw = velocityRng.nextFloat();

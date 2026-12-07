@@ -65,10 +65,10 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
                               std::int64_t blockStart, std::int64_t blockEnd, Events& output) noexcept
 {
     const ImprovSettings& settings = request.settings;
-    const auto sampleOf = [&](double ppq) {
+    const auto sampleOf = [&](double ppq, bool applySwing) {
+        const double warpedPpq = applySwing ? swungPpq(ppq, settings.swing) : ppq;
         return timing.anchorSample +
-               static_cast<std::int64_t>(std::llround((swungPpq(ppq, settings.swing) - timing.anchorPpq) *
-                                                      timing.samplesPerQuarter));
+               static_cast<std::int64_t>(std::llround((warpedPpq - timing.anchorPpq) * timing.samplesPerQuarter));
     };
     const auto samplesOf = [&](double milliseconds) {
         return static_cast<std::int64_t>(std::llround(milliseconds * timing.sampleRate / kMillisecondsPerSecond));
@@ -76,12 +76,16 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
 
     Random random{Random::mix(settings.seed, static_cast<std::uint64_t>(std::llround(note.ppq * kTicksPerBeatForKey)),
                               kTimingStream)};
-    const double humanMilliseconds =
-        ExpressionShaper::humanizeMilliseconds(static_cast<double>(settings.humanize), random.nextFloat());
-    const std::int64_t shift = samplesOf(static_cast<double>(settings.feelMilliseconds) + humanMilliseconds);
+    const double humanMilliseconds = note.structural
+                                        ? 0.0
+                                        : ExpressionShaper::humanizeMilliseconds(static_cast<double>(settings.humanize),
+                                                                                 random.nextFloat());
+    const double feelMilliseconds = note.structural ? 0.0 : static_cast<double>(settings.feelMilliseconds);
+    const std::int64_t shift = samplesOf(feelMilliseconds + humanMilliseconds);
 
-    const std::int64_t on = sampleOf(note.ppq) + shift;
-    const std::int64_t off = std::max(sampleOf(note.ppq + static_cast<double>(note.length)) + shift, on + 1);
+    const std::int64_t on = sampleOf(note.ppq, !note.structural) + shift;
+    const std::int64_t off =
+        std::max(sampleOf(note.ppq + static_cast<double>(note.length), true) + shift, on + 1);
     if (on < switchSample)
         return;
 

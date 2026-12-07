@@ -51,10 +51,26 @@ std::vector<ExpressionEvent> renderEvents(const arpe::PhraseRequest& request, in
 }
 
 using EventKey = std::tuple<std::int64_t, int, int, int, int>;
+using TimingKey = std::tuple<int, int, std::int64_t>;
 
 EventKey keyOf(const ExpressionEvent& event, std::int64_t shift = 0)
 {
     return {event.sample + shift, static_cast<int>(event.kind), event.data, event.value, event.rank};
+}
+
+std::set<TimingKey> structuralEventKeys(const arpe::PhraseRequest& request, int bars)
+{
+    std::set<TimingKey> keys;
+    for (const auto& plan : arpetest::planBars(request, bars))
+        for (const auto& note : plan.notes)
+            if (note.structural)
+            {
+                keys.emplace(static_cast<int>(ExpressionEventKind::NoteOn), note.note,
+                             std::llround(note.ppq * kSamplesPerQuarter));
+                keys.emplace(static_cast<int>(ExpressionEventKind::NoteOff), note.note,
+                             std::llround((note.ppq + note.length) * kSamplesPerQuarter));
+            }
+    return keys;
 }
 }
 
@@ -126,6 +142,22 @@ TEST_CASE("planned legato notes overlap only different pitches", "[improv][expre
             }
         }
     CHECK(overlaps > 0);
+}
+
+TEST_CASE("planned notes report the articulation mode used to shape them", "[improv][expression]")
+{
+    const arpetest::Package package{"Dm7 G7 Cmaj7 A7b9"};
+    auto profile = package.request(ImprovStyle::Ballad);
+    auto override = package.request(ImprovStyle::Funk);
+    override.settings.articulation = ArticulationMode::Legato;
+
+    for (const auto& plan : arpetest::planBars(profile, 16))
+        for (const auto& note : plan.notes)
+            CHECK(note.articulation == static_cast<std::uint8_t>(ArticulationMode::Legato));
+
+    for (const auto& plan : arpetest::planBars(override, 16))
+        for (const auto& note : plan.notes)
+            CHECK(note.articulation == static_cast<std::uint8_t>(ArticulationMode::Legato));
 }
 
 TEST_CASE("velocities stay in range and the climax is the loudest note of its phrase", "[improv][expression]")
@@ -261,14 +293,15 @@ TEST_CASE("legato overlaps never sound the same pitch twice", "[improv][expressi
     CHECK(overlapping > 0);
 }
 
-TEST_CASE("a feel of minus twenty milliseconds is the neutral output shifted by twenty milliseconds",
+TEST_CASE("a feel of minus twenty milliseconds shifts every non-structural event",
           "[improv][expression]")
 {
     const arpetest::Package package{"Dm7 G7 Cmaj7 A7b9"};
     auto neutral = package.request(ImprovStyle::Bebop);
-    neutral.settings.expression = true;
+    neutral.settings.expression = false;
     auto early = neutral;
     early.settings.feelMilliseconds = -20.0f;
+    const auto structuralEvents = structuralEventKeys(neutral, 32);
 
     std::vector<EventKey> reference;
     for (const int blockSize : {32, 64, 512, 2048})
@@ -278,11 +311,13 @@ TEST_CASE("a feel of minus twenty milliseconds is the neutral output shifted by 
 
         std::multiset<EventKey> expected;
         for (const auto& event : zero)
-            if (event.sample >= kFeelShift)
+            if (!structuralEvents.contains({static_cast<int>(event.kind), event.data, event.sample}) &&
+                event.sample >= kFeelShift)
                 expected.insert(keyOf(event, -kFeelShift));
         std::multiset<EventKey> actual;
         for (const auto& event : ahead)
-            if (event.sample < kRenderSamples - kFeelShift)
+            if (!structuralEvents.contains({static_cast<int>(event.kind), event.data, event.sample}) &&
+                event.sample < kRenderSamples - kFeelShift)
                 actual.insert(keyOf(event));
 
         INFO("block " << blockSize);
@@ -302,22 +337,27 @@ TEST_CASE("a feel of minus twenty milliseconds is the neutral output shifted by 
     }
 }
 
-TEST_CASE("a positive feel delays every event", "[improv][expression]")
+TEST_CASE("a positive feel delays every non-structural event", "[improv][expression]")
 {
     const arpetest::Package package{"Dm7 G7 Cmaj7 A7b9"};
     auto neutral = package.request();
+    neutral.settings.expression = false;
     auto late = neutral;
     late.settings.feelMilliseconds = 20.0f;
 
     const auto zero = renderEvents(neutral, 512);
     const auto behind = renderEvents(late, 512);
+    const auto structuralEvents = structuralEventKeys(neutral, 32);
+
     std::multiset<EventKey> expected;
     for (const auto& event : zero)
-        if (event.sample + kFeelShift < kRenderSamples)
+        if (!structuralEvents.contains({static_cast<int>(event.kind), event.data, event.sample}) &&
+            event.sample + kFeelShift < kRenderSamples)
             expected.insert(keyOf(event, kFeelShift));
     std::multiset<EventKey> actual;
     for (const auto& event : behind)
-        if (event.sample < kRenderSamples)
+        if (!structuralEvents.contains({static_cast<int>(event.kind), event.data, event.sample}) &&
+            event.sample < kRenderSamples)
             actual.insert(keyOf(event));
     std::multiset<EventKey> trimmed;
     for (const auto& key : actual)
@@ -369,4 +409,30 @@ TEST_CASE("swing delays the offbeat eighth and keeps the beats", "[improv][expre
             trimmed.insert(sample);
     CHECK(actual == trimmed);
     CHECK(offbeats > 20);
+}
+
+TEST_CASE("structural phrase targets stay on the grid with swing and feel enabled", "[improv][expression]")
+{
+    const arpetest::Package package{"Dm7 G7 Cmaj7 A7b9"};
+    auto request = package.request();
+    request.settings.swing = 0.8;
+    request.settings.humanize = 1.0f;
+    request.settings.feelMilliseconds = 15.0f;
+    const auto events = renderEvents(request, 512);
+
+    int anchors = 0;
+    for (const auto& plan : arpetest::planBars(request, 32))
+        for (const auto& note : plan.notes)
+        {
+            if (!note.structural)
+                continue;
+            const auto expected = std::llround(note.ppq * kSamplesPerQuarter);
+            if (expected >= kRenderSamples)
+                continue;
+            ++anchors;
+            CHECK(std::any_of(events.begin(), events.end(), [&](const ExpressionEvent& event) {
+                return event.kind == ExpressionEventKind::NoteOn && event.data == note.note && event.sample == expected;
+            }));
+        }
+    REQUIRE(anchors > 10);
 }

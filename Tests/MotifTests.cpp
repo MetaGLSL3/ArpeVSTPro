@@ -229,6 +229,67 @@ TEST_CASE("a high motif setting repeats the rhythm of consecutive phrases", "[im
     CHECK(static_cast<double>(zeroSimilar) <= 0.25 * zeroPairs);
 }
 
+TEST_CASE("motif notes carry a shared identity while ordinary phrases remain untagged", "[improv][motif]")
+{
+    const arpetest::Package package{"Cmaj7 Am7 Dm7 G7"};
+    auto motifRequest = package.request();
+    motifRequest.settings.motif = 1.0f;
+    motifRequest.settings.rest = 0.0f;
+    const auto motifPlans = arpetest::planBars(motifRequest, 32);
+
+    int taggedNotes = 0;
+    int motifIdentity = 0;
+    for (const auto& plan : motifPlans)
+        for (const auto& note : plan.notes)
+            if (note.motif > 0)
+            {
+                ++taggedNotes;
+                if (motifIdentity == 0)
+                    motifIdentity = note.motif;
+                CHECK(note.motif == motifIdentity);
+            }
+    REQUIRE(taggedNotes > 0);
+
+    motifRequest.settings.motif = 0.0f;
+    for (const auto& plan : arpetest::planBars(motifRequest, 32))
+        for (const auto& note : plan.notes)
+            CHECK(note.motif == 0);
+}
+
+TEST_CASE("style motif bias activates motifs only for profiles that request them", "[improv][motif][style]")
+{
+    const auto motifPhraseShare = [](arpe::ImprovStyle style) {
+        int phrases = 0;
+        int motifPhrases = 0;
+        for (const auto& text : arpetest::corpusProgressions())
+        {
+            const arpetest::Package package{text};
+            auto request = package.request(style);
+            request.settings.motif = 0.0f;
+            for (std::uint64_t seed = 1; seed <= 16; ++seed)
+            {
+                request.settings.seed = seed;
+                for (const auto& plan : arpetest::planBars(request, 64))
+                {
+                    ++phrases;
+                    motifPhrases += std::any_of(plan.notes.begin(), plan.notes.end(),
+                                                [](const auto& note) { return note.motif > 0; })
+                                        ? 1
+                                        : 0;
+                }
+            }
+        }
+        return phrases > 0 ? static_cast<double>(motifPhrases) / phrases : 0.0;
+    };
+
+    const double bebop = motifPhraseShare(arpe::ImprovStyle::Bebop);
+    const double blues = motifPhraseShare(arpe::ImprovStyle::Blues);
+    INFO("Bebop " << bebop << " Blues " << blues);
+    CHECK(bebop == 0.0);
+    CHECK(blues >= 0.2);
+    CHECK(blues <= 0.4);
+}
+
 TEST_CASE("chord tones stay on strong onsets when every phrase develops a motif", "[improv][motif]")
 {
     int strong = 0;
