@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.0
+
+### Improviser
+
+- Phrases are planned with targets, cadences and motifs, with twelve distinct style behaviours.
+- Interaction and band awareness keep the solo clear of your playing and of the sounding parts.
+- Song transitions no longer move the last solo note to a pitch that is wrong over the current chord.
+- Dense chord charts are planned about three times faster.
+
+### Presets
+
+- Every factory preset now uses Strict safety. Your own presets and sessions are unchanged.
+
+### Quality
+
+- A reproducible quality harness checks every style over the progression corpus and every factory preset.
+
 ## 2.1.2
 
 ### Mixer
