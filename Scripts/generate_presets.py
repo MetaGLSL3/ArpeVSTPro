@@ -7,7 +7,7 @@ from xml.sax.saxutils import quoteattr
 
 OUTPUT_FOLDER = pathlib.Path(__file__).resolve().parent.parent / "Presets"
 PRESET_EXTENSION = ".arpepreset"
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 VOICE_COUNT_MAXIMUM = 8
 MINIMUM_RANGE_WIDTH = 24
 
@@ -640,8 +640,6 @@ PREMIUM_PRESETS = [
 ]
 
 
-PREMIUM_PRESET_NAMES = {preset[0] for preset in PREMIUM_PRESETS}
-
 
 def all_presets():
     presets = []
@@ -696,7 +694,7 @@ def stored_value(key, value):
     return float(value)
 
 
-def preset_xml(name, progression, category, tags, description, values, schema_version=SCHEMA_VERSION):
+def preset_xml(name, progression, category, tags, description, values):
     if category not in CATEGORIES:
         sys.exit(f"{name}: unknown category {category}")
     attributes = (f" category={quoteattr(category)} tags={quoteattr(','.join(tags))}"
@@ -705,7 +703,7 @@ def preset_xml(name, progression, category, tags, description, values, schema_ve
         f"    <PARAM id={quoteattr(key)} value=\"{stored_value(key, value):g}\"/>" for key, value in values.items())
     return (
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n"
-        f"<ArpeVSTProState schema=\"{schema_version}\"{attributes}>\n"
+        f"<ArpeVSTProState schema=\"{SCHEMA_VERSION}\"{attributes}>\n"
         "  <Parameters>\n"
         f"{parameters}\n"
         "  </Parameters>\n"
@@ -731,8 +729,7 @@ def main():
     for name, progression, category, tags, description, overrides in output_presets:
         values = {**DEFAULTS, **overrides}
         validate(name, values)
-        schema_version = "3" if name in PREMIUM_PRESET_NAMES else SCHEMA_VERSION
-        document = preset_xml(name, progression, category, tags, description, values, schema_version)
+        document = preset_xml(name, progression, category, tags, description, values)
         generated.append((name, document))
     for name, document in generated:
         (OUTPUT_FOLDER / (name + PRESET_EXTENSION)).write_text(document, encoding="utf-8")

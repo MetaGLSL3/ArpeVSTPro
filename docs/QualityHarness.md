@@ -50,3 +50,15 @@ python Scripts/validate_plugin.py --vst3-sdk <path to the VST3 SDK> --skip-gui-t
 ## Failure reports
 
 A failing case names the style index, progression, key, mode, seed, meter, sample rate, tempo or block size that applies, followed by each metric, its limit and its measured value.
+
+## Corpus dimensions
+
+52 original progressions, 12 styles, 4 fixed seeds per progression in the fast cases and 32 further seeds in the soak cases, 8 meters, 12 tonal centres, major and minor, 18 chord qualities and 10,000 random progressions under Strict safety.
+
+## Controls and presets
+
+```
+build\release\Release\ArpeTests.exe "[controls],[improv][presets]"
+```
+
+Each Improv control is checked against the feature it is named after: density and intensity change onsets per bar, rest changes silence, syncopation off-beat starts, tension non-chord tones, chromaticism and Target Next Chord approach notes, leaps the mean interval, motif the recurrence, phrase length the phrase count, solo build the register span and rate the onset grid. Rhythm Variety and Creativity have subtle effects and are only checked to change the result. Every factory preset that enables the improviser is audited with its saved progression, style and seed.

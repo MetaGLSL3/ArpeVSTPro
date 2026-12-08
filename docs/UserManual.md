@@ -250,6 +250,7 @@ The controls are grouped in six sections.
 | Improviser | on / off | Turns the improvised melody on or off. Off by default. |
 | Target Next Chord | on / off | Ends each chord on a note leading to the next chord and starts the next chord on a strong tone. |
 | Improv Rate | 1/4 to 1/32 | Note value of the melody grid. |
+| Safety | Strict, Resolved Chromatic, Free | Which notes the soloist may play, see Safety below. Strict is the default. |
 | Expression | on / off | Adds pitch bends into and out of notes, and vibrato on long notes through the modulation wheel (CC 1). |
 | Bend Range | 1 to 12 semitones | Must match the pitch bend range of the instrument that plays the improv part. |
 | Solo Build | on / off | Builds the solo over several bars: sparse and calm at first, then denser, higher and more intense. |
@@ -277,7 +278,7 @@ The controls are grouped in six sections.
 | Chromaticism | 0 to 100 % | How often the melody uses notes outside the scale, as approach notes and enclosures. |
 | Phrase Length | 1 to 8 bars | Length of each melodic phrase. Phrases are grouped in pairs: a question and its answer. |
 | Rest | 0 to 75 % | Silent part at the end of each phrase. |
-| Feel | −20 to +20 % | Plays behind the beat (negative) or ahead of it (positive). |
+| Feel | −20 to +20 ms | Plays ahead of the beat (negative) or behind it (positive). |
 | Humanize | 0 to 100 % | Small variations of timing and velocity. |
 
 **Range**: **Improv Low** (36 to 84) and **Improv High** (60 to 108). Drag a key of the small keyboard to move the
@@ -319,6 +320,35 @@ buttons recall the last seeds.
 | Call & Response | The improviser rests while you play a phrase, then answers with its rhythm. It plays alone when you are silent. |
 | Trade | You and the improviser take turns of **Trade Bars** bars. The improviser develops your last phrase in its turn. |
 | Harmony | Every note you play is doubled a third or a sixth below with a chord tone. While you rest, the improviser solos. |
+
+### How the improviser decides
+
+The soloist plans one phrase at a time, before the first note of the phrase sounds.
+
+- **Chord function.** Each chord is read in its key: its degree, whether it resolves to the next chord, whether it is a
+  secondary, substitute or backdoor dominant, and which scale fits. A scale chosen in the progression editor wins over
+  the automatic one.
+- **Phrase goals.** A phrase has a contour, a climax, target notes on chord changes and an ending. Targets are chord or
+  guide tones, endings favour stable notes, and the notes in between lead towards them.
+- **Style.** The style sets rhythm cells, phrase length, preferred scales, ornaments, register, articulation and
+  dynamics.
+- **Interaction.** While you play, the soloist can leave your register, answer your phrase, take turns or harmonise
+  your line. When the band plays, it avoids clashing with the sounding notes.
+
+The same settings, progression and seed always give the same solo, live and in the exported MIDI file.
+
+### Safety
+
+| Safety | What it guarantees | What it does not guarantee |
+|--------|--------------------|----------------------------|
+| Strict | Every note belongs to the chord, its approved tensions or its scale, stays in the range, and is shortened or moved at a chord change where it would be wrong. | That the line is good music. A correct note can still be dull or poorly placed. |
+| Resolved Chromatic | As Strict, plus short chromatic notes off the beat that move by a semitone to a chord tone. | That every listener hears the chromatic notes as intended. |
+| Free | The melody rules of version 2.0.0, kept so that older sessions sound the same. | Any check of the notes. |
+
+Safety is independent of Creativity, Chromaticism, the style and the phrase settings. "In key" does not mean
+"musically convincing": judge the result by ear, and change the seed or the style when a phrase does not work.
+
+Sessions and presets saved before version 2.1.0 open with **Free**. Factory presets use **Strict**.
 
 ## Band
 

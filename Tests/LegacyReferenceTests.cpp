@@ -87,7 +87,7 @@ Bytes renderReleaseTwoPresets()
 {
     Bytes bytes;
     int count = 0;
-    for (const auto& file : arpetest::factoryPresetFiles())
+    for (const auto& file : arpetest::releaseTwoPresetFiles())
     {
         if (!isSchemaTwoPreset(file))
             continue;
@@ -157,7 +157,7 @@ TEST_CASE("factory presets reproduce the recorded 1.x voices and arp output", "[
     compare(loadReference().legacy, rendered);
 }
 
-TEST_CASE("schema 2 factory presets reproduce the recorded output of every part", "[legacy][state]")
+TEST_CASE("schema 2 release presets reproduce the recorded output of every part", "[legacy][state]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     const auto rendered = renderReleaseTwoPresets();

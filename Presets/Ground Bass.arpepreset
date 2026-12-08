@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<ArpeVSTProState schema="2" category="Classical" tags="ground bass,baroque,variations" author="MetaGLSL" description="Variations over a repeating ground bass">
+<ArpeVSTProState schema="3" category="Classical" tags="ground bass,baroque,variations" author="MetaGLSL" description="Variations over a repeating ground bass">
   <Parameters>
     <PARAM id="play" value="0"/>
     <PARAM id="hostSync" value="1"/>
@@ -46,6 +46,7 @@
     <PARAM id="improvCreativity" value="50"/>
     <PARAM id="improvLeaps" value="35"/>
     <PARAM id="improvMotif" value="50"/>
+    <PARAM id="improvSafety" value="0"/>
     <PARAM id="improvArticulation" value="1"/>
     <PARAM id="improvFeel" value="0"/>
     <PARAM id="improvHumanize" value="30"/>
@@ -167,6 +168,39 @@
     <PARAM id="drumsPanInternal" value="0"/>
     <PARAM id="drumsReverb" value="15"/>
     <PARAM id="drumsDelay" value="0"/>
+    <PARAM id="songOn" value="0"/>
+    <PARAM id="songSource" value="0"/>
+    <PARAM id="songRoot" value="3"/>
+    <PARAM id="songMode" value="0"/>
+    <PARAM id="songForm" value="1"/>
+    <PARAM id="songLengthUnit" value="0"/>
+    <PARAM id="songSeconds" value="180"/>
+    <PARAM id="songBarsTarget" value="96"/>
+    <PARAM id="songFit" value="1"/>
+    <PARAM id="songIntroBars" value="2"/>
+    <PARAM id="songVerses" value="2"/>
+    <PARAM id="songVerseBars" value="1"/>
+    <PARAM id="songPreChorus" value="0"/>
+    <PARAM id="songPreChorusBars" value="1"/>
+    <PARAM id="songChoruses" value="3"/>
+    <PARAM id="songChorusBars" value="1"/>
+    <PARAM id="songBridges" value="1"/>
+    <PARAM id="songBridgeBars" value="1"/>
+    <PARAM id="songSolos" value="1"/>
+    <PARAM id="songSoloBars" value="1"/>
+    <PARAM id="songBreakdown" value="0"/>
+    <PARAM id="songBreakdownBars" value="1"/>
+    <PARAM id="songOutroBars" value="2"/>
+    <PARAM id="songEnd" value="0"/>
+    <PARAM id="songSeed" value="1"/>
+    <PARAM id="songSeedLock" value="1"/>
+    <PARAM id="drumVariation" value="50"/>
+    <PARAM id="drumFeel" value="0"/>
+    <PARAM id="drumHumanize" value="30"/>
+    <PARAM id="drumSongAware" value="1"/>
+    <PARAM id="drumLockBass" value="60"/>
+    <PARAM id="drumGhost" value="40"/>
+    <PARAM id="drumHiHatOpen" value="25"/>
     <PARAM id="voice1Style" value="0"/>
     <PARAM id="voice2Style" value="0"/>
     <PARAM id="voice3Style" value="0"/>
@@ -177,6 +211,8 @@
     <PARAM id="voice8Style" value="0"/>
     <PARAM id="improvStyle" value="9"/>
     <PARAM id="bassStyle" value="0"/>
+    <PARAM id="songStyle" value="6"/>
+    <PARAM id="drumFillStyle" value="0"/>
   </Parameters>
   <Progression text="D A Bm F#m G D G A"/>
 </ArpeVSTProState>

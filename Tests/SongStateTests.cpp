@@ -245,7 +245,7 @@ TEST_CASE("schema 2 states load as schema 3 with Song Mode off and default song 
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     int schemaTwoFiles = 0;
-    for (const auto& file : arpetest::factoryPresetFiles())
+    for (const auto& file : arpetest::releaseTwoPresetFiles())
     {
         INFO(file.getFileName());
         const auto stored = juce::XmlDocument::parse(file);

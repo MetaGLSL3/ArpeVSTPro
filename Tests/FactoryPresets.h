@@ -27,9 +27,17 @@ inline juce::Array<juce::File> factoryPresetFiles()
     return files;
 }
 
+inline juce::Array<juce::File> releaseTwoPresetFiles()
+{
+    auto files = juce::File{ARPE_RELEASE_TWO_PRESET_DIR}.findChildFiles(juce::File::findFiles, false,
+                                                                        "*" + arpe::StateSerializer::presetExtension);
+    files.sort();
+    return files;
+}
+
 inline juce::File schemaTwoPresetFile()
 {
-    for (const auto& file : factoryPresetFiles())
+    for (const auto& file : releaseTwoPresetFiles())
     {
         const auto xml = juce::XmlDocument::parse(file);
         if (xml != nullptr && xml->getIntAttribute("schema") == arpe::StateMigration::kSecondSchema)

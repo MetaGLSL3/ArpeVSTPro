@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ArpeVSTPro VERSION 2.1.2 LANGUAGES C CXX)
+project(ArpeVSTPro VERSION 2.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -93,6 +93,7 @@ if(ARPE_BUILD_TESTS)
     target_include_directories(ArpeTests PRIVATE Source $<TARGET_PROPERTY:ArpeVSTPro,INCLUDE_DIRECTORIES>)
     target_compile_definitions(ArpeTests PRIVATE $<TARGET_PROPERTY:ArpeVSTPro,COMPILE_DEFINITIONS>
                                          ARPE_PRESET_DIR="${CMAKE_SOURCE_DIR}/Presets"
+                                         ARPE_RELEASE_TWO_PRESET_DIR="${CMAKE_SOURCE_DIR}/Tests/Data/release_two_presets"
                                          ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
                                          ARPE_IMPROV_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus.txt"
                                          ARPE_IMPROV_METADATA="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus_metadata.txt"

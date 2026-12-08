@@ -1,3 +1,4 @@
+#include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Song/SongRenderer.h"
 
 #include <algorithm>
@@ -436,9 +437,24 @@ void SongRenderer::planBar(const SongPlan& plan, const SongRenderSettings& setti
             int bestDistance = kNoPitchDistance;
             const int low = std::clamp(settings.improv.low, 0, kHighestMidiNote);
             const int high = std::clamp(settings.improv.high, low, kHighestMidiNote);
+            SafetyContext safety;
+            safety.source = &local;
+            safety.songPlan = &frame.plan;
+            safety.style = settings.improv.style;
+            safety.safety = settings.improv.safety;
+            safety.low = low;
+            safety.high = high;
+            safety.meter = frame.plan.meter;
+            const auto sounds = [&](int pitch) {
+                if (safety.safety == ImprovSafety::Free)
+                    return true;
+                const PlannedNote anchored{event.ppq, event.length, static_cast<std::uint8_t>(pitch)};
+                return NoteSafetyGuard::classify(safety, &anchored, 1, 0) == WrongNote::None;
+            };
             for (int pitch = low; pitch <= high; ++pitch)
                 if (std::any_of(candidates.begin(), candidates.end(),
-                                [&](int pitchClass) { return pitchClassOf(pitch) == pitchClass; }))
+                                [&](int pitchClass) { return pitchClassOf(pitch) == pitchClass; }) &&
+                    sounds(pitch))
                 {
                     const int distance = std::abs(pitch - static_cast<int>(event.pitch));
                     if (distance < bestDistance)
