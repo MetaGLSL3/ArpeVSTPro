@@ -110,6 +110,24 @@ struct ProgressionTimeline
     static ChordSpan at(const Progression& progression, double ppq) noexcept;
 };
 
+class TimelineIndex
+{
+public:
+    explicit TimelineIndex(const Progression& source) noexcept;
+    ~TimelineIndex();
+
+    TimelineIndex(const TimelineIndex&) = delete;
+    TimelineIndex& operator=(const TimelineIndex&) = delete;
+
+    bool covers(const Progression& source) const noexcept { return progression == &source; }
+    ChordSpan at(double ppq) const noexcept;
+
+private:
+    const Progression* progression;
+    const TimelineIndex* previous;
+    std::array<double, kMaxChords> ends{};
+};
+
 class PhrasePlanner
 {
 public:

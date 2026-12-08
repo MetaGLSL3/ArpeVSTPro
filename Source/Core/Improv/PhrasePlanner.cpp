@@ -93,7 +93,7 @@ constexpr int kComfortableReach = 5;
 constexpr int kLeapRecoveryThreshold = 5;
 constexpr int kLeapRecoveryStep = 2;
 constexpr int kFallbackTierWeight = 100;
-constexpr std::size_t kContextCacheSize = 32;
+constexpr std::size_t kContextCacheSize = 128;
 
 std::int64_t floorDivide(std::int64_t value, std::int64_t divisor) noexcept
 {
@@ -213,6 +213,7 @@ public:
     }
 
     void build() noexcept;
+    SafetyContext& guardContext() noexcept;
 
 private:
     void setup() noexcept;
@@ -316,7 +317,26 @@ private:
     double intensity = 0.5;
     SafetyContext safety;
     bool safeActive = false;
+    const HarmonicContext* latestContext = nullptr;
+    double latestContextPpq = 0.0;
+    std::uint16_t latestSafeMask = 0;
+    double latestSafeMaskPpq = 0.0;
+    bool hasLatestSafeMask = false;
 };
+
+SafetyContext& Builder::guardContext() noexcept
+{
+    safety.source = request.source;
+    safety.songPlan = request.songPlan;
+    safety.style = request.style.style;
+    safety.safety = request.settings.safety;
+    safety.low = request.settings.low;
+    safety.high = request.settings.high;
+    safety.meter = request.settings.meter;
+    safety.others = nullptr;
+    safety.otherCount = 0;
+    return safety;
+}
 
 Chord Builder::chordAt(double ppq) noexcept
 {
@@ -325,6 +345,8 @@ Chord Builder::chordAt(double ppq) noexcept
 
 const HarmonicContext& Builder::contextAt(double ppq) noexcept
 {
+    if (latestContext != nullptr && ppq == latestContextPpq)
+        return *latestContext;
     const ChordSpan span = HarmonicContextBuilder::spanAt(*request.source, request.songPlan, ppq);
     if (span.index < 0)
         return invalidContext;
@@ -380,6 +402,8 @@ const HarmonicContext& Builder::contextAt(double ppq) noexcept
             }
         }
     }
+    latestContext = &entry.context;
+    latestContextPpq = ppq;
     return entry.context;
 }
 
@@ -428,9 +452,15 @@ std::uint16_t Builder::safeMaskAt(double ppq) noexcept
 {
     if (!safeActive)
         return kNoRestriction;
+    if (hasLatestSafeMask && ppq == latestSafeMaskPpq)
+        return latestSafeMask;
     const SlotMasks masks = safety.masksAt(ppq);
-    return settings.safety == ImprovSafety::ResolvedChromatic ? static_cast<std::uint16_t>(masks.allowed | masks.chromatic)
-                                                              : masks.allowed;
+    latestSafeMask = settings.safety == ImprovSafety::ResolvedChromatic
+                         ? static_cast<std::uint16_t>(masks.allowed | masks.chromatic)
+                         : masks.allowed;
+    latestSafeMaskPpq = ppq;
+    hasLatestSafeMask = true;
+    return latestSafeMask;
 }
 
 bool Builder::devicesSafe(std::size_t first, const DevicePitches& pitches) noexcept
@@ -1918,6 +1948,47 @@ void Builder::build() noexcept
 }
 }
 
+namespace
+{
+thread_local const TimelineIndex* activeTimeline = nullptr;
+}
+
+TimelineIndex::TimelineIndex(const Progression& source) noexcept
+    : progression(&source), previous(activeTimeline)
+{
+    double total = 0.0;
+    for (std::size_t index = 0; index < source.slots.size(); ++index)
+    {
+        total += static_cast<double>(source.slots[index].lengthInBeats);
+        ends[index] = total;
+    }
+    activeTimeline = this;
+}
+
+TimelineIndex::~TimelineIndex()
+{
+    activeTimeline = previous;
+}
+
+ChordSpan TimelineIndex::at(double ppq) const noexcept
+{
+    ChordSpan span;
+    const std::size_t count = progression->slots.size();
+    const double length = count == 0 ? 0.0 : ends[count - 1];
+    if (length <= 0.0)
+        return span;
+
+    const double cycle = std::floor(ppq / length);
+    const double within = ppq - cycle * length;
+    const auto found = std::upper_bound(ends.begin(), ends.begin() + static_cast<std::ptrdiff_t>(count - 1), within);
+    const auto index = static_cast<std::size_t>(found - ends.begin());
+    span.index = static_cast<int>(index);
+    span.start = cycle * length + (index == 0 ? 0.0 : ends[index - 1]);
+    span.end = cycle * length + ends[index];
+    span.cycle = static_cast<std::int64_t>(cycle);
+    return span;
+}
+
 double ProgressionTimeline::loopLength(const Progression& progression) noexcept
 {
     double total = 0.0;
@@ -1928,6 +1999,9 @@ double ProgressionTimeline::loopLength(const Progression& progression) noexcept
 
 ChordSpan ProgressionTimeline::at(const Progression& progression, double ppq) noexcept
 {
+    if (activeTimeline != nullptr && activeTimeline->covers(progression))
+        return activeTimeline->at(ppq);
+
     ChordSpan span;
     const double length = loopLength(progression);
     if (progression.slots.size() == 0 || length <= 0.0)
@@ -2034,18 +2108,12 @@ void PhrasePlanner::plan(const PhraseRequest& request, const PhraseSlot& slot, P
     if (request.source == nullptr)
         return;
 
+    const TimelineIndex timeline{request.source->progression};
     Builder builder{request, slot, output};
     builder.build();
     if (!output.valid || request.settings.safety == ImprovSafety::Free)
         return;
-    SafetyContext context;
-    context.source = request.source;
-    context.songPlan = request.songPlan;
-    context.style = request.style.style;
-    context.safety = request.settings.safety;
-    context.low = request.settings.low;
-    context.high = request.settings.high;
-    context.meter = request.settings.meter;
+    SafetyContext& context = builder.guardContext();
     const SafetyStats stats = NoteSafetyGuard::apply(context, output);
     output.repairs = stats.repairs;
     output.restsInserted = stats.restsInserted;

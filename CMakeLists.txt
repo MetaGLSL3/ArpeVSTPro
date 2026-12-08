@@ -76,6 +76,8 @@ target_link_libraries(ArpeVSTPro
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 
+target_link_libraries(ArpeCore PRIVATE juce::juce_recommended_lto_flags)
+
 set(ARPE_WARNINGS /W4 /WX)
 target_compile_options(ArpeCore PRIVATE ${ARPE_WARNINGS})
 set_source_files_properties(${APP_SOURCES} PROPERTIES COMPILE_OPTIONS "${ARPE_WARNINGS}")
@@ -94,6 +96,7 @@ if(ARPE_BUILD_TESTS)
                                          ARPE_LEGACY_REFERENCE="${CMAKE_SOURCE_DIR}/Tests/Data/legacy_reference.bin"
                                          ARPE_IMPROV_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus.txt"
                                          ARPE_IMPROV_METADATA="${CMAKE_SOURCE_DIR}/Tests/Data/improv_corpus_metadata.txt"
+                                         ARPE_IMPROV_GATES="${CMAKE_SOURCE_DIR}/Tests/Data/improv_quality_gates.txt"
                                          ARPE_IMPROV_GENERATOR_VERSION="${PROJECT_VERSION}"
                                          ARPE_SONG_CORPUS="${CMAKE_SOURCE_DIR}/Tests/Data/song_corpus.txt"
                                          ARPE_SCHEMA_ONE_PRESET="${CMAKE_SOURCE_DIR}/Tests/Data/schema1_preset.arpepreset"
