@@ -88,6 +88,7 @@ struct PhrasePlan
     int lineFallbackRests = 0;
     std::array<int, kWrongNoteKinds> repairsByFailure{};
     std::array<int, kWrongNoteKinds> restsByFailure{};
+    std::array<int, kPartCount> clashesByPart{};
     bool valid = false;
 };
 

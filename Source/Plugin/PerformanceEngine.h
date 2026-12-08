@@ -31,6 +31,7 @@ class PerformanceEngine
 public:
     static constexpr std::uint8_t kVoiceVelocity = 90;
     static constexpr int kMaxActions = 1024;
+    static constexpr std::size_t kMaxSoundingNotes = kMaxPendingEvents + kMaxVoices;
     static constexpr int kMaxVisualEvents = 512;
     static constexpr int kMaxLeadEvents = 256;
     static constexpr double kAnchorToleranceBeats = 0.01;
@@ -108,6 +109,7 @@ private:
                        MidiNoteMessages& output) noexcept;
     void generateSongRange(const EngineSettings& settings, double start, double end, const BlockTiming& timing,
                            MidiNoteMessages& output) noexcept;
+    void captureSoundingNotes(const EngineSettings& settings, const ClockSegment& segment) noexcept;
     void applyPendingSongPlan() noexcept;
     void addVoiceActions(const EngineSettings& settings, double start, double end) noexcept;
     ChangeTimes changeTimesOf(int voice, double start, double end) const noexcept;
@@ -139,6 +141,8 @@ private:
     CompEngine comp;
     StageEvents improvEvents;
     FixedVector<LeadEvent, kMaxLeadEvents> leadInput;
+    std::array<SoundingNote, kMaxSoundingNotes> soundingNotes{};
+    std::size_t soundingNoteCount = 0;
     MidiControlMessages controls;
     MidiControlMessages programs;
     ProgramChangeSender programSender;

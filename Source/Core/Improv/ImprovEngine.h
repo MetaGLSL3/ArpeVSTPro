@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "Core/Improv/ExpressionStage.h"
@@ -25,7 +26,8 @@ public:
     void useLiveChords(bool enabled) noexcept { liveMode = enabled; }
 
     void render(const ImprovSettings& settings, const StageTiming& timing, std::int64_t blockStart, int numSamples,
-                const LeadEvent* leads, int leadCount, StageEvents& output) noexcept;
+                const LeadEvent* leads, int leadCount, const SoundingNote* soundingNotes, std::size_t soundingCount,
+                StageEvents& output) noexcept;
     void flush(std::int64_t sample, StageEvents& output) noexcept;
 
     const AnalyzedProgression* source() const noexcept;

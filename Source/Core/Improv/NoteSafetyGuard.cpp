@@ -79,6 +79,7 @@ SlotMasks masksOfContext(const HarmonicContext& context, ImprovStyle style) noex
     SlotMasks masks;
     masks.chordTones = context.chordToneMask;
     masks.avoided = context.avoidedToneMask;
+    masks.intentionalTensions = context.approvedTensionMask;
     std::uint16_t alteredIntervals = kAlteredIntervals;
     if (lydianFamily(context.scale.scale))
         alteredIntervals = static_cast<std::uint16_t>(alteredIntervals & ~kSharpEleventh);
@@ -91,7 +92,12 @@ SlotMasks masksOfContext(const HarmonicContext& context, ImprovStyle style) noex
         static_cast<std::uint16_t>(context.scale.mask & ~masks.avoided & ~altered);
     std::uint16_t allowed = static_cast<std::uint16_t>(masks.chordTones | context.approvedTensionMask | scaleTones);
     if (style == ImprovStyle::Blues && bluesChord(context.current.quality))
+    {
+        masks.intentionalTensions =
+            static_cast<std::uint16_t>(masks.intentionalTensions | transposeMask(kBlueIntervals, context.current.root));
+        masks.avoided = static_cast<std::uint16_t>(masks.avoided & ~masks.intentionalTensions);
         allowed = static_cast<std::uint16_t>(allowed | transposeMask(kBlueIntervals, context.current.root));
+    }
     masks.allowed = static_cast<std::uint16_t>(
         ((allowed & ~masks.avoided) | masks.chordTones) & context.allowedLimit);
     masks.chromatic = static_cast<std::uint16_t>(kFullPitchClassMask & ~masks.allowed & ~masks.avoided);
@@ -116,6 +122,7 @@ SlotMasks NoteSafetyGuard::masksOf(const AnalyzedProgression& source, std::size_
     SlotMasks masks;
     masks.chordTones = static_cast<std::uint16_t>(pitchClassMask(chord) | (1u << pitchClassOf(chord.bass)));
     const std::uint16_t approved = transposeMask(approvedTensionIntervals(chord.quality), chord.root);
+    masks.intentionalTensions = approved;
     const auto definitionAvoid = static_cast<std::uint16_t>(avoidMask(chord) & ~approved);
     masks.avoided = static_cast<std::uint16_t>((definitionAvoid | avoidedClasses(classes)) & ~masks.chordTones);
 
@@ -129,7 +136,12 @@ SlotMasks NoteSafetyGuard::masksOf(const AnalyzedProgression& source, std::size_
     const auto scaleTones = static_cast<std::uint16_t>(scale.mask & ~masks.avoided & ~altered);
     auto allowed = static_cast<std::uint16_t>(masks.chordTones | approved | scaleTones);
     if (style == ImprovStyle::Blues && bluesChord(chord.quality))
+    {
+        masks.intentionalTensions =
+            static_cast<std::uint16_t>(masks.intentionalTensions | transposeMask(kBlueIntervals, chord.root));
+        masks.avoided = static_cast<std::uint16_t>(masks.avoided & ~masks.intentionalTensions);
         allowed = static_cast<std::uint16_t>(allowed | transposeMask(kBlueIntervals, chord.root));
+    }
     masks.allowed = static_cast<std::uint16_t>((allowed & ~masks.avoided) | masks.chordTones);
     masks.allowed = static_cast<std::uint16_t>(masks.allowed & source.allowedLimit);
     masks.chromatic = static_cast<std::uint16_t>(kFullPitchClassMask & ~masks.allowed & ~masks.avoided);
@@ -195,7 +207,7 @@ SlotMasks SafetyContext::masksAt(double ppq) const noexcept
 }
 
 WrongNote NoteSafetyGuard::classify(const SafetyContext& context, const PlannedNote* notes, std::size_t count,
-                                    std::size_t index) noexcept
+                                    std::size_t index, PartId* clashSource) noexcept
 {
     const PlannedNote& note = notes[index];
     if (note.note < context.low || note.note > context.high)
@@ -231,8 +243,10 @@ WrongNote NoteSafetyGuard::classify(const SafetyContext& context, const PlannedN
     {
         const SlotMasks masks = context.masksAt(note.ppq);
         const bool chordTone = has(masks.chordTones, note.note);
-        if (!chordTone && ClashChecker::clashes(note.ppq, static_cast<double>(note.length), note.note, context.others,
-                                                 context.otherCount))
+        const bool intentionalTension = has(masks.intentionalTensions, note.note);
+        if (!chordTone && !intentionalTension &&
+            ClashChecker::clashes(note.ppq, static_cast<double>(note.length), note.note, context.others,
+                                   context.otherCount, clashSource))
             result = WrongNote::Clash;
     }
     return result;
@@ -341,13 +355,16 @@ SafetyStats NoteSafetyGuard::apply(const SafetyContext& context, PhrasePlan& pla
         std::array<bool, kMaxPhraseNotes> remove{};
         for (std::size_t index = 0; index < plan.notes.size(); ++index)
         {
-            const WrongNote failure = classify(context, notes, plan.notes.size(), index);
+            PartId clashSource = PartId::Voices;
+            const WrongNote failure = classify(context, notes, plan.notes.size(), index, &clashSource);
             if (failure == WrongNote::None)
                 continue;
             changed = true;
             ++stats.repairs;
             const std::size_t failureIndex = static_cast<std::size_t>(failure) - 1;
             ++stats.repairsByFailure[failureIndex];
+            if (failure == WrongNote::Clash)
+                ++stats.clashesByPart[indexOf(clashSource)];
             if (shorten(context, notes, plan.notes.size(), index) ||
                 movePitch(context, notes, plan.notes.size(), index))
                 continue;

@@ -65,8 +65,6 @@ private:
         const AnalyzedProgression* source = nullptr;
         const SongPlan* songPlan = nullptr;
         std::uint32_t songRevision = 0;
-        const SoundingNote* soundingNotes = nullptr;
-        std::size_t soundingCount = 0;
 
         friend bool operator==(const PlanKey&, const PlanKey&) = default;
     };

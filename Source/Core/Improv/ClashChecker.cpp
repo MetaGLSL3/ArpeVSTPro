@@ -6,7 +6,7 @@
 namespace arpe
 {
 bool ClashChecker::clashes(double ppq, double length, int pitch, const SoundingNote* others,
-                           std::size_t count) noexcept
+                           std::size_t count, PartId* source) noexcept
 {
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -16,7 +16,11 @@ bool ClashChecker::clashes(double ppq, double length, int pitch, const SoundingN
             continue;
         const int distance = std::abs(pitch - other.pitch);
         if (distance == kSemitone || distance == kFlatNinthSpan)
+        {
+            if (source != nullptr)
+                *source = other.source;
             return true;
+        }
     }
     return false;
 }

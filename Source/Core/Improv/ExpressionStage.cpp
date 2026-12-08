@@ -10,6 +10,14 @@ namespace arpe
 {
 namespace
 {
+bool followsBand(const PhraseRequest& request) noexcept
+{
+    return request.settings.safety != ImprovSafety::Free && request.soundingNotes != nullptr;
+}
+}
+
+namespace
+{
 constexpr std::uint64_t kTimingStream = 0x54494d;
 constexpr double kMillisecondsPerSecond = 1000.0;
 constexpr double kPickupBeats = 1.5;
@@ -81,7 +89,9 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
                                         : ExpressionShaper::humanizeMilliseconds(static_cast<double>(settings.humanize),
                                                                                  random.nextFloat());
     const double feelMilliseconds = note.structural ? 0.0 : static_cast<double>(settings.feelMilliseconds);
-    const std::int64_t shift = samplesOf(feelMilliseconds + humanMilliseconds);
+    std::int64_t shift = samplesOf(feelMilliseconds + humanMilliseconds);
+    if (followsBand(request) && feelMilliseconds >= 0.0)
+        shift = std::max<std::int64_t>(shift, 0);
 
     const std::int64_t on = sampleOf(note.ppq, !note.structural) + shift;
     const std::int64_t off =
@@ -90,7 +100,7 @@ void ExpressionStage::addNote(const PhraseRequest& request, const StageTiming& t
         return;
 
     int pitch = note.note;
-    if (settings.interaction != InteractionMode::Off)
+    if (settings.interaction != InteractionMode::Off || followsBand(request))
         pitch = interaction.plannedPitch(request, timing, note, on, off, blockStart, blockEnd);
     if (pitch < 0)
         return;
@@ -271,7 +281,7 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
     if (request.source != nullptr)
     {
         const PlanKey wanted{request.settings, request.style, request.source->progression.revision, request.source,
-                             request.songPlan, request.songRevision, request.soundingNotes, request.soundingCount};
+                             request.songPlan, request.songRevision};
         if (!hasKey || !(key == wanted))
         {
             if (hasKey)
@@ -306,7 +316,7 @@ void ExpressionStage::render(const PhraseRequest& request, const StageTiming& ti
         }
     }
     const bool reactive = wantedMode == InteractionMode::CallAndResponse || wantedMode == InteractionMode::Trade;
-    interaction.renderPhrases(blockStart, blockEnd, reactive, output);
+    interaction.renderPhrases(request, timing, blockStart, blockEnd, reactive, output);
 
     std::stable_sort(output.begin() + static_cast<std::ptrdiff_t>(first), output.end(),
                      [](const ExpressionEvent& a, const ExpressionEvent& b) {

@@ -3,8 +3,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "Core/Constants.h"
+#include "Core/Improv/ClashChecker.h"
 #include "Core/Performance/NoteTracker.h"
 
 namespace arpe
@@ -42,6 +44,9 @@ public:
                    MidiNoteMessages& output) noexcept;
     void stopNote(int sampleOffset, int channel, int note, MidiNoteMessages& output) noexcept;
     void setMessageBudget(std::size_t budget) noexcept;
+    std::size_t copySoundingNotes(double ppq, double heldUntil, SoundingNote* output,
+                                  std::size_t capacity) const noexcept;
+    void forgetSoundingBefore(double ppq) noexcept;
 
     std::size_t pendingCount() const noexcept { return heapSize; }
     std::size_t heldCount() const noexcept { return heldNotes; }
@@ -56,6 +61,18 @@ private:
         std::uint8_t note;
     };
 
+    struct SoundingSpan
+    {
+        double start;
+        double end;
+        std::uint8_t channel;
+        std::uint8_t note;
+        PartId source;
+    };
+
+    static constexpr std::size_t kMaxSoundingSpans = kMaxPendingEvents + kMaxVoices;
+    static constexpr double kStillHeld = std::numeric_limits<double>::infinity();
+
     static bool isEarlier(const PendingOff& a, const PendingOff& b) noexcept;
     static int offsetIn(const BlockTiming& timing, double ppq) noexcept;
 
@@ -63,11 +80,14 @@ private:
     void releaseOldest(int sampleOffset, MidiNoteMessages& output) noexcept;
     bool hasRoomForNote(const MidiNoteMessages& output) const noexcept;
     void push(const PendingOff& pending) noexcept;
+    void remember(const NoteEvent& event, double end) noexcept;
     void removeAt(std::size_t index) noexcept;
     void siftUp(std::size_t index) noexcept;
     void siftDown(std::size_t index) noexcept;
 
     std::array<PendingOff, kMaxPendingEvents> heap{};
+    std::array<SoundingSpan, kMaxSoundingSpans> spans{};
+    std::size_t spanCount = 0;
     std::size_t heapSize = 0;
     std::uint64_t nextOrder = 0;
     std::size_t heldNotes = 0;

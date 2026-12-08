@@ -432,6 +432,49 @@ TEST_CASE("MIDI output stays within 512 events per block", "[processor]")
     CHECK(rig.sounding(rig.position).empty());
 }
 
+TEST_CASE("every interaction mode releases the band and the solo on stop and locate", "[processor][interaction]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    for (float mode = 1.0f; mode <= 4.0f; mode += 1.0f)
+    {
+        INFO("interaction mode " << mode);
+        PluginRig rig;
+        FakePlayHead playHead;
+        rig.processor->setPlayHead(&playHead);
+        rig.set(Ids::improvOn, 1.0f);
+        rig.set(Ids::improvInteraction, mode);
+        for (const auto part : {arpe::PartId::Bass, arpe::PartId::Comp, arpe::PartId::Drums})
+            rig.set(Ids::part(part, arpe::PartField::Enabled), 1.0f);
+        juce::AudioPlayHead::PositionInfo info;
+        info.setBpm(120.0);
+        info.setIsPlaying(true);
+        double ppq = 0.0;
+        const auto advance = [&](int blocks) {
+            for (int block = 0; block < blocks; ++block)
+            {
+                info.setPpqPosition(ppq);
+                playHead.position = info;
+                rig.process(512);
+                ppq += 512.0 / 24000.0;
+            }
+        };
+        advance(300);
+        const auto beforeLocate = rig.sounding(rig.position);
+        ppq = 64.0;
+        const auto locateSample = rig.position;
+        advance(1);
+        for (const auto& key : beforeLocate)
+            CHECK(std::any_of(rig.events.begin(), rig.events.end(), [&](const auto& event) {
+                return !event.isNoteOn && event.sample == locateSample && event.channel == key.first &&
+                       event.note == key.second;
+            }));
+        advance(100);
+        info.setIsPlaying(false);
+        advance(2);
+        CHECK(rig.sounding(rig.position).empty());
+    }
+}
+
 TEST_CASE("all notes are released on stop, jump, bypass and setting changes", "[processor]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

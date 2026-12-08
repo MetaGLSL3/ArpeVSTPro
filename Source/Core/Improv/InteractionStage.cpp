@@ -1,6 +1,7 @@
 #include "Core/Improv/InteractionStage.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -8,6 +9,7 @@
 #include "Core/Improv/MotifEngine.h"
 #include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Random.h"
+#include "Core/Song/SongPlan.h"
 #include "Core/Theory/ChordScaleSelector.h"
 #include "Core/Theory/Note.h"
 
@@ -20,6 +22,8 @@ constexpr double kMillisecondsPerSecond = 1000.0;
 constexpr int kTicksPerBeatForKey = 12;
 constexpr int kHighestNote = 127;
 constexpr int kOctave = 12;
+constexpr int kEnsembleRegisterGapSemitones = 7;
+constexpr int kColourChangePenalty = 1000;
 constexpr std::uint16_t kChromaticMask = 0xFFF;
 constexpr std::uint64_t kTimingStream = 0x54494d;
 constexpr std::uint64_t kListenStream = 0x4c5354;
@@ -74,6 +78,104 @@ bool isChordTone(const PitchClassClasses& classes, int pitch) noexcept
 {
     const NoteClass noteClass = ChordScaleSelector::classOf(classes, pitch);
     return noteClass == NoteClass::ChordTone || noteClass == NoteClass::GuideTone;
+}
+
+double soundingEndAt(const SoundingNote& note, double horizon, double chordEnd) noexcept
+{
+    const double end = note.ppq + note.length;
+    const bool heldAtHorizon = note.source == PartId::Voices && end > horizon + kEpsilon;
+    return heldAtHorizon ? chordEnd : end;
+}
+
+struct BandPressure
+{
+    std::array<bool, kHighestNote + 1> blocked{};
+    std::array<std::uint8_t, kHighestNote + 1> blocker{};
+
+    void block(int pitch, PartId source) noexcept
+    {
+        if (pitch < 0 || pitch > kHighestNote)
+            return;
+        const auto slot = static_cast<std::size_t>(pitch);
+        blocked[slot] = true;
+        blocker[slot] = static_cast<std::uint8_t>(indexOf(source));
+    }
+};
+
+BandPressure pressureOfBand(double ppq, double length, double horizon, double chordEnd, const SoundingNote* notes,
+                            std::size_t count) noexcept
+{
+    BandPressure pressure;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        const SoundingNote& other = notes[index];
+        const double end = soundingEndAt(other, horizon, chordEnd);
+        if (other.source == PartId::Drums || other.ppq > horizon + kEpsilon || ppq >= end)
+            continue;
+        for (int distance = 1; distance < kEnsembleRegisterGapSemitones; ++distance)
+        {
+            pressure.block(other.pitch - distance, other.source);
+            pressure.block(other.pitch + distance, other.source);
+        }
+        if (std::min(ppq + length, end) - ppq > ClashChecker::kMinimumOverlapBeats)
+        {
+            pressure.block(other.pitch - ClashChecker::kFlatNinthSpan, other.source);
+            pressure.block(other.pitch + ClashChecker::kFlatNinthSpan, other.source);
+        }
+    }
+    return pressure;
+}
+
+int coordinateEnsemblePitch(const PhraseRequest& request, const PlannedNote& note, double horizon, int pitch,
+                            std::array<int, kPartCount>& rejections) noexcept
+{
+    if (request.settings.safety == ImprovSafety::Free || request.source == nullptr ||
+        request.soundingNotes == nullptr || request.soundingCount == 0 || note.length <= 0.0f || pitch < 0 ||
+        pitch > kHighestNote)
+        return pitch;
+    const ChordSpan span = ProgressionTimeline::at(request.source->progression, horizon);
+    if (span.index < 0)
+        return pitch;
+    const auto pressure = pressureOfBand(note.ppq, static_cast<double>(note.length), horizon, span.end,
+                                         request.soundingNotes, request.soundingCount);
+    if (!pressure.blocked[static_cast<std::size_t>(pitch)])
+        return pitch;
+    ++rejections[pressure.blocker[static_cast<std::size_t>(pitch)]];
+
+    SafetyContext safety;
+    safety.source = request.source;
+    safety.songPlan = request.songPlan;
+    safety.style = request.style.style;
+    safety.safety = ImprovSafety::Strict;
+    safety.low = request.settings.low;
+    safety.high = request.settings.high;
+    safety.meter = request.songPlan != nullptr ? request.songPlan->meter : request.settings.meter;
+    const SlotMasks masks = safety.masksAt(note.ppq);
+    const bool intentional = inMask(static_cast<std::uint16_t>(masks.chordTones | masks.intentionalTensions), pitch);
+
+    int best = -1;
+    int bestRank = 0;
+    const int low = std::clamp(request.settings.low, 0, kHighestNote);
+    const int high = std::clamp(request.settings.high, low, kHighestNote);
+    for (int candidate = low; candidate <= high; ++candidate)
+    {
+        if (pressure.blocked[static_cast<std::size_t>(candidate)] || !inMask(masks.allowed, candidate))
+            continue;
+        const bool changesColour = intentional && pitchClassOf(candidate) != pitchClassOf(pitch);
+        const int rank = std::abs(candidate - pitch) * 10 + (inMask(masks.chordTones, candidate) ? 0 : 1) +
+                         (changesColour ? kColourChangePenalty : 0);
+        if (best >= 0 && rank >= bestRank)
+            continue;
+        PlannedNote repaired = note;
+        repaired.note = static_cast<std::uint8_t>(candidate);
+        if (NoteSafetyGuard::classify(safety, &repaired, 1, 0) != WrongNote::None)
+            continue;
+        best = candidate;
+        bestRank = rank;
+    }
+    if (best >= 0)
+        return best;
+    return inMask(masks.chordTones, pitch) ? pitch : -1;
 }
 
 int floorTone(int pitch, std::uint16_t mask) noexcept
@@ -213,6 +315,7 @@ void InteractionStage::reset() noexcept
     pending.clear();
     harmonyOf.fill(-1);
     harmonySounding.fill(false);
+    rejections.fill(0);
 }
 
 void InteractionStage::clearPhrases() noexcept
@@ -315,6 +418,8 @@ int InteractionStage::plannedPitch(const PhraseRequest& request, const StageTimi
         break;
     }
 
+    if (pitch >= 0)
+        pitch = coordinateEnsemblePitch(request, note, std::min(note.ppq, ppqAt(timing, on)), pitch, rejections);
     pending.push_back({note.ppq, off, pitch});
     return pitch;
 }
@@ -456,7 +561,7 @@ std::int64_t InteractionStage::shiftSamples(const PhraseRequest& request, const 
 }
 
 void InteractionStage::realise(const PhraseRequest& request, const StageTiming& timing, const Capture& captured,
-                               int firstPitch, double startPpq, std::uint64_t key, ReactivePhrase& phrase) const noexcept
+                               int firstPitch, double startPpq, std::uint64_t key, ReactivePhrase& phrase) noexcept
 {
     if (captured.size() == 0)
         return;
@@ -666,7 +771,8 @@ bool InteractionStage::interrupted(const ReactivePhrase& phrase, std::int64_t sa
     return leads.onsetBetween(phrase.callEnd, sample) || leads.soundingAt(sample);
 }
 
-void InteractionStage::renderPhrases(std::int64_t blockStart, std::int64_t blockEnd, bool allowNoteOn,
+void InteractionStage::renderPhrases(const PhraseRequest& request, const StageTiming& timing,
+                                     std::int64_t blockStart, std::int64_t blockEnd, bool allowNoteOn,
                                      StageEvents& output) noexcept
 {
     for (int order = 0; order < phraseCount; ++order)
@@ -680,10 +786,20 @@ void InteractionStage::renderPhrases(std::int64_t blockStart, std::int64_t block
         {
             if (note.state == ReactiveState::Pending && note.on >= blockStart && note.on < blockEnd)
             {
-                const bool played = allowNoteOn && note.on < end && !(phrase.interruptible && interrupted(phrase, note.on));
+                const double ppq = ppqAt(timing, note.on);
+                PlannedNote ensembleNote;
+                ensembleNote.ppq = ppq;
+                ensembleNote.length = note.beats;
+                ensembleNote.note = note.pitch;
+                const int pitch = coordinateEnsemblePitch(request, ensembleNote, ppq, note.pitch, rejections);
+                const bool played = allowNoteOn && note.on < end &&
+                                    !(phrase.interruptible && interrupted(phrase, note.on)) && pitch >= 0;
                 note.state = played ? ReactiveState::Played : ReactiveState::Dropped;
                 if (played)
+                {
+                    note.pitch = static_cast<std::uint8_t>(pitch);
                     output.push_back({note.on, ExpressionEventKind::NoteOn, note.pitch, note.velocity, kRankNoteOn, note.beats});
+                }
             }
             if (note.state != ReactiveState::Played)
                 continue;

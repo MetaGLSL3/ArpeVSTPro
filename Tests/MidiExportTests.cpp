@@ -201,8 +201,9 @@ TEST_CASE("offline export equals the real-time output for every corpus progressi
         rig.runSeconds(score.endPpq * kSamplesPerQuarter / kRate + kTailSeconds);
 
         const auto exported = notesOf(file, endTick);
+        const auto played = notesOf(rig, endTick);
         CHECK_FALSE(exported.empty());
-        CHECK(sameNotes(exported, notesOf(rig, endTick)));
+        CHECK(sameNotes(exported, played));
     }
 }
 

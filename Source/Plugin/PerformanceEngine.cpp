@@ -27,6 +27,7 @@ constexpr int kPlayAfterReleases = 1;
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
 constexpr double kSecondsPerMinute = 60.0;
 constexpr float kHeldLengthUnknown = 0.0f;
+constexpr double kEnsembleLookBackBeats = 1.0;
 }
 
 int PerformanceEngine::channelFor(MidiRouting routing, PartId part, int voice) noexcept
@@ -263,6 +264,7 @@ void PerformanceEngine::processSegment(const EngineSettings& settings, const Clo
     if (activeSongMode || pendingSongMode)
     {
         generateSongRange(settings, segment.ppqStart, segment.ppqEnd, timing, output);
+        captureSoundingNotes(settings, segment);
         scheduler.finishSegment(timing, output);
         return;
     }
@@ -288,7 +290,19 @@ void PerformanceEngine::processSegment(const EngineSettings& settings, const Clo
         start = end;
     }
 
+    captureSoundingNotes(settings, segment);
     scheduler.finishSegment(timing, output);
+}
+
+void PerformanceEngine::captureSoundingNotes(const EngineSettings& settings, const ClockSegment& segment) noexcept
+{
+    const double earliest = segment.ppqStart - kEnsembleLookBackBeats;
+    scheduler.forgetSoundingBefore(earliest);
+    soundingNoteCount = 0;
+    if (!settings.parts[indexOf(PartId::Improv)].enabled || settings.improv.safety == ImprovSafety::Free)
+        return;
+    soundingNoteCount = scheduler.copySoundingNotes(earliest, std::numeric_limits<double>::max(), soundingNotes.data(),
+                                                    soundingNotes.size());
 }
 
 void PerformanceEngine::generateRange(const EngineSettings& settings, double start, double end,
@@ -550,7 +564,8 @@ void PerformanceEngine::renderImprovisation(const EngineSettings& settings, cons
     ImprovSettings improvSettings = settings.improv;
     improvSettings.meter = clockBlock.meter;
     const StageTiming timing{anchorSamplesPerQuarter, sampleRate, anchorSample, anchorPpq};
-    improv.render(improvSettings, timing, blockStart, segment.numSamples, leads.data(), leadCount, improvEvents);
+    improv.render(improvSettings, timing, blockStart, segment.numSamples, leads.data(), leadCount, soundingNotes.data(),
+                  soundingNoteCount, improvEvents);
     recordLeads(leads.data(), leadCount);
     emitImprovisation(settings, segment, blockStart, output);
 }

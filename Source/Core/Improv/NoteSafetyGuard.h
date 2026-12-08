@@ -19,6 +19,7 @@ struct SlotMasks
     std::uint16_t allowed = 0;
     std::uint16_t avoided = 0;
     std::uint16_t chromatic = 0;
+    std::uint16_t intentionalTensions = 0;
 };
 
 struct SafetyContext
@@ -58,6 +59,7 @@ struct SafetyStats
     int restsInserted = 0;
     std::array<int, kWrongNoteKinds> repairsByFailure{};
     std::array<int, kWrongNoteKinds> restsByFailure{};
+    std::array<int, kPartCount> clashesByPart{};
 };
 
 class NoteSafetyGuard
@@ -72,7 +74,7 @@ public:
 
     static SlotMasks masksOf(const AnalyzedProgression& source, std::size_t slot, ImprovStyle style) noexcept;
     static WrongNote classify(const SafetyContext& context, const PlannedNote* notes, std::size_t count,
-                              std::size_t index) noexcept;
+                              std::size_t index, PartId* clashSource = nullptr) noexcept;
     static bool resolvesChromatic(const SafetyContext& context, const PlannedNote* notes, std::size_t count,
                                   std::size_t index) noexcept;
     static bool moveToAllowed(const SafetyContext& context, PlannedNote& note) noexcept;

@@ -84,6 +84,7 @@ public:
     void reset() noexcept;
     void clearPhrases() noexcept;
     const InteractionListener& listener() const noexcept { return leads; }
+    const std::array<int, kPartCount>& rejectionsByPart() const noexcept { return rejections; }
 
     void receive(const PhraseRequest& request, const StageTiming& timing, const LeadEvent* events, int eventCount,
                  std::int64_t blockStart, std::int64_t blockEnd, StageEvents& output) noexcept;
@@ -103,7 +104,8 @@ public:
     void addPlannedNote(const PhraseRequest& request, const StageTiming& timing, const PlannedNote& note,
                         ReactivePhrase& phrase) const noexcept;
 
-    void renderPhrases(std::int64_t blockStart, std::int64_t blockEnd, bool allowNoteOn, StageEvents& output) noexcept;
+    void renderPhrases(const PhraseRequest& request, const StageTiming& timing, std::int64_t blockStart,
+                       std::int64_t blockEnd, bool allowNoteOn, StageEvents& output) noexcept;
 
 private:
     struct PendingNote
@@ -118,7 +120,7 @@ private:
     int capture(const AnalyzedProgression& source, int first, int last, double originPpq, double capBeats,
                 double cutoffPpq, Capture& output) const noexcept;
     void realise(const PhraseRequest& request, const StageTiming& timing, const Capture& captured, int firstPitch,
-                 double startPpq, std::uint64_t key, ReactivePhrase& phrase) const noexcept;
+                 double startPpq, std::uint64_t key, ReactivePhrase& phrase) noexcept;
     std::int64_t shiftSamples(const PhraseRequest& request, const StageTiming& timing, double ppq) const noexcept;
     bool interrupted(const ReactivePhrase& phrase, std::int64_t sample) const noexcept;
     bool answering(std::int64_t sample) const noexcept;
@@ -134,5 +136,6 @@ private:
     FixedVector<PendingNote, kMaxPendingNotes> pending;
     std::array<int, kMidiNoteCount> harmonyOf{};
     std::array<bool, kMidiNoteCount> harmonySounding{};
+    std::array<int, kPartCount> rejections{};
 };
 }

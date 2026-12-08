@@ -55,11 +55,14 @@ const AnalyzedProgression* ImprovEngine::source() const noexcept
 }
 
 void ImprovEngine::render(const ImprovSettings& settings, const StageTiming& timing, std::int64_t blockStart,
-                          int numSamples, const LeadEvent* leads, int leadCount, StageEvents& output) noexcept
+                          int numSamples, const LeadEvent* leads, int leadCount, const SoundingNote* soundingNotes,
+                          std::size_t soundingCount, StageEvents& output) noexcept
 {
     PhraseRequest request;
     request.source = source();
     request.songPlan = liveMode ? nullptr : songPlan;
+    request.soundingNotes = soundingNotes;
+    request.soundingCount = soundingCount;
     request.songRevision = songRevision;
     request.arcPlanning = liveMode || request.songPlan != nullptr;
     request.settings = settings;

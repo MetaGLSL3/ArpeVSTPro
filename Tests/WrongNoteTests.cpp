@@ -467,12 +467,72 @@ TEST_CASE("harmony notes are allowed in the chord that sounds", "[improv][wrongn
 
 TEST_CASE("a clash with a sounding note is rejected", "[improv][wrongnote]")
 {
-    const std::array<arpe::SoundingNote, 1> others{{{0.0, 2.0, 64}}};
-    CHECK(arpe::ClashChecker::clashes(0.0, 1.0, 65, others.data(), others.size()));
+    const std::array<arpe::SoundingNote, 1> others{{{0.0, 2.0, 64, arpe::PartId::Bass}}};
+    arpe::PartId source = arpe::PartId::Voices;
+    CHECK(arpe::ClashChecker::clashes(0.0, 1.0, 65, others.data(), others.size(), &source));
+    CHECK(source == arpe::PartId::Bass);
     CHECK(arpe::ClashChecker::clashes(0.0, 1.0, 77, others.data(), others.size()));
     CHECK_FALSE(arpe::ClashChecker::clashes(0.0, 1.0, 67, others.data(), others.size()));
     CHECK_FALSE(arpe::ClashChecker::clashes(0.0, 0.2, 65, others.data(), others.size()));
     CHECK_FALSE(arpe::ClashChecker::clashes(3.0, 1.0, 65, others.data(), others.size()));
+}
+
+TEST_CASE("ensemble audits preserve chord tones, approved tensions and blues inflection", "[improv][wrongnote]")
+{
+    const Source major{"Cmaj7"};
+    const std::array<arpe::SoundingNote, 1> others{{{0.0, 2.0, 61, arpe::PartId::Comp}}};
+    arpe::SafetyContext safety;
+    safety.source = major.data.get();
+    safety.safety = ImprovSafety::Strict;
+    safety.low = 48;
+    safety.high = 84;
+    safety.others = others.data();
+    safety.otherCount = others.size();
+    arpe::PlannedNote chordTone{0.0, 1.0f, 60};
+    CHECK(arpe::NoteSafetyGuard::classify(safety, &chordTone, 1, 0) == arpe::WrongNote::None);
+
+    const std::array<arpe::SoundingNote, 1> tensionClash{{{0.0, 2.0, 63, arpe::PartId::Bass}}};
+    safety.others = tensionClash.data();
+    safety.otherCount = tensionClash.size();
+    arpe::PlannedNote approvedTension{0.0, 1.0f, 62};
+    CHECK(arpe::NoteSafetyGuard::classify(safety, &approvedTension, 1, 0) == arpe::WrongNote::None);
+
+    const Source dominant{"C7"};
+    const std::array<arpe::SoundingNote, 1> blueClash{{{0.0, 2.0, 64, arpe::PartId::Arp}}};
+    arpe::SafetyContext blues;
+    blues.source = dominant.data.get();
+    blues.style = ImprovStyle::Blues;
+    blues.safety = ImprovSafety::Strict;
+    blues.low = safety.low;
+    blues.high = safety.high;
+    blues.others = blueClash.data();
+    blues.otherCount = blueClash.size();
+    arpe::PlannedNote blueNote{0.0, 1.0f, 63};
+    CHECK(arpe::NoteSafetyGuard::classify(blues, &blueNote, 1, 0) == arpe::WrongNote::None);
+}
+
+TEST_CASE("strict repairs attribute ensemble clashes to the simultaneous part", "[improv][wrongnote]")
+{
+    const Source source{"Csus2"};
+    const std::array<arpe::SoundingNote, 1> others{{{0.0, 2.0, 65, arpe::PartId::Bass}}};
+    arpe::SafetyContext safety;
+    safety.source = source.data.get();
+    safety.safety = ImprovSafety::Strict;
+    safety.low = 48;
+    safety.high = 84;
+    safety.others = others.data();
+    safety.otherCount = others.size();
+    arpe::PlannedNote note{0.0, 1.0f, 64};
+    arpe::PartId sourcePart = arpe::PartId::Voices;
+
+    CHECK(arpe::NoteSafetyGuard::classify(safety, &note, 1, 0, &sourcePart) == arpe::WrongNote::Clash);
+    CHECK(sourcePart == arpe::PartId::Bass);
+
+    arpe::PhrasePlan plan;
+    plan.notes.push_back(note);
+    const auto stats = arpe::NoteSafetyGuard::apply(safety, plan);
+    CHECK(stats.clashesByPart[arpe::indexOf(arpe::PartId::Bass)] == 1);
+    CHECK(stats.repairsByFailure[static_cast<std::size_t>(arpe::WrongNote::Clash) - 1] == 1);
 }
 
 TEST_CASE("the audit separates the wrong note kinds", "[improv][wrongnote]")

@@ -1,5 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <memory>
 
 #include "Core/Constants.h"
@@ -172,6 +176,64 @@ TEST_CASE("a due note-off is emitted before a note-on at the same time", "[sched
     CHECK(output[2].sampleOffset == 500);
     CHECK_FALSE(output[3].isNoteOn);
     CHECK(output[3].sampleOffset == 750);
+}
+
+TEST_CASE("the scheduler exports sounding band notes with their source and duration", "[scheduler][improv]")
+{
+    arpe::EventScheduler scheduler;
+    arpe::MidiNoteMessages output;
+    std::array<arpe::SoundingNote, 8> sounding{};
+
+    const auto addTimed = [&](int note, int channel, arpe::PartId source) {
+        auto event = eventAt(0.25, note, 1.0f, channel);
+        event.source = source;
+        REQUIRE(scheduler.playNote(event, kOneBeatBlock, output));
+    };
+    addTimed(60, 1, arpe::PartId::Arp);
+    addTimed(64, 2, arpe::PartId::Bass);
+    addTimed(67, 3, arpe::PartId::Comp);
+    addTimed(70, 4, arpe::PartId::Drums);
+    addTimed(72, 5, arpe::PartId::Improv);
+    REQUIRE(scheduler.holdNote(eventAt(0.25, 55, 1.0f, 6), kOneBeatBlock, output));
+
+    const std::size_t count = scheduler.copySoundingNotes(0.0, 2.0, sounding.data(), sounding.size());
+    REQUIRE(count == 5);
+    const auto hasSource = [&](int pitch, arpe::PartId source, double length) {
+        return std::any_of(sounding.begin(), sounding.begin() + static_cast<std::ptrdiff_t>(count),
+                           [=](const arpe::SoundingNote& note) {
+                               return note.pitch == pitch && note.source == source &&
+                                      std::abs(note.length - length) < 1.0e-9;
+                           });
+    };
+    CHECK(hasSource(60, arpe::PartId::Arp, 1.0));
+    CHECK(hasSource(64, arpe::PartId::Bass, 1.0));
+    CHECK(hasSource(67, arpe::PartId::Comp, 1.0));
+    CHECK(hasSource(70, arpe::PartId::Drums, 1.0));
+    CHECK(hasSource(55, arpe::PartId::Voices, 1.75));
+    CHECK_FALSE(hasSource(72, arpe::PartId::Improv, 1.0));
+}
+
+TEST_CASE("the scheduler sounding context can represent its full bounded capacity", "[scheduler][improv]")
+{
+    arpe::EventScheduler scheduler;
+    arpe::MidiNoteMessages output;
+    std::array<arpe::SoundingNote, arpe::kMaxPendingEvents + arpe::kMaxVoices> sounding{};
+
+    for (int index = 0; index < arpe::kMaxPendingEvents; ++index)
+    {
+        const int channel = 9 + index / arpe::NoteTracker::kNotes;
+        const int note = index % arpe::NoteTracker::kNotes;
+        REQUIRE(scheduler.playNote(eventAt(0.25, note, 1.0f, channel), kOneBeatBlock, output));
+    }
+    for (int voice = 0; voice < arpe::kMaxVoices; ++voice)
+    {
+        auto event = eventAt(0.25, 127, 1.0f, voice + 1);
+        REQUIRE(scheduler.holdNote(event, kOneBeatBlock, output));
+    }
+
+    const std::size_t count =
+        scheduler.copySoundingNotes(0.0, 2.0, sounding.data(), sounding.size());
+    CHECK(count == sounding.size());
 }
 
 TEST_CASE("a full scheduler releases its oldest note first", "[scheduler]")

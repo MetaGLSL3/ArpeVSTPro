@@ -359,13 +359,6 @@ const HarmonicContext& Builder::contextAt(double ppq) noexcept
     HarmonicContext& context = entry.context;
     context.metricalWeight = contextMeter.metricWeight(ppq);
     context.simultaneousPitchClassMask = 0;
-    for (std::size_t index = 0; request.soundingNotes != nullptr && index < request.soundingCount; ++index)
-    {
-        const SoundingNote& note = request.soundingNotes[index];
-        if (note.pitch >= 0 && note.pitch <= 127 && note.length > 0.0 && ppq >= note.ppq &&
-            ppq < note.ppq + note.length)
-            context.simultaneousPitchClassMask |= static_cast<std::uint16_t>(1u << pitchClassOf(note.pitch));
-    }
     if (request.arcPlanning && request.songPlan != nullptr)
     {
         const auto bar = contextMeter.barIndex(localPpq);
@@ -2053,13 +2046,12 @@ void PhrasePlanner::plan(const PhraseRequest& request, const PhraseSlot& slot, P
     context.low = request.settings.low;
     context.high = request.settings.high;
     context.meter = request.settings.meter;
-    context.others = request.soundingNotes;
-    context.otherCount = request.soundingCount;
     const SafetyStats stats = NoteSafetyGuard::apply(context, output);
     output.repairs = stats.repairs;
     output.restsInserted = stats.restsInserted;
     output.repairsByFailure = stats.repairsByFailure;
     output.restsByFailure = stats.restsByFailure;
+    output.clashesByPart = stats.clashesByPart;
 }
 
 void PhrasePlanner::reset() noexcept

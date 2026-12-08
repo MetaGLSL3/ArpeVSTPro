@@ -543,7 +543,8 @@ TEST_CASE("the real-time render equals the offline plan for every block size", "
             {
                 events->clear();
                 engine->render(request.settings, timing, start,
-                               static_cast<int>(std::min<std::int64_t>(blockSize, total - start)), nullptr, 0, *events);
+                               static_cast<int>(std::min<std::int64_t>(blockSize, total - start)), nullptr, 0,
+                               nullptr, 0, *events);
                 for (const auto& event : *events)
                     if (event.kind == arpe::ExpressionEventKind::NoteOn)
                         realtime.emplace_back(event.sample, event.data);

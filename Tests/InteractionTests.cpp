@@ -8,10 +8,14 @@
 #include <tuple>
 #include <vector>
 
+#include "Core/Theory/ChordParser.h"
+#include "Core/Song/SongBuilder.h"
+#include "Core/Improv/ImprovEngine.h"
 #include "AllocationGuard.h"
 #include "Core/Improv/ExpressionStage.h"
 #include "Core/Improv/ImprovMetrics.h"
 #include "Core/Improv/InteractionListener.h"
+#include "Core/Improv/NoteAudit.h"
 #include "Core/Improv/NoteSafetyGuard.h"
 #include "Core/Random.h"
 #include "ImprovCorpus.h"
@@ -108,6 +112,34 @@ std::vector<ExpressionEvent> noteOns(const std::vector<ExpressionEvent>& events)
         if (event.kind == ExpressionEventKind::NoteOn)
             ons.push_back(event);
     return ons;
+}
+
+std::vector<arpe::AuditNote> auditNotesOf(const std::vector<ExpressionEvent>& events)
+{
+    struct ActiveNote
+    {
+        std::size_t index;
+        std::int64_t sample;
+    };
+
+    std::array<std::vector<ActiveNote>, arpe::kMidiNoteCount> active;
+    std::vector<arpe::AuditNote> notes;
+    for (const ExpressionEvent& event : events)
+    {
+        auto& pitches = active[static_cast<std::size_t>(event.data)];
+        if (event.kind == ExpressionEventKind::NoteOn)
+        {
+            notes.push_back({static_cast<double>(event.sample) / kSamplesPerQuarter, 0.0, event.data});
+            pitches.push_back({notes.size() - 1, event.sample});
+        }
+        else if (event.kind == ExpressionEventKind::NoteOff && !pitches.empty())
+        {
+            const ActiveNote note = pitches.front();
+            notes[note.index].length = static_cast<double>(event.sample - note.sample) / kSamplesPerQuarter;
+            pitches.erase(pitches.begin());
+        }
+    }
+    return notes;
 }
 
 bool leadHeldAt(const std::vector<Lead>& leads, std::int64_t sample)
@@ -461,6 +493,195 @@ TEST_CASE("interaction output does not depend on the block size", "[improv][inte
         CHECK(small == large);
         CHECK(small == keysOf(run(request, leads, kSmallBlock, 48.0)));
     }
+}
+
+TEST_CASE("generated interaction notes pass an independent strict audit", "[improv][interaction][wrongnote]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Dm7 G7"};
+    const auto leads = chordToneMelody(package, 0.0, 12.0);
+    for (const auto mode : {InteractionMode::Listen, InteractionMode::CallAndResponse, InteractionMode::Trade,
+                            InteractionMode::Harmony})
+    {
+        auto request = exactRequest(package, mode);
+        request.settings.safety = arpe::ImprovSafety::Strict;
+        request.settings.tradeBars = 4;
+        request.settings.seed = 2024;
+        const auto generated = auditNotesOf(run(request, leads, kSmallBlock, 40.0));
+        REQUIRE_FALSE(generated.empty());
+
+        arpe::AuditSettings settings;
+        settings.style = request.style.style;
+        settings.level = arpe::ImprovSafety::Strict;
+        settings.low = request.settings.low;
+        settings.high = request.settings.high;
+        const auto report =
+            arpe::NoteAudit::run(generated.data(), generated.size(), *package.data, nullptr, 0, settings);
+        INFO("interaction mode " << static_cast<int>(mode));
+        CHECK(report.total == static_cast<int>(generated.size()));
+        CHECK(std::all_of(report.wrongNotes.begin(), report.wrongNotes.end(), [](int count) { return count == 0; }));
+    }
+}
+
+TEST_CASE("improviser repairs against an already sounding band part", "[improv][interaction][wrongnote]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Dm7 G7"};
+    auto request = exactRequest(package, InteractionMode::Off);
+    request.settings.safety = arpe::ImprovSafety::Strict;
+    const arpe::SoundingNote bass{0.0, 40.0, 70, arpe::PartId::Bass};
+    request.soundingNotes = &bass;
+    request.soundingCount = 1;
+    const auto leads = phraseAt(0.0, {0.0}, 0.25, 72);
+    const auto generated = auditNotesOf(run(request, leads, kSmallBlock, 32.0));
+    REQUIRE_FALSE(generated.empty());
+
+    arpe::AuditSettings settings;
+    settings.style = request.style.style;
+    settings.level = arpe::ImprovSafety::Strict;
+    settings.low = request.settings.low;
+    settings.high = request.settings.high;
+    const auto report =
+        arpe::NoteAudit::run(generated.data(), generated.size(), *package.data, &bass, 1, settings);
+    CHECK(std::all_of(report.wrongNotes.begin(), report.wrongNotes.end(), [](int count) { return count == 0; }));
+
+    for (const auto& note : generated)
+    {
+        if (note.ppq + note.length <= bass.ppq || note.ppq >= bass.ppq + bass.length)
+            continue;
+        const int distance = std::abs(note.pitch - bass.pitch);
+        CHECK(((distance == 0 || distance >= 7)));
+    }
+}
+
+TEST_CASE("band coordination names the part it avoids and leaves free safety untouched", "[improv][interaction]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Dm7 G7"};
+    auto request = exactRequest(package, InteractionMode::Off);
+    const arpe::SoundingNote comp{0.0, 40.0, 72, arpe::PartId::Comp};
+    const auto leads = phraseAt(0.0, {0.0}, 0.25, 72);
+    const auto alone = auditNotesOf(run(request, leads, kSmallBlock, 32.0));
+
+    request.soundingNotes = &comp;
+    request.soundingCount = 1;
+    request.settings.safety = arpe::ImprovSafety::Free;
+    const auto freeWithBand = auditNotesOf(run(request, leads, kSmallBlock, 32.0));
+    REQUIRE(freeWithBand.size() == alone.size());
+    for (std::size_t index = 0; index < alone.size(); ++index)
+        CHECK(freeWithBand[index].pitch == alone[index].pitch);
+
+    request.settings.safety = arpe::ImprovSafety::Strict;
+    const auto stage = std::make_unique<ExpressionStage>();
+    const auto block = std::make_unique<ExpressionStage::Events>();
+    StageTiming timing;
+    timing.samplesPerQuarter = kSamplesPerQuarter;
+    timing.sampleRate = kSampleRate;
+    for (std::int64_t start = 0; start < static_cast<std::int64_t>(32.0 * kSamplesPerQuarter); start += kSmallBlock)
+    {
+        block->clear();
+        stage->render(request, timing, start, kSmallBlock, *block);
+    }
+    const auto& rejections = stage->interactionStage().rejectionsByPart();
+    CHECK(rejections[arpe::indexOf(arpe::PartId::Comp)] > 0);
+    CHECK(rejections[arpe::indexOf(arpe::PartId::Bass)] == 0);
+}
+
+TEST_CASE("a note moved away from the band is released at the pitch it started", "[improv][interaction]")
+{
+    const arpetest::Package package{"Cmaj7 Cmaj7 Dm7 G7"};
+    auto request = exactRequest(package, InteractionMode::Off);
+    request.settings.safety = arpe::ImprovSafety::Strict;
+    const arpe::SoundingNote comp{0.0, 40.0, 72, arpe::PartId::Comp};
+    request.soundingNotes = &comp;
+    request.soundingCount = 1;
+    const auto stage = std::make_unique<ExpressionStage>();
+    const auto block = std::make_unique<ExpressionStage::Events>();
+    StageTiming timing;
+    timing.samplesPerQuarter = kSamplesPerQuarter;
+    timing.sampleRate = kSampleRate;
+    std::array<int, arpe::kMidiNoteCount> held{};
+    int unmatched = 0;
+    for (std::int64_t start = 0; start < static_cast<std::int64_t>(32.0 * kSamplesPerQuarter); start += kSmallBlock)
+    {
+        block->clear();
+        stage->render(request, timing, start, kSmallBlock, *block);
+        for (const auto& event : *block)
+            if (event.kind == arpe::ExpressionEventKind::NoteOn)
+                ++held[event.data];
+            else if (event.kind == arpe::ExpressionEventKind::NoteOff && --held[event.data] < 0)
+                ++unmatched;
+    }
+    CHECK(unmatched == 0);
+    CHECK(std::count_if(held.begin(), held.end(), [](int count) { return count > 0; }) <= 1);
+}
+
+TEST_CASE("a quantised live chord update moves the solo to the new chord", "[improv][interaction]")
+{
+    const auto first = arpe::ChordParser::parseProgression("Cmaj7").progression.slots[0].chord;
+    const auto second = arpe::ChordParser::parseProgression("Ebm7").progression.slots[0].chord;
+    const auto package = arpetest::Package{"Cmaj7"};
+    auto settings = exactRequest(package, InteractionMode::Off).settings;
+    settings.safety = arpe::ImprovSafety::Strict;
+    const auto engine = std::make_unique<arpe::ImprovEngine>();
+    const auto block = std::make_unique<arpe::StageEvents>();
+    StageTiming timing;
+    timing.samplesPerQuarter = kSamplesPerQuarter;
+    timing.sampleRate = kSampleRate;
+    engine->useLiveChords(true);
+    engine->setLiveChord(first);
+    const auto boundary = static_cast<std::int64_t>(16.0 * kSamplesPerQuarter);
+    bool updated = false;
+    int checked = 0;
+    for (std::int64_t start = 0; start < 2 * boundary; start += kSmallBlock)
+    {
+        if (!updated && start >= boundary)
+        {
+            engine->setLiveChord(second);
+            updated = true;
+        }
+        block->clear();
+        engine->render(settings, timing, start, kSmallBlock, nullptr, 0, nullptr, 0, *block);
+        for (const auto& event : *block)
+        {
+            if (!updated || event.kind != arpe::ExpressionEventKind::NoteOn)
+                continue;
+            const auto masks = arpe::NoteSafetyGuard::masksOf(*engine->source(), 0, settings.style);
+            CHECK((masks.allowed >> arpe::pitchClassOf(event.data) & 1u) != 0);
+            ++checked;
+        }
+    }
+    CHECK(checked > 0);
+}
+
+TEST_CASE("a quiet song section leaves more room than a loud one", "[improv][interaction]")
+{
+    arpe::SongInputs inputs;
+    inputs.settings.style = arpe::ImprovStyle::Bebop;
+    inputs.settings.lengthUnit = arpe::SongLengthUnit::Bars;
+    inputs.settings.barsTarget = 64;
+    const auto plan = std::make_unique<arpe::SongPlan>();
+    arpe::SongBuilder::build(inputs, *plan);
+    const arpetest::Package package{"Cmaj7 Am7 Dm7 G7"};
+    const auto notesAt = [&](float intensity) {
+        for (auto& section : plan->sections)
+        {
+            section.intensityStart = intensity;
+            section.intensityEnd = intensity;
+        }
+        auto request = package.request();
+        request.songPlan = plan.get();
+        request.arcPlanning = true;
+        request.settings.safety = arpe::ImprovSafety::Strict;
+        std::size_t total = 0;
+        const auto phrase = std::make_unique<arpe::PhrasePlan>();
+        for (std::int64_t bar = 0; bar < 64;)
+        {
+            const auto slot = arpe::PhrasePlanner::slotAt(request.settings, bar);
+            arpe::PhrasePlanner::plan(request, slot, *phrase);
+            total += phrase->notes.size();
+            bar = slot.nextStartBar;
+        }
+        return total;
+    };
+    CHECK(notesAt(0.1f) < notesAt(0.9f));
 }
 
 TEST_CASE("interaction renders 1000 input notes per second without allocating", "[improv][interaction][realtime]")

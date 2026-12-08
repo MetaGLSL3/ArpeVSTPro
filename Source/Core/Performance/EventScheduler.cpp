@@ -40,6 +40,8 @@ bool EventScheduler::playNote(const NoteEvent& event, const BlockTiming& timing,
 
     const double length = std::max(0.0, static_cast<double>(event.lengthBeats));
     push(PendingOff{event.ppq + length, nextOrder++, event.channel, event.note});
+    if (length > 0.0)
+        remember(event, event.ppq + length);
     return true;
 }
 
@@ -61,6 +63,7 @@ bool EventScheduler::holdNote(const NoteEvent& event, const BlockTiming& timing,
         return false;
 
     ++heldNotes;
+    remember(event, kStillHeld);
     return true;
 }
 
@@ -70,6 +73,9 @@ void EventScheduler::releaseHeldNote(double ppq, int channel, int note, const Bl
     flushDue(timing, ppq, true, output);
     notes.noteOff(offsetIn(timing, ppq), channel, note, output);
     heldNotes = heldNotes > 0 ? heldNotes - 1 : 0;
+    for (std::size_t index = 0; index < spanCount; ++index)
+        if (spans[index].end == kStillHeld && spans[index].channel == channel && spans[index].note == note)
+            spans[index].end = ppq;
 }
 
 bool EventScheduler::startNote(int sampleOffset, int channel, int note, int velocity, PartId source,
@@ -96,6 +102,50 @@ void EventScheduler::setMessageBudget(std::size_t budget) noexcept
     messageBudget = std::min<std::size_t>(budget, kMaxBlockMessages);
 }
 
+std::size_t EventScheduler::copySoundingNotes(double ppq, double heldUntil, SoundingNote* output,
+                                              std::size_t capacity) const noexcept
+{
+    if (output == nullptr)
+        return 0;
+
+    std::size_t copied = 0;
+    for (std::size_t index = 0; index < spanCount && copied < capacity; ++index)
+    {
+        const SoundingSpan& span = spans[index];
+        const double end = span.end == kStillHeld ? heldUntil : span.end;
+        if (end > ppq && end > span.start)
+            output[copied++] = {span.start, end - span.start, span.note, span.source};
+    }
+    return copied;
+}
+
+void EventScheduler::forgetSoundingBefore(double ppq) noexcept
+{
+    std::size_t kept = 0;
+    for (std::size_t index = 0; index < spanCount; ++index)
+        if (spans[index].end > ppq)
+            spans[kept++] = spans[index];
+    spanCount = kept;
+}
+
+void EventScheduler::remember(const NoteEvent& event, double end) noexcept
+{
+    if (event.source == PartId::Improv)
+        return;
+
+    std::size_t slot = spanCount;
+    if (spanCount == spans.size())
+    {
+        slot = 0;
+        for (std::size_t index = 1; index < spanCount; ++index)
+            if (spans[index].end < spans[slot].end)
+                slot = index;
+    }
+    else
+        ++spanCount;
+    spans[slot] = {event.ppq, end, event.channel, event.note, event.source};
+}
+
 void EventScheduler::finishSegment(const BlockTiming& timing, MidiNoteMessages& output) noexcept
 {
     flushDue(timing, timing.ppqEnd, false, output);
@@ -106,6 +156,7 @@ void EventScheduler::releaseAll(int sampleOffset, MidiNoteMessages& output) noex
     heapSize = 0;
     heldNotes = 0;
     directNotes = 0;
+    spanCount = 0;
     notes.releaseAll(sampleOffset, output);
 }
 
